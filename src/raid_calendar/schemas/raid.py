@@ -102,6 +102,15 @@ class LootImportResult(BaseModel):
     outside_raid: int  # awards from other nights in the same export
 
 
+class BossLogItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    boss: str
+    wipes: int = Field(ge=0, le=1000)
+    kill_seconds: int | None = Field(default=None, ge=0, le=86_400)
+    best_percent: float | None = Field(default=None, ge=0, le=100)
+
+
 class LogRead(BaseModel):
     url: LogUrl
 
@@ -114,7 +123,8 @@ class LogPlayerRead(BaseModel):
 class LogPreview(BaseModel):
     """What a log says about a raid, to check it before saving anything."""
 
-    bosses: list[str]
+    bosses: list[BossLogItem]
+    seconds: int
     character_ids: list[int]
     absent_character_ids: list[int]
     outsiders: list[LogPlayerRead]
@@ -124,7 +134,8 @@ class LogApply(BaseModel):
     """What the person decided to keep from the preview."""
 
     url: LogUrl
-    bosses: set[str]
+    bosses: list[BossLogItem] = Field(max_length=40)
+    seconds: int = Field(ge=0, le=86_400)
     character_ids: set[int] = Field(max_length=40)
     remove_character_ids: set[int] = Field(default=set(), max_length=40)
     guests: list[GuestWrite] = Field(default=[], max_length=40)
@@ -142,6 +153,8 @@ class RaidRead(BaseModel):
     signups: list[SignupRead]
     guests: list[GuestRead]
     kills: list[str]
+    boss_logs: list[BossLogItem]
+    log_seconds: int | None
     loot: list[LootRead]
     # Only in continuations and in the raids they continue
     part: int
@@ -178,6 +191,19 @@ class WeekRead(BaseModel):
     raids: list[RaidRead]
     saves: list[SaveRead]
     previous_saves: list[SaveRead]
+
+
+class BossProgress(BaseModel):
+    boss: str
+    kills: int
+    first_raid_id: int | None
+    first_killed_at: AwareDatetime | None
+    best_seconds: int | None  # only known when a log was read
+
+
+class InstanceProgress(BaseModel):
+    instance: Instance
+    bosses: list[BossProgress]
 
 
 class InstanceRead(BaseModel):

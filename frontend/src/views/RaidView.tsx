@@ -9,7 +9,7 @@ import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { formatWhen, isOver, toLocalInput } from '../lib/dates'
+import { formatDuration, formatWhen, isOver, toLocalInput } from '../lib/dates'
 import {
   CLASSES,
   INSTANCE_TEXT,
@@ -21,6 +21,7 @@ import {
   deadBosses,
   getRoster,
   raidTitle,
+  wipesText,
 } from '../lib/roster'
 import { navigate } from '../lib/router'
 import type { Instance, LogPreview, LootImportResult, Raid, Role, WowClass } from '../lib/types'
@@ -85,7 +86,10 @@ export default function RaidView({ raid, data }: Props) {
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="flex flex-col gap-6 max-lg:order-last">
+        {/* On a phone: before the raid, who comes goes first; afterwards, the bosses */}
+        <div
+          className={`flex flex-col gap-6 ${isOver(raid.starts_at) ? '' : 'max-lg:order-last'}`}
+        >
           <Bosses raid={raid} data={data} instance={instance} />
           <Loot raid={raid} refresh={refresh} />
         </div>
@@ -133,6 +137,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
   const [isContinuing, setIsContinuing] = useState(false)
   const { busy, error, run } = useAction()
   const dead = deadBosses(raid).size
+  const totalWipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const canContinue =
     instance.bosses.length > 1 && !raid.continued_by_id && dead < instance.bosses.length
 
@@ -144,11 +149,17 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
           {dead}/{instance.bosses.length}
         </strong>
       </div>
+      {raid.log_seconds !== null && (
+        <p className="mb-1 font-semibold">
+          {formatDuration(raid.log_seconds * 1000)}, {wipesText(totalWipes)}
+        </p>
+      )}
       <p className="mb-1 text-muted">Marca los que caigan: quienes vinieron quedan con ese save.</p>
       <BossList
         instance={instance}
         kills={raid.kills}
         earlier={raid.earlier_kills}
+        logs={raid.boss_logs}
         disabled={busy}
         onChange={(kills) =>
           void run(async () => {

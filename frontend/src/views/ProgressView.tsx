@@ -1,0 +1,78 @@
+import { useEffect, useState } from 'react'
+import { ErrorText, Link } from '../components/ui'
+import { api } from '../lib/api'
+import type { AppData } from '../lib/context'
+import { formatDate, formatFight, toLocalInput } from '../lib/dates'
+import { INSTANCE_TEXT } from '../lib/roster'
+import type { InstanceProgress } from '../lib/types'
+
+/** First kill of every boss, how many times it has died and the best time. */
+export default function ProgressView({ data }: { data: AppData }) {
+  const { meta, instances } = data
+  const [progress, setProgress] = useState<InstanceProgress[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    api.getProgress().then(setProgress, (caught: Error) => setError(caught.message))
+  }, [])
+
+  const day = (moment: string) =>
+    formatDate(toLocalInput(moment, meta.timezone).slice(0, 10), {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+
+  return (
+    <>
+      <header>
+        <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Progreso</h1>
+        <p className="mt-2 text-soft">Lo que hemos matado y la fecha de la primera vez.</p>
+      </header>
+      <ErrorText>{error}</ErrorText>
+      {!progress && !error && <p className="text-muted">Cargando…</p>}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {progress?.map(({ instance, bosses }) => (
+          <section key={instance} className="rounded bg-panel p-5 sm:p-6">
+            <div className="mb-3 flex items-baseline justify-between gap-4">
+              <h2
+                className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[instance]}`}
+              >
+                {instances.get(instance)?.name}
+              </h2>
+              <strong className="font-display text-3xl leading-none">
+                {bosses.filter((entry) => entry.kills > 0).length}/{bosses.length}
+              </strong>
+            </div>
+            <ul>
+              {bosses.map((entry) => (
+                <li
+                  key={entry.boss}
+                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 border-b border-line py-2 last:border-b-0"
+                >
+                  <span className={entry.kills > 0 ? 'font-semibold' : 'text-muted'}>
+                    {entry.boss}
+                  </span>
+                  {entry.first_killed_at ? (
+                    <span className="text-soft">
+                      <Link
+                        to={`/raid/${entry.first_raid_id}`}
+                        className="text-accent underline"
+                      >
+                        {day(entry.first_killed_at)}
+                      </Link>
+                      {entry.kills > 1 && `, ${entry.kills} veces`}
+                      {entry.best_seconds !== null && `, récord ${formatFight(entry.best_seconds)}`}
+                    </span>
+                  ) : (
+                    <span className="text-muted">Pendiente</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </>
+  )
+}

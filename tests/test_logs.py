@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from raid_calendar.services import warcraft_logs
-from raid_calendar.services.warcraft_logs import LogError, fetch_kills
+from raid_calendar.services.warcraft_logs import LogError, fetch_fights
 
 URL = "https://forever.warcraftlogs.com/reports/aBcDeFgH12345678?fight=3"
 REPORT_START = datetime(2026, 12, 26, 20, 0, tzinfo=UTC)  # half an hour before the raid
@@ -18,8 +18,16 @@ ACTORS = [
 ]
 
 
-def fight(encounter: int, minute: int, players: list[int]) -> dict:
-    return {"encounterID": encounter, "startTime": minute * MINUTE, "friendlyPlayers": players}
+def fight(encounter: int, minute: int, players: list[int], left: float | None = None) -> dict:
+    """A five minute attempt. `left` is the boss health in a wipe; without it, it is a kill."""
+    return {
+        "encounterID": encounter,
+        "startTime": minute * MINUTE,
+        "endTime": (minute + 5) * MINUTE,
+        "kill": left is None,
+        "bossPercentage": left or 0,
+        "friendlyPlayers": players,
+    }
 
 
 @pytest.fixture
@@ -74,13 +82,22 @@ def test_preview_and_apply(client, answer, group):
     url, ids = group
     answer["fights"] = [
         fight(3491, 40, [1, 3]),
+        fight(3484, 50, [1, 2, 3, 9], left=30.5),
         fight(3484, 60, [1, 2, 3]),
-        fight(3337, 90, [1, 9]),  # a boss from Hyjal in the same log
+        fight(3485, 70, [1, 2, 3], left=60),
+        fight(3485, 80, [1, 2, 3], left=18.2),
+        fight(3337, 200, [1, 9]),  # a boss from Hyjal in the same log
     ]
     preview = client.post(f"{url}/log/preview", json={"url": URL})
     assert preview.status_code == 200, preview.text
     preview = preview.json()
-    assert preview["bosses"] == ["Chillhowl", "Amethrax"]
+    kill = {"kill_seconds": 300, "best_percent": None}
+    assert preview["bosses"] == [
+        {"boss": "Chillhowl", "wipes": 0, **kill},
+        {"boss": "Amethrax", "wipes": 1, **kill},
+        {"boss": "Ravus and Darlissa", "wipes": 2, "kill_seconds": None, "best_percent": 18.2},
+    ]
+    assert preview["seconds"] == 45 * 60  # from minute 40 to minute 85
     assert set(preview["character_ids"]) == {ids["Tizona Vega"], ids["Brumal"]}
     assert preview["absent_character_ids"] == [ids["Ausente Sol"]]
     assert preview["outsiders"] == [{"name": "Someone Else", "wow_class": "priest"}]
@@ -89,6 +106,7 @@ def test_preview_and_apply(client, answer, group):
     body = {
         "url": URL,
         "bosses": preview["bosses"],
+        "seconds": preview["seconds"],
         "character_ids": preview["character_ids"],
         "remove_character_ids": preview["absent_character_ids"],
         "guests": [{"name": "Someone Else", "role": "dps", "wow_class": "priest"}],
@@ -96,18 +114,30 @@ def test_preview_and_apply(client, answer, group):
     raid = client.post(f"{url}/log/apply", json=body).json()
     assert raid["kills"] == ["Amethrax", "Chillhowl"]
     assert raid["log_url"] == URL
+    assert raid["log_seconds"] == 45 * 60
+    assert {log["boss"]: log["wipes"] for log in raid["boss_logs"]} == {
+        "Chillhowl": 0,
+        "Amethrax": 1,
+        "Ravus and Darlissa": 2,
+    }
     roles = {signup["character_id"]: signup["role"] for signup in raid["signups"]}
     assert roles == {ids["Tizona Vega"]: "tank", ids["Brumal"]: "dps"}  # the tank stays a tank
     assert [guest["name"] for guest in raid["guests"]] == ["Someone Else"]
     # Reading it again does not offer the same guest twice
     assert client.post(f"{url}/log/preview", json={"url": URL}).json()["outsiders"] == []
+    # Applying it again changes nothing, and removing the link removes what came from it
+    body["guests"] = []
+    assert len(client.post(f"{url}/log/apply", json=body).json()["boss_logs"]) == 3
+    raid = client.patch(url, json={"log_url": None}).json()
+    assert (raid["boss_logs"], raid["log_seconds"]) == ([], None)
+    assert raid["kills"] == ["Amethrax", "Chillhowl"]
 
 
 @pytest.mark.parametrize(
     ("fights", "message"),
     [
-        ([fight(3337, 40, [1])], "The log has no kills of this raid"),
-        ([], "The log has no kills of this raid"),
+        ([fight(3337, 40, [1])], "The log has no bosses of this raid"),
+        ([], "The log has no bosses of this raid"),
         ([fight(3491, 3 * 24 * 60, [1])], "The log is from another day"),
     ],
 )
@@ -133,13 +163,46 @@ def test_warcraft_logs_down(client, answer, group):
 
 
 def test_only_the_code_of_the_link_is_used(answer):
-    fetch_kills("https://www.warcraftlogs.com/reports/aBcDeFgH12345678#fight=last")
+    fetch_fights("https://www.warcraftlogs.com/reports/aBcDeFgH12345678#fight=last")
     assert answer["queries"][0].url.host == "forever.warcraftlogs.com"
     with pytest.raises(LogError):
-        fetch_kills("https://forever.warcraftlogs.com/zone/rankings/1")
+        fetch_fights("https://forever.warcraftlogs.com/zone/rankings/1")
 
 
 def test_not_configured(client, group, monkeypatch):
     monkeypatch.setattr("raid_calendar.core.config.settings.wcl_client_id", None)
     assert client.get("/api/meta").json()["can_read_logs"] is False
     assert client.post(f"{group[0]}/log/preview", json={"url": URL}).status_code == 503
+
+
+def test_progress(client, make_raid):
+    first, second = make_raid("2026-12-19T21:30"), make_raid("2026-12-26T21:30")
+    client.put(f"/api/raids/{second['id']}/kills", json={"bosses": ["Chillhowl", "Amethrax"]})
+    client.put(f"/api/raids/{first['id']}/kills", json={"bosses": ["Chillhowl"]})
+    body = {
+        "url": URL,
+        "seconds": 600,
+        "character_ids": [],
+        "bosses": [{"boss": "Chillhowl", "wipes": 0, "kill_seconds": 252}],
+    }
+    assert client.post(f"/api/raids/{second['id']}/log/apply", json=body).status_code == 200
+
+    barrow = client.get("/api/progress").json()[0]
+    bosses = {entry["boss"]: entry for entry in barrow["bosses"]}
+    assert barrow["instance"] == "barrow_deeps"
+    assert bosses["Chillhowl"]["kills"] == 2
+    assert bosses["Chillhowl"]["first_raid_id"] == first["id"]
+    assert bosses["Chillhowl"]["best_seconds"] == 252
+    assert bosses["Amethrax"]["first_raid_id"] == second["id"]
+    assert bosses["Umbrinoth"]["kills"] == 0
+
+
+def test_apply_rejects_bosses_from_another_raid(client, make_raid):
+    body = {
+        "url": URL,
+        "seconds": 1,
+        "character_ids": [],
+        "bosses": [{"boss": "Bandalar", "wipes": 3}],
+    }
+    url = f"/api/raids/{make_raid()['id']}/log/apply"
+    assert client.post(url, json=body).status_code == 422

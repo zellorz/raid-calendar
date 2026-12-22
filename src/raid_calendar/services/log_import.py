@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from raid_calendar.core.instances import INSTANCES
 from raid_calendar.models import Character, Raid, SignupStatus
-from raid_calendar.services.warcraft_logs import LogError, LogKill, LogPlayer, normalize_name
+from raid_calendar.services.warcraft_logs import LogError, LogFight, LogPlayer, normalize_name
 
 # A report can hold several raids: only what happened around this one counts
 LOG_BEFORE = timedelta(hours=3)
@@ -14,26 +14,41 @@ LOG_AFTER = timedelta(hours=10)
 
 
 @dataclass(frozen=True)
+class BossSummary:
+    boss: str
+    wipes: int
+    kill_seconds: int | None
+    best_percent: float | None
+
+
+@dataclass(frozen=True)
 class LogMatch:
-    bosses: list[str]
+    bosses: list[BossSummary]
+    seconds: int
     characters: list[Character]  # our characters seen in the log
     outsiders: list[LogPlayer]  # people in the log who are not in the group
     absent: list[Character]  # signed up, but not in the log
 
 
-def match_log(raid: Raid, kills: list[LogKill], characters: list[Character]) -> LogMatch:
+def match_log(raid: Raid, fights: list[LogFight], characters: list[Character]) -> LogMatch:
     encounters = INSTANCES[raid.instance].encounters
-    kills = [kill for kill in kills if kill.encounter_id in encounters]
-    if not kills:
-        raise LogError("The log has no kills of this raid")
+    fights = [fight for fight in fights if fight.encounter_id in encounters]
+    if not fights:
+        raise LogError("The log has no bosses of this raid")
     first, last = raid.starts_at - LOG_BEFORE, raid.starts_at + LOG_AFTER
-    kills = [kill for kill in kills if first <= kill.killed_at <= last]
-    if not kills:
+    fights = [fight for fight in fights if first <= fight.started_at <= last]
+    if not fights:
         raise LogError("The log is from another day")
 
-    dead = {encounters[kill.encounter_id] for kill in kills}
+    attempts: dict[str, list[LogFight]] = {}
+    for fight in fights:
+        attempts.setdefault(encounters[fight.encounter_id], []).append(fight)
+    start, end = min(f.started_at for f in fights), max(f.ended_at for f in fights)
+
+    # The save comes from the kills, so people who only saw wipes don't count, unless nothing died
+    counted = [fight for fight in fights if fight.is_kill] or fights
     # Counts how many bosses each one was in: the most regular people come first
-    seen = Counter(player for kill in kills for player in kill.players)
+    seen = Counter(player for fight in counted for player in fight.players)
 
     found: dict[int, Character] = {}  # by player: each person comes with one character
     outsiders = []
@@ -45,7 +60,12 @@ def match_log(raid: Raid, kills: list[LogKill], characters: list[Character]) -> 
             found.setdefault(character.player_id, character)
 
     return LogMatch(
-        bosses=[boss for boss in INSTANCES[raid.instance].bosses if boss in dead],
+        bosses=[
+            summarize(boss, attempts[boss])
+            for boss in INSTANCES[raid.instance].bosses
+            if boss in attempts
+        ],
+        seconds=round((end - start).total_seconds()),
         characters=list(found.values()),
         outsiders=outsiders,
         absent=[
@@ -55,6 +75,17 @@ def match_log(raid: Raid, kills: list[LogKill], characters: list[Character]) -> 
             and signup.character is not None
             and signup.player_id not in found
         ],
+    )
+
+
+def summarize(boss: str, attempts: list[LogFight]) -> BossSummary:
+    kill = next((fight for fight in attempts if fight.is_kill), None)
+    left = [f.boss_percent for f in attempts if f.boss_percent is not None]
+    return BossSummary(
+        boss=boss,
+        wipes=sum(not fight.is_kill for fight in attempts),
+        kill_seconds=round((kill.ended_at - kill.started_at).total_seconds()) if kill else None,
+        best_percent=min(100, max(0, min(left))) if left and kill is None else None,
     )
 
 

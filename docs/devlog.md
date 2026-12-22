@@ -71,11 +71,17 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **`fights` y `actors`:** los combates traen números y la agenda dice quién es cada número. Es la misma idea que una *foreign key*. Los asistentes se juntan sin repetir, y quien solo pasaba cerca (`Unknown`) no cuenta.
 - **Bosses por `encounterID`,** no por nombre: en el log es «Bandalar, Summit Guardian» y aquí «Bandalar». Los IDs están en `core/instances.py`.
 - **Vista previa y luego guardar:** son dos endpoints. El primero no toca la base de datos; el segundo guarda todo junto o nada.
+- **Resumen:** `boss_logs` guarda wipes, duración y mejor intento de cada boss. Sin DPS ni parses a propósito: para eso está el enlace.
 - **Solo cuenta lo cercano a la raid** (3 horas antes y 10 después), porque un log puede llevar varias.
+
+## Progreso
+
+`services/progress.py` recorre todas las kills por fecha: la primera que aparece de cada boss es la primera kill. Usa un *outer join* con `boss_logs`, porque la mayoría de kills no tienen log y también cuentan.
 
 ## Pendiente
 
 - Raid-Helper (Discord) y login opcional con Discord (OAuth2).
 - Ficha de personaje con la API de Blizzard.
+- Histórico del grupo y asistencia, si la app se usa a largo plazo.
 - Bot de Telegram.
 - Specs: hablarlo antes con el grupo.

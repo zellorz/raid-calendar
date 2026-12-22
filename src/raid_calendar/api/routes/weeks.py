@@ -11,7 +11,8 @@ from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
 from raid_calendar.models import ManualSave, Raid
-from raid_calendar.schemas.raid import InstanceRead, MetaRead, SaveWrite, WeekRead
+from raid_calendar.schemas.raid import InstanceProgress, InstanceRead, MetaRead, SaveWrite, WeekRead
+from raid_calendar.services.progress import get_progress
 from raid_calendar.services.saves import get_saves
 from raid_calendar.services.warcraft_logs import is_configured
 
@@ -46,6 +47,12 @@ def read_meta(admin: IsAdmin) -> MetaRead:
     )
 
 
+@router.get("/progress")
+def read_progress(db: DbSession) -> list[InstanceProgress]:
+    """First kill, number of kills and best time of every boss."""
+    return get_progress(db)
+
+
 @router.get("/weeks/current")
 def read_current_week(db: DbSession) -> WeekRead:
     return read_week(week_start_of(datetime.now(UTC)), db)
@@ -66,6 +73,7 @@ def read_week(week: date, db: DbSession) -> WeekRead:
             selectinload(Raid.guests),
             selectinload(Raid.kills),
             selectinload(Raid.loot),
+            selectinload(Raid.boss_logs),
         )
     )
     return WeekRead(

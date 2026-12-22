@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 export type Route =
   | { view: 'week' | 'saves'; week: string }
   | { view: 'raid'; id: number }
-  | { view: 'characters' | 'admin' }
+  | { view: 'characters' | 'progress' | 'admin' }
 
 function subscribe(onChange: () => void) {
   window.addEventListener('popstate', onChange)
@@ -27,6 +27,7 @@ export function useRoute(): Route {
   const raid = url.pathname.match(/^\/raid\/(\d+)$/)
   if (raid) return { view: 'raid', id: Number(raid[1]) }
   if (url.pathname === '/admin') return { view: 'admin' }
+  if (url.pathname === '/progreso') return { view: 'progress' }
   if (url.pathname === '/personajes') return { view: 'characters' }
   return {
     view: url.pathname === '/saves' ? 'saves' : 'week',

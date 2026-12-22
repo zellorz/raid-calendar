@@ -1,4 +1,5 @@
-import type { Character, Instance, InstanceSlug, Player, Raid, Role, Save, WowClass } from './types'
+import { formatFight } from './dates'
+import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, WowClass } from './types'
 
 export const ROLES: Role[] = ['tank', 'healer', 'dps', 'flex']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -98,3 +99,14 @@ export const deadBosses = (raid: Raid) => new Set([...raid.earlier_kills, ...rai
 
 export const raidTitle = (raid: Raid, instance: Instance) =>
   raid.part > 1 ? `${instance.name}, parte ${raid.part}` : instance.name
+
+export const wipesText = (wipes: number) => (wipes === 1 ? '1 wipe' : `${wipes} wipes`)
+
+/** "4:12, a la primera", "5:40, 2 wipes" or "5 wipes, mejor intento al 18 %". */
+export function bossLogText(log: BossLog): string {
+  if (log.kill_seconds !== null) {
+    return `${formatFight(log.kill_seconds)}, ${log.wipes ? wipesText(log.wipes) : 'a la primera'}`
+  }
+  const best = log.best_percent === null ? '' : `, mejor intento al ${Math.ceil(log.best_percent)} %`
+  return `${wipesText(log.wipes)}${best}`
+}

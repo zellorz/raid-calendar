@@ -7,6 +7,7 @@ import { getInviteKey, getStoredPlayerId, leaveAdmin, storePlayerId } from './li
 import type { Meta, Player, Week } from './lib/types'
 import AdminView from './views/AdminView'
 import CharactersView from './views/CharactersView'
+import ProgressView from './views/ProgressView'
 import RaidView from './views/RaidView'
 import SavesView from './views/SavesView'
 import WeekView from './views/WeekView'
@@ -122,12 +123,15 @@ export default function App() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-7 px-4 pt-4 pb-14 sm:px-8">
-      <nav className="flex flex-wrap items-center gap-x-6">
+      <nav className="flex flex-wrap items-center gap-x-4 sm:gap-x-6">
         <NavLink to="/" current={route.view === 'week'}>
           Semana
         </NavLink>
         <NavLink to="/saves" current={route.view === 'saves'}>
           Saves
+        </NavLink>
+        <NavLink to="/progreso" current={route.view === 'progress'}>
+          Progreso
         </NavLink>
         <NavLink to="/personajes" current={route.view === 'characters'}>
           Personajes
@@ -137,7 +141,7 @@ export default function App() {
             Admin
           </NavLink>
         )}
-        <span className="ml-auto max-w-32 truncate text-muted">{me.name}</span>
+        <span className="ml-auto max-w-32 truncate text-muted max-sm:hidden">{me.name}</span>
       </nav>
       {error && (
         <p role="status" className="text-danger">
@@ -149,6 +153,7 @@ export default function App() {
         {appData && route.view === 'week' && <WeekView data={appData} />}
         {appData && route.view === 'saves' && <SavesView data={appData} />}
         {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
+        {appData && route.view === 'progress' && <ProgressView data={appData} />}
         {appData && route.view === 'admin' && appData.meta.is_admin && (
           <AdminView
             data={appData}

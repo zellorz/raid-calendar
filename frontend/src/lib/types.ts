@@ -64,6 +64,8 @@ export type Raid = {
   signups: Signup[]
   guests: Guest[]
   kills: string[]
+  boss_logs: BossLog[]
+  log_seconds: number | null
   loot: Loot[]
   part: number // 1, or more when it continues an earlier raid
   continues_id: number | null
@@ -72,9 +74,29 @@ export type Raid = {
   earlier_character_ids: number[]
 }
 
+/** How a boss went in a raid, according to its log. */
+export type BossLog = {
+  boss: string
+  wipes: number
+  kill_seconds: number | null // null: it did not die
+  best_percent: number | null
+}
+
+export type InstanceProgress = {
+  instance: InstanceSlug
+  bosses: {
+    boss: string
+    kills: number
+    first_raid_id: number | null
+    first_killed_at: string | null
+    best_seconds: number | null
+  }[]
+}
+
 /** What a log says about a raid, before saving anything. */
 export type LogPreview = {
-  bosses: string[]
+  bosses: BossLog[]
+  seconds: number
   character_ids: number[]
   absent_character_ids: number[]
   outsiders: { name: string; wow_class: WowClass | null }[]
@@ -82,7 +104,8 @@ export type LogPreview = {
 
 export type LogApply = {
   url: string
-  bosses: string[]
+  bosses: BossLog[]
+  seconds: number
   character_ids: number[]
   remove_character_ids: number[]
   guests: GuestInput[]

@@ -3,6 +3,7 @@ import type {
   Character,
   CharacterInput,
   GuestInput,
+  InstanceProgress,
   InstanceSlug,
   LogApply,
   LogPreview,
@@ -41,7 +42,7 @@ const MESSAGES: Record<string, string> = {
     'Tiene que ser antes del reset del miércoles a las 05:00: después ya es otro save',
   'The link is not a report':
     'Ese enlace no es de un log. Tiene que ser como forever.warcraftlogs.com/reports/…',
-  'The log has no kills of this raid': 'En ese log no cae ningún boss de esta raid',
+  'The log has no bosses of this raid': 'En ese log no sale ningún boss de esta raid',
   'The log is from another day':
     'Ese log es de otro día. Si no lo es, revisa la fecha y la hora de la raid.',
   'The report does not exist or is private': 'Ese log no existe o es privado',
@@ -86,6 +87,7 @@ export const api = {
   getMeta: () => request<Meta>('GET', '/meta'),
   getPlayers: () => request<Player[]>('GET', '/players'),
   getWeek: (week: string) => request<Week>('GET', `/weeks/${week}`),
+  getProgress: () => request<InstanceProgress[]>('GET', '/progress'),
   getRaid: (id: number) => request<Raid>('GET', `/raids/${id}`),
 
   createPlayer: (name: string) => request<Player>('POST', '/players', { name, device_id: getDeviceId() }),

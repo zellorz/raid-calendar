@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { allCharacters } from '../lib/roster'
+import { formatDuration } from '../lib/dates'
+import { allCharacters, bossLogText } from '../lib/roster'
 import type { LogPreview, Raid } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import ClassName from './ClassName'
@@ -21,6 +22,7 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
   const [addOutsiders, setAddOutsiders] = useState(false)
   const { busy, error, run } = useAction()
   const characters = allCharacters(data.players)
+  const dead = preview.bosses.filter((log) => log.kill_seconds !== null).length
   const names = (ids: number[]) =>
     ids.flatMap((id) => {
       const character = characters.get(id)
@@ -37,6 +39,7 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
             await api.applyLog(raid.id, {
               url,
               bosses: preview.bosses,
+              seconds: preview.seconds,
               character_ids: preview.character_ids,
               remove_character_ids: removeAbsent ? preview.absent_character_ids : [],
               guests: addOutsiders
@@ -48,8 +51,15 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
           })
         }}
       >
-        <Block title={`Bosses muertos: ${preview.bosses.length}`}>
-          <p>{preview.bosses.join(', ')}</p>
+        <Block title={`Bosses muertos: ${dead}, en ${formatDuration(preview.seconds * 1000)}`}>
+          <ul>
+            {preview.bosses.map((log) => (
+              <li key={log.boss} className="flex flex-wrap justify-between gap-x-4">
+                <span className={log.kill_seconds === null ? '' : 'font-semibold'}>{log.boss}</span>
+                <span className="text-soft">{bossLogText(log)}</span>
+              </li>
+            ))}
+          </ul>
         </Block>
         <Block title={`Del grupo: ${preview.character_ids.length}`}>
           {preview.character_ids.length > 0 ? (

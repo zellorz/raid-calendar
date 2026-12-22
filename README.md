@@ -8,8 +8,9 @@ which characters are still free this week, what died and who got the loot.
 - **Raids over several days:** an unfinished raid continues in a second part that keeps the bosses
   already dead.
 - **Saves**, worked out from the bosses killed in each raid. Raids done elsewhere are marked by hand.
-- **Warcraft Logs import:** paste a report link to fill in the bosses killed and who came, after
-  checking a preview.
+- **Warcraft Logs import:** paste a report link to fill in the bosses killed, wipes, kill times
+  and who came, after checking a preview.
+- **Progress:** first kill, number of kills and best time of every boss.
 - **Loot import** from the [Gargul](https://github.com/papa-smurf/Gargul) addon, safe to repeat.
 - **Invite link** instead of accounts, and a ready-to-paste summary for the Telegram group.
 

@@ -54,5 +54,9 @@ export function formatDuration(milliseconds: number): string {
   return `${minutes} min`
 }
 
+/** Length of a fight: 252 seconds are "4:12". */
+export const formatFight = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+
 /** A raid counts as finished five hours after it starts. */
 export const isOver = (startsAt: string) => Date.now() > Date.parse(startsAt) + 5 * 60 * 60 * 1000

@@ -1,4 +1,4 @@
-"""Read who came and which bosses died from a Warcraft Logs report.
+"""Read who came and how each boss went from a Warcraft Logs report.
 
 The API is GraphQL: one single URL, and the query says which fields we want. The app identifies
 itself with its own credentials (OAuth2 client credentials), so nobody has to log in.
@@ -23,7 +23,9 @@ query ($code: String!) {
   reportData {
     report(code: $code) {
       startTime
-      fights(killType: Kills) { encounterID startTime friendlyPlayers }
+      fights(killType: Encounters) {
+        encounterID startTime endTime kill bossPercentage friendlyPlayers
+      }
       masterData { actors(type: "Player") { id name subType } }
     }
   }
@@ -42,9 +44,14 @@ class LogPlayer:
 
 
 @dataclass(frozen=True)
-class LogKill:
+class LogFight:
+    """One attempt at a boss, ending in a kill or in a wipe."""
+
     encounter_id: int
-    killed_at: datetime  # when the fight started
+    started_at: datetime
+    ended_at: datetime
+    is_kill: bool
+    boss_percent: float | None  # health left at the end
     players: tuple[LogPlayer, ...]
 
 
@@ -73,8 +80,8 @@ def _get_token(client: httpx.Client) -> str:
     return _token
 
 
-def fetch_kills(url: str) -> list[LogKill]:
-    """Return every boss killed in the report behind a Warcraft Logs link."""
+def fetch_fights(url: str) -> list[LogFight]:
+    """Return every boss attempt in the report behind a Warcraft Logs link."""
     global _token
     match = REPORT_CODE.search(url)
     if match is None:
@@ -96,7 +103,7 @@ def fetch_kills(url: str) -> list[LogKill]:
         raise LogError("Warcraft Logs is not answering") from error
 
 
-def parse_report(body: dict) -> list[LogKill]:
+def parse_report(body: dict) -> list[LogFight]:
     # GraphQL answers 200 even when something is wrong: the problem comes inside "errors"
     report = ((body.get("data") or {}).get("reportData") or {}).get("report")
     if report is None:
@@ -107,13 +114,18 @@ def parse_report(body: dict) -> list[LogKill]:
         actor["id"]: LogPlayer(name=actor["name"], wow_class=(actor["subType"] or "").lower())
         for actor in (report["masterData"] or {}).get("actors") or []
     }
+
+    def moment(milliseconds: int) -> datetime:
+        # Fights are timed from the start of the report, in milliseconds
+        return datetime.fromtimestamp((report["startTime"] + milliseconds) / 1000, UTC)
+
     return [
-        LogKill(
+        LogFight(
             encounter_id=fight["encounterID"],
-            # Fights are timed from the start of the report, in milliseconds
-            killed_at=datetime.fromtimestamp(
-                (report["startTime"] + fight["startTime"]) / 1000, UTC
-            ),
+            started_at=moment(fight["startTime"]),
+            ended_at=moment(fight["endTime"]),
+            is_kill=bool(fight["kill"]),
+            boss_percent=fight["bossPercentage"],
             players=tuple(players[i] for i in fight["friendlyPlayers"] or [] if i in players),
         )
         for fight in report["fights"] or []

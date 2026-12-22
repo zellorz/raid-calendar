@@ -19,6 +19,7 @@ class Raid(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     notes: Mapped[str] = mapped_column(String(1000), default="")
     log_url: Mapped[str | None] = mapped_column(String(300))
+    log_seconds: Mapped[int | None]  # from the first pull to the end of the last one
     # A raid left unfinished can go on another day. Unique: each raid has one continuation at most
     continues_id: Mapped[int | None] = mapped_column(
         ForeignKey("raids.id", ondelete="SET NULL"), unique=True
@@ -33,6 +34,7 @@ class Raid(Base):
     )
     guests: Mapped[list["Guest"]] = relationship(order_by="Guest.id", cascade="all, delete-orphan")
     kills: Mapped[list["BossKill"]] = relationship(cascade="all, delete-orphan")
+    boss_logs: Mapped[list["BossLog"]] = relationship(cascade="all, delete-orphan")
     loot: Mapped[list["LootAward"]] = relationship(
         order_by="LootAward.awarded_at", cascade="all, delete-orphan"
     )
@@ -87,6 +89,20 @@ class BossKill(Base):
         ForeignKey("raids.id", ondelete="CASCADE"), primary_key=True
     )
     boss: Mapped[str] = mapped_column(String(60), primary_key=True)
+
+
+class BossLog(Base):
+    """How a boss went in a raid, according to its Warcraft Logs report."""
+
+    __tablename__ = "boss_logs"
+
+    raid_id: Mapped[int] = mapped_column(
+        ForeignKey("raids.id", ondelete="CASCADE"), primary_key=True
+    )
+    boss: Mapped[str] = mapped_column(String(60), primary_key=True)
+    wipes: Mapped[int]
+    kill_seconds: Mapped[int | None]  # empty when the boss did not die
+    best_percent: Mapped[float | None]  # health left in the best attempt, when it did not die
 
 
 class LootAward(Base):

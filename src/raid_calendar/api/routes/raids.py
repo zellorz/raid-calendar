@@ -13,6 +13,7 @@ from raid_calendar.core.instances import INSTANCES
 from raid_calendar.core.weeks import week_start_of
 from raid_calendar.models import (
     BossKill,
+    BossLog,
     Character,
     Guest,
     LootAward,
@@ -22,6 +23,7 @@ from raid_calendar.models import (
     WowClass,
 )
 from raid_calendar.schemas.raid import (
+    BossLogItem,
     GuestWrite,
     KillsWrite,
     LogApply,
@@ -40,7 +42,7 @@ from raid_calendar.services.gargul import InvalidExportError, parse_export
 from raid_calendar.services.log_import import match_log
 from raid_calendar.services.warcraft_logs import (
     LogError,
-    fetch_kills,
+    fetch_fights,
     is_configured,
     normalize_name,
 )
@@ -82,6 +84,8 @@ def raid_to_read(raid: Raid) -> RaidRead:
         signups=raid.signups,
         guests=raid.guests,
         kills=raid.kills,
+        boss_logs=raid.boss_logs,
+        log_seconds=raid.log_seconds,
         loot=raid.loot,
         part=len(earlier) + 1,
         continues_id=raid.continues_id,
@@ -145,7 +149,9 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
     if data.notes is not None:
         raid.notes = data.notes
     if "log_url" in data.model_fields_set:  # null means "remove", missing means "keep"
-        raid.log_url = str(data.log_url) if data.log_url else None
+        log_url = str(data.log_url) if data.log_url else None
+        if log_url != raid.log_url:  # what was read from the old log no longer applies
+            raid.log_url, raid.log_seconds, raid.boss_logs = log_url, None, []
     db.commit()
     return read_raid(db, raid)
 
@@ -251,14 +257,15 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Reading logs is not configured")
     characters = db.scalars(select(Character).where(~Character.is_archived)).all()
     try:
-        match = match_log(raid, fetch_kills(str(data.url)), list(characters))
+        match = match_log(raid, fetch_fights(str(data.url)), list(characters))
     except LogError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
 
     guests = {normalize_name(guest.name) for guest in raid.guests}
     classes = {item.value for item in WowClass}
     return LogPreview(
-        bosses=match.bosses,
+        bosses=[BossLogItem.model_validate(boss) for boss in match.bosses],
+        seconds=match.seconds,
         character_ids=[character.id for character in match.characters],
         absent_character_ids=[character.id for character in match.absent],
         outsiders=[
@@ -276,9 +283,23 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
 def apply_log(raid_id: int, data: LogApply, db: DbSession) -> RaidRead:
     """Save what was confirmed from the preview, all at once or nothing."""
     raid = get_raid(db, raid_id)
-    raid.log_url = str(data.url)
+    if unknown := {item.boss for item in data.bosses} - set(INSTANCES[raid.instance].bosses):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown boss: {sorted(unknown)[0]}"
+        )
+    raid.log_url, raid.log_seconds = str(data.url), data.seconds
     # Bosses are added, never removed: a night can be split into several logs
-    replace_kills(raid, {kill.boss for kill in raid.kills} | data.bosses)
+    dead = {item.boss for item in data.bosses if item.kill_seconds is not None}
+    replace_kills(raid, {kill.boss for kill in raid.kills} | dead)
+    current = {log.boss: log for log in raid.boss_logs}
+    for boss, item in {item.boss: item for item in data.bosses}.items():
+        log = current.get(boss)
+        if log is None:
+            log = BossLog(boss=boss)
+            raid.boss_logs.append(log)
+        log.wipes = item.wipes
+        log.kill_seconds = item.kill_seconds
+        log.best_percent = item.best_percent
 
     signups = {signup.player_id: signup for signup in raid.signups}
     characters = db.scalars(select(Character).where(Character.id.in_(data.character_ids))).all()
