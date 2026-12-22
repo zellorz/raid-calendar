@@ -43,7 +43,7 @@ export type Signup = {
 
 export type GuestInput = { name: string; role: Role; wow_class: WowClass | null }
 
-export type Guest = GuestInput & { id: number }
+export type Guest = Omit<GuestInput, 'role'> & { id: number; role: Role | null }
 
 export type Loot = {
   id: number
@@ -93,22 +93,30 @@ export type InstanceProgress = {
   }[]
 }
 
+/** Someone in a log. Without a player, they are a guest. */
+export type LogMember = {
+  name: string
+  wow_class: WowClass | null
+  role: Role | null
+  player_id: number | null
+  character_id: number | null // null with a player: the character is not in the web yet
+}
+
 /** What a log says about a raid, before saving anything. */
 export type LogPreview = {
   bosses: BossLog[]
   seconds: number
-  character_ids: number[]
+  members: (LogMember & { is_suggestion: boolean; is_guest: boolean })[]
   absent_character_ids: number[]
-  outsiders: { name: string; wow_class: WowClass | null }[]
+  has_roles: boolean
 }
 
 export type LogApply = {
   url: string
   bosses: BossLog[]
   seconds: number
-  character_ids: number[]
+  members: LogMember[]
   remove_character_ids: number[]
-  guests: GuestInput[]
 }
 
 export type Save = {

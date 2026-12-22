@@ -21,6 +21,7 @@ ACTORS = [
 def fight(encounter: int, minute: int, players: list[int], left: float | None = None) -> dict:
     """A five minute attempt. `left` is the boss health in a wipe; without it, it is a kill."""
     return {
+        "id": minute,
         "encounterID": encounter,
         "startTime": minute * MINUTE,
         "endTime": (minute + 5) * MINUTE,
@@ -33,12 +34,19 @@ def fight(encounter: int, minute: int, players: list[int], left: float | None = 
 @pytest.fixture
 def answer(monkeypatch):
     """Replace Warcraft Logs with a fake that returns the given fights."""
-    state = {"fights": [], "status": 200, "report": True, "queries": []}
+    state = {"fights": [], "roles": None, "status": 200, "report": True, "queries": []}
 
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/oauth/token":
             return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
         state["queries"].append(request)
+        if b"playerDetails" in request.content:
+            details = {"data": {"playerDetails": state["roles"]}}
+            if state["roles"] is None:  # what GraphQL answers to a field it doesn't have
+                return httpx.Response(200, json={"errors": [{"message": "Unknown field"}]})
+            return httpx.Response(
+                200, json={"data": {"reportData": {"report": {"playerDetails": details}}}}
+            )
         report = {
             "startTime": REPORT_START.timestamp() * 1000,
             "fights": state["fights"],
@@ -98,18 +106,23 @@ def test_preview_and_apply(client, answer, group):
         {"boss": "Ravus and Darlissa", "wipes": 2, "kill_seconds": None, "best_percent": 18.2},
     ]
     assert preview["seconds"] == 45 * 60  # from minute 40 to minute 85
-    assert set(preview["character_ids"]) == {ids["Tizona Vega"], ids["Brumal"]}
+    members = {member["name"]: member for member in preview["members"]}
+    assert set(members) == {"Tizona Vega", "Brumal Rey", "Someone Else"}
+    assert members["Tizona Vega"]["character_id"] == ids["Tizona Vega"]
+    assert members["Brumal Rey"]["character_id"] == ids["Brumal"]
+    assert not members["Brumal Rey"]["is_suggestion"]
+    assert members["Someone Else"]["player_id"] is None
+    assert members["Someone Else"]["wow_class"] == "priest"
+    assert preview["has_roles"] is False  # not knowing the roles doesn't stop the rest
     assert preview["absent_character_ids"] == [ids["Ausente Sol"]]
-    assert preview["outsiders"] == [{"name": "Someone Else", "wow_class": "priest"}]
     assert client.get(url).json()["kills"] == []  # nothing saved yet
 
     body = {
         "url": URL,
         "bosses": preview["bosses"],
         "seconds": preview["seconds"],
-        "character_ids": preview["character_ids"],
+        "members": preview["members"],
         "remove_character_ids": preview["absent_character_ids"],
-        "guests": [{"name": "Someone Else", "role": "dps", "wow_class": "priest"}],
     }
     raid = client.post(f"{url}/log/apply", json=body).json()
     assert raid["kills"] == ["Amethrax", "Chillhowl"]
@@ -122,12 +135,12 @@ def test_preview_and_apply(client, answer, group):
     }
     roles = {signup["character_id"]: signup["role"] for signup in raid["signups"]}
     assert roles == {ids["Tizona Vega"]: "tank", ids["Brumal"]: "dps"}  # the tank stays a tank
-    assert [guest["name"] for guest in raid["guests"]] == ["Someone Else"]
-    # Reading it again does not offer the same guest twice
-    assert client.post(f"{url}/log/preview", json={"url": URL}).json()["outsiders"] == []
+    assert [(guest["name"], guest["role"]) for guest in raid["guests"]] == [("Someone Else", None)]
+
     # Applying it again changes nothing, and removing the link removes what came from it
-    body["guests"] = []
-    assert len(client.post(f"{url}/log/apply", json=body).json()["boss_logs"]) == 3
+    again = client.post(f"{url}/log/apply", json=body).json()
+    assert len(again["boss_logs"]) == 3
+    assert len(again["guests"]) == 1
     raid = client.patch(url, json={"log_url": None}).json()
     assert (raid["boss_logs"], raid["log_seconds"]) == ([], None)
     assert raid["kills"] == ["Amethrax", "Chillhowl"]
@@ -182,7 +195,7 @@ def test_progress(client, make_raid):
     body = {
         "url": URL,
         "seconds": 600,
-        "character_ids": [],
+        "members": [],
         "bosses": [{"boss": "Chillhowl", "wipes": 0, "kill_seconds": 252}],
     }
     assert client.post(f"/api/raids/{second['id']}/log/apply", json=body).status_code == 200
@@ -201,8 +214,82 @@ def test_apply_rejects_bosses_from_another_raid(client, make_raid):
     body = {
         "url": URL,
         "seconds": 1,
-        "character_ids": [],
+        "members": [],
         "bosses": [{"boss": "Bandalar", "wipes": 3}],
     }
     url = f"/api/raids/{make_raid()['id']}/log/apply"
     assert client.post(url, json=body).status_code == 422
+
+
+ROLES = {
+    "tanks": [{"id": 1, "name": "Tizona Vega"}, {"id": 3, "name": "Someone Else"}],
+    "healers": [{"id": 3, "name": "Someone Else"}],
+    "dps": [{"id": 2, "name": "Brumal Rey"}],
+}
+
+
+def apply(client, url, preview):
+    body = {key: preview[key] for key in ("bosses", "seconds", "members")} | {"url": URL}
+    return client.post(f"{url}/log/apply", json=body)
+
+
+def test_roles_come_from_the_log(client, answer, group):
+    url, _ = group
+    answer["fights"], answer["roles"] = [fight(3491, 40, [1, 2, 3])], ROLES
+    # First imported without roles, and then again with them
+    client.post(f"{url}/guests", json={"name": "Someone Else", "role": "dps"})
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    roles = {member["name"]: member["role"] for member in preview["members"]}
+    assert roles == {"Tizona Vega": "tank", "Brumal Rey": "dps", "Someone Else": "flex"}
+    assert [m["name"] for m in preview["members"] if m["is_guest"]] == ["Someone Else"]
+    raid = apply(client, url, preview).json()
+    assert [(g["name"], g["role"]) for g in raid["guests"]] == [("Someone Else", "flex")]
+
+
+def test_player_without_character_is_suggested_by_nick(client, answer, make_raid):
+    """The nick is the character name and there is no character: it was imported as a guest."""
+    answer["fights"], answer["roles"] = [fight(3491, 40, [1, 3])], ROLES
+    player = client.post(
+        "/api/players", json={"name": "TIZÓNA", "device_id": "device-of-tizona"}
+    ).json()
+    url = f"/api/raids/{make_raid()['id']}"
+    client.post(f"{url}/guests", json={"name": "Tizona Vega", "role": "dps"})
+
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    mine = next(member for member in preview["members"] if member["name"] == "Tizona Vega")
+    assert (mine["player_id"], mine["character_id"]) == (player["id"], None)
+    assert mine["is_suggestion"] and mine["is_guest"]
+
+    raid = apply(client, url, preview).json()
+    assert [guest["name"] for guest in raid["guests"]] == ["Someone Else"]  # no longer a guest
+    assert [(s["player_id"], s["role"]) for s in raid["signups"]] == [(player["id"], "tank")]
+    character = client.get("/api/players").json()[0]["characters"][0]
+    assert (character["name"], character["wow_class"]) == ("Tizona Vega", "druid")
+    # Next time it is recognized without asking
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    mine = next(member for member in preview["members"] if member["name"] == "Tizona Vega")
+    assert mine["character_id"] == character["id"] and not mine["is_suggestion"]
+
+
+def test_linking_a_misspelled_character_fixes_its_name(client, answer, group):
+    url, ids = group
+    answer["fights"] = [fight(3491, 40, [3])]
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    players = {c["id"]: p["id"] for p in client.get("/api/players").json() for c in p["characters"]}
+    wrong = ids["Ausente Sol"]
+    preview["members"][0] |= {"player_id": players[wrong], "character_id": wrong}
+    raid = apply(client, url, preview).json()
+    assert raid["guests"] == []
+    names = {c["id"]: c["name"] for p in client.get("/api/players").json() for c in p["characters"]}
+    assert names[wrong] == "Someone Else"
+
+    # The same person cannot be two in one raid
+    preview["members"].append({**preview["members"][0], "name": "Another One"})
+    assert apply(client, url, preview).status_code == 422
+
+
+def test_update_guest(client, make_raid):
+    url = f"/api/raids/{make_raid()['id']}/guests"
+    guest = client.post(url, json={"name": "Primo", "role": "dps"}).json()["guests"][0]
+    raid = client.put(f"{url}/{guest['id']}", json={"name": "Primo", "role": "tank"}).json()
+    assert raid["guests"][0]["role"] == "tank"

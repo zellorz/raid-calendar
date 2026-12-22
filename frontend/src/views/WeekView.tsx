@@ -11,9 +11,9 @@ import { addDays, dayIndex, formatDate, formatTime, formatWhen, isOver, toLocalI
 import {
   INSTANCE_BG,
   INSTANCE_TEXT,
-  ROLE_PLURAL,
   deadBosses,
   getRoster,
+  groupLabel,
   raidTitle,
 } from '../lib/roster'
 import { navigate } from '../lib/router'
@@ -167,7 +167,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
         <dl className="flex flex-col gap-2.5">
           {roster.groups.filter((group) => group.members.length > 0).map((group) => (
             <div key={group.role} className="flex items-baseline gap-3">
-              <dt className="w-18 shrink-0 text-muted">{ROLE_PLURAL[group.role]}</dt>
+              <dt className="w-18 shrink-0 text-muted">{groupLabel(group.role)}</dt>
               <dd className="flex min-w-0 grow flex-wrap gap-x-4 gap-y-1">
                 {group.members.map((member) => (
                   <ClassName key={member.key} name={member.name} wowClass={member.wowClass} />

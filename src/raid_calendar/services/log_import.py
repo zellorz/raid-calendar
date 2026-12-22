@@ -5,8 +5,14 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.models import Character, Raid, SignupStatus
-from raid_calendar.services.warcraft_logs import LogError, LogFight, LogPlayer, normalize_name
+from raid_calendar.models import Character, Player, Raid, SignupStatus
+from raid_calendar.services.warcraft_logs import (
+    LogError,
+    LogFight,
+    LogPlayer,
+    loose_name,
+    normalize_name,
+)
 
 # A report can hold several raids: only what happened around this one counts
 LOG_BEFORE = timedelta(hours=3)
@@ -22,15 +28,25 @@ class BossSummary:
 
 
 @dataclass(frozen=True)
+class LogMember:
+    """Someone in the log and who they are in the group, if they are in it."""
+
+    log_player: LogPlayer
+    player_id: int | None = None
+    character: Character | None = None
+    is_suggestion: bool = False
+
+
+@dataclass(frozen=True)
 class LogMatch:
     bosses: list[BossSummary]
     seconds: int
-    characters: list[Character]  # our characters seen in the log
-    outsiders: list[LogPlayer]  # people in the log who are not in the group
+    fight_ids: list[int]
+    members: list[LogMember]
     absent: list[Character]  # signed up, but not in the log
 
 
-def match_log(raid: Raid, fights: list[LogFight], characters: list[Character]) -> LogMatch:
+def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogMatch:
     encounters = INSTANCES[raid.instance].encounters
     fights = [fight for fight in fights if fight.encounter_id in encounters]
     if not fights:
@@ -50,14 +66,22 @@ def match_log(raid: Raid, fights: list[LogFight], characters: list[Character]) -
     # Counts how many bosses each one was in: the most regular people come first
     seen = Counter(player for fight in counted for player in fight.players)
 
-    found: dict[int, Character] = {}  # by player: each person comes with one character
-    outsiders = []
-    for log_player, _ in seen.most_common():
-        character = find_character(log_player, list(seen), characters)
-        if character is None:
-            outsiders.append(log_player)
-        else:
-            found.setdefault(character.player_id, character)
+    everyone = [log_player for log_player, _ in seen.most_common()]
+    characters = [c for player in players for c in player.characters if not c.is_archived]
+
+    members: dict[LogPlayer, LogMember] = {}
+    found: set[int] = set()  # each person comes with one character
+    for log_player in everyone:
+        character = find_character(log_player, everyone, characters)
+        if character is not None and character.player_id not in found:
+            found.add(character.player_id)
+            members[log_player] = LogMember(log_player, character.player_id, character)
+    for log_player in everyone:
+        if log_player not in members:
+            suggestion = suggest(log_player, [p for p in players if p.id not in found])
+            if suggestion.player_id is not None:
+                found.add(suggestion.player_id)
+            members[log_player] = suggestion
 
     return LogMatch(
         bosses=[
@@ -66,8 +90,8 @@ def match_log(raid: Raid, fights: list[LogFight], characters: list[Character]) -
             if boss in attempts
         ],
         seconds=round((end - start).total_seconds()),
-        characters=list(found.values()),
-        outsiders=outsiders,
+        fight_ids=[fight.id for fight in fights],
+        members=[members[log_player] for log_player in everyone],
         absent=[
             signup.character
             for signup in raid.signups
@@ -106,3 +130,20 @@ def find_character(
         if normalize_name(character.name) == first_name:
             return character if character.wow_class == log_player.wow_class else None
     return None
+
+
+def suggest(log_player: LogPlayer, players: list[Player]) -> LogMember:
+    """Guess who an unknown name could be, looking at similar characters and at the nicks."""
+    full_name = loose_name(log_player.name)
+    names = {full_name, full_name.split(" ")[0]}
+    options = [
+        LogMember(log_player, player.id, character, is_suggestion=True)
+        for player in players
+        for character in player.characters
+        if not character.is_archived and loose_name(character.name) in names
+    ] or [
+        LogMember(log_player, player.id, is_suggestion=True)
+        for player in players
+        if loose_name(player.name) in names
+    ]
+    return options[0] if len(options) == 1 else LogMember(log_player)

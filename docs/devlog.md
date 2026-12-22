@@ -58,6 +58,7 @@ manual_saves              saves de raids hechas con otra gente
 - **Continuaciones:** `raids.continues_id` apunta a otra fila de la misma tabla (*self-referential foreign key*). Los bosses muertos no se copian: la segunda parte los lee de la primera, así que corregir una corrige la otra. Las dos partes tienen que ser de la misma semana, porque comparten save.
 - **Roles sin cupo:** cada boss pide una cosa distinta, así que solo se cuenta quién hay. `flex` es para quien se adapta.
 - **Loot:** los logs de combate no lo traen; sale de Gargul. Solo se importa lo repartido entre 1 hora antes y 8 horas después de empezar la raid.
+- **Versión nueva:** cada respuesta de la API lleva `X-App-Version`. Si cambia, la pestaña abierta es vieja y sale un aviso para recargar.
 - **Un solo contenedor** para API y front, por la memoria del servidor (1 GB).
 
 ## Warcraft Logs
@@ -71,6 +72,8 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **`fights` y `actors`:** los combates traen números y la agenda dice quién es cada número. Es la misma idea que una *foreign key*. Los asistentes se juntan sin repetir, y quien solo pasaba cerca (`Unknown`) no cuenta.
 - **Bosses por `encounterID`,** no por nombre: en el log es «Bandalar, Summit Guardian» y aquí «Bandalar». Los IDs están en `core/instances.py`.
 - **Vista previa y luego guardar:** son dos endpoints. El primero no toca la base de datos; el segundo guarda todo junto o nada.
+- **Roles:** se piden en una segunda consulta (`playerDetails`), para que si falla no estropee el resto. Quien sale en dos listas cambió de rol entre bosses y queda como `flex`. Si el log no lo dice, el invitado queda «Sin rol».
+- **Quién es quién:** primero por nombre exacto del personaje. Si no, se propone por nombre parecido o por el nick, y una persona confirma. Al confirmar se crea o se corrige el personaje, así que la próxima vez se reconoce solo.
 - **Resumen:** `boss_logs` guarda wipes, duración y mejor intento de cada boss. Sin DPS ni parses a propósito: para eso está el enlace.
 - **Solo cuenta lo cercano a la raid** (3 horas antes y 10 después), porque un log puede llevar varias.
 

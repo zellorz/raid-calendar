@@ -75,6 +75,7 @@ class GuestRead(GuestWrite):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    role: Role | None
 
 
 class KillsWrite(BaseModel):
@@ -115,9 +116,20 @@ class LogRead(BaseModel):
     url: LogUrl
 
 
-class LogPlayerRead(BaseModel):
+class LogMember(BaseModel):
+    """Someone in a log. Without a player, they are a guest."""
+
+    name: Name
+    wow_class: WowClass | None = None
+    role: Role | None = None  # empty when the log does not say it
+    player_id: int | None = None
+    character_id: int | None = None  # empty with a player: the character is not in the web yet
+
+
+class LogMemberPreview(LogMember):
     name: str
-    wow_class: WowClass | None
+    is_suggestion: bool  # it looks like that player, but someone has to confirm it
+    is_guest: bool  # already in the raid as a guest
 
 
 class LogPreview(BaseModel):
@@ -125,9 +137,9 @@ class LogPreview(BaseModel):
 
     bosses: list[BossLogItem]
     seconds: int
-    character_ids: list[int]
+    members: list[LogMemberPreview]
     absent_character_ids: list[int]
-    outsiders: list[LogPlayerRead]
+    has_roles: bool
 
 
 class LogApply(BaseModel):
@@ -136,9 +148,8 @@ class LogApply(BaseModel):
     url: LogUrl
     bosses: list[BossLogItem] = Field(max_length=40)
     seconds: int = Field(ge=0, le=86_400)
-    character_ids: set[int] = Field(max_length=40)
+    members: list[LogMember] = Field(max_length=100)
     remove_character_ids: set[int] = Field(default=set(), max_length=40)
-    guests: list[GuestWrite] = Field(default=[], max_length=40)
 
 
 class RaidRead(BaseModel):

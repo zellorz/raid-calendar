@@ -15,13 +15,14 @@ import {
   INSTANCE_TEXT,
   ROLES,
   ROLE_LABEL,
-  ROLE_PLURAL,
   activeCharacters,
   allCharacters,
   deadBosses,
   getRoster,
+  groupLabel,
   raidTitle,
   wipesText,
+  type Member,
 } from '../lib/roster'
 import { navigate } from '../lib/router'
 import type { Instance, LogPreview, LootImportResult, Raid, Role, WowClass } from '../lib/types'
@@ -32,6 +33,7 @@ type Props = { raid: Raid; data: AppData }
 export default function RaidView({ raid, data }: Props) {
   const { meta, players, me, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
+  const over = isOver(raid.starts_at)
   const [isEditing, setIsEditing] = useState(false)
   const { busy, error, run } = useAction()
 
@@ -86,22 +88,29 @@ export default function RaidView({ raid, data }: Props) {
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        {/* On a phone: before the raid, who comes goes first; afterwards, the bosses */}
-        <div
-          className={`flex flex-col gap-6 ${isOver(raid.starts_at) ? '' : 'max-lg:order-last'}`}
-        >
-          <Bosses raid={raid} data={data} instance={instance} />
-          <Loot raid={raid} refresh={refresh} />
+        {/* On a narrow screen both columns become one, with its own order: before the raid, who
+            comes goes first; afterwards, the bosses. Loot is always last */}
+        <div className="flex flex-col gap-6 max-lg:contents">
+          <div className={over ? 'max-lg:order-1' : 'max-lg:order-3'}>
+            <Bosses raid={raid} data={data} instance={instance} />
+          </div>
+          <div className="max-lg:order-5">
+            <Loot raid={raid} refresh={refresh} />
+          </div>
         </div>
-        <div className="flex flex-col gap-6">
-          {!isOver(raid.starts_at) && (
-            <section className={panel}>
+        <div className="flex flex-col gap-6 max-lg:contents">
+          {!over && (
+            <section className={`${panel} max-lg:order-1`}>
               <h2 className={`${heading} mb-4`}>¿Vienes?</h2>
               <SignupPanel raid={raid} me={me} saves={week.saves} onChange={refresh} large />
             </section>
           )}
-          <Roster raid={raid} data={data} instance={instance} />
-          <LogLink key={raid.log_url} raid={raid} data={data} />
+          <div className="max-lg:order-2">
+            <Roster raid={raid} data={data} instance={instance} />
+          </div>
+          <div className="max-lg:order-4">
+            <LogLink key={raid.log_url} raid={raid} data={data} />
+          </div>
         </div>
       </div>
 
@@ -212,6 +221,22 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
       await refresh()
     })
 
+  function changeRole(member: Member, role: Role) {
+    void change(() =>
+      member.guestId
+        ? api.updateGuest(raid.id, member.guestId, {
+            name: member.name,
+            role,
+            wow_class: member.wowClass ?? null,
+          })
+        : api.setSignup(raid.id, member.playerId!, {
+            status: 'yes',
+            character_id: member.characterId,
+            role,
+          }),
+    )
+  }
+
   return (
     <section className={panel}>
       <div className="mb-4 flex items-baseline justify-between gap-4">
@@ -222,18 +247,32 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
       </div>
       <div className="flex flex-col gap-4">
         {roster.groups.filter((group) => group.members.length > 0).map((group) => (
-          <div key={group.role}>
+          <div key={group.role ?? 'none'}>
             <h3 className="flex justify-between text-muted">
-              {ROLE_PLURAL[group.role]}
+              {groupLabel(group.role)}
               <span>{group.members.length}</span>
             </h3>
             <ul>
               {group.members.map((member) => (
                 <li key={member.key} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0">
+                  <span className="min-w-0 grow">
                     <ClassName name={member.name} wowClass={member.wowClass} />
                     {member.guestId && <span className="text-muted"> (invitado)</span>}
                   </span>
+                  <select
+                    aria-label={`Rol de ${member.name}`}
+                    className="min-h-11 rounded bg-transparent text-muted hover:text-ink [&_option]:bg-panel"
+                    value={group.role ?? ''}
+                    disabled={busy}
+                    onChange={(event) => changeRole(member, event.target.value as Role)}
+                  >
+                    {group.role === null && <option value="">Sin rol</option>}
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {ROLE_LABEL[role]}
+                      </option>
+                    ))}
+                  </select>
                   <button
                     type="button"
                     disabled={busy}
@@ -273,7 +312,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             </p>
           </div>
         )}
-        {roster.pending.length > 0 && (
+        {!over && roster.pending.length > 0 && (
           <div>
             <h3 className="text-muted">Por contestar</h3>
             <p className="wrap-anywhere">{roster.pending.join(', ')}</p>

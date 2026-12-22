@@ -1,4 +1,5 @@
 import mimetypes
+from hashlib import sha256
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
@@ -19,10 +20,20 @@ app = FastAPI(
 )
 
 
+def frontend_version() -> str:
+    """Identify the front end being served. It changes with every build."""
+    index = Path(settings.frontend_dir) / "index.html"
+    return sha256(index.read_bytes()).hexdigest()[:12] if index.is_file() else "dev"
+
+
+VERSION = frontend_version()
+
+
 @app.middleware("http")
 async def private_headers(request: Request, call_next) -> Response:
     response = await call_next(request)
     response.headers["X-Robots-Tag"] = "noindex"  # keep the site out of search engines
+    response.headers["X-App-Version"] = VERSION  # open tabs notice when it changes
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response

@@ -4,6 +4,7 @@ The API is GraphQL: one single URL, and the query says which fields we want. The
 itself with its own credentials (OAuth2 client credentials), so nobody has to log in.
 """
 
+import logging
 import re
 import time
 import unicodedata
@@ -13,6 +14,9 @@ from datetime import UTC, datetime
 import httpx
 
 from raid_calendar.core.config import settings
+from raid_calendar.models.enums import Role
+
+logger = logging.getLogger("uvicorn.error")
 
 HOST = "https://forever.warcraftlogs.com"
 # Only the code is taken from the link, so the server never opens an address typed by someone
@@ -24,11 +28,18 @@ query ($code: String!) {
     report(code: $code) {
       startTime
       fights(killType: Encounters) {
-        encounterID startTime endTime kill bossPercentage friendlyPlayers
+        id encounterID startTime endTime kill bossPercentage friendlyPlayers
       }
       masterData { actors(type: "Player") { id name subType } }
     }
   }
+}
+"""
+
+# Asked separately, so that a problem with the roles never spoils the rest
+ROLES_QUERY = """
+query ($code: String!, $fights: [Int]) {
+  reportData { report(code: $code) { playerDetails(fightIDs: $fights) } }
 }
 """
 
@@ -39,6 +50,7 @@ class LogError(Exception):
 
 @dataclass(frozen=True)
 class LogPlayer:
+    id: int  # only valid inside its report
     name: str
     wow_class: str  # lower case, like our WowClass values
 
@@ -47,6 +59,7 @@ class LogPlayer:
 class LogFight:
     """One attempt at a boss, ending in a kill or in a wipe."""
 
+    id: int
     encounter_id: int
     started_at: datetime
     ended_at: datetime
@@ -80,8 +93,8 @@ def _get_token(client: httpx.Client) -> str:
     return _token
 
 
-def fetch_fights(url: str) -> list[LogFight]:
-    """Return every boss attempt in the report behind a Warcraft Logs link."""
+def _ask(url: str, query: str, **variables) -> dict:
+    """Send a query about the report behind a Warcraft Logs link."""
     global _token
     match = REPORT_CODE.search(url)
     if match is None:
@@ -90,7 +103,7 @@ def fetch_fights(url: str) -> list[LogFight]:
         with httpx.Client(timeout=20) as client:
             response = client.post(
                 f"{HOST}/api/v2/client",
-                json={"query": QUERY, "variables": {"code": match.group(1)}},
+                json={"query": query, "variables": {"code": match.group(1), **variables}},
                 headers={"Authorization": f"Bearer {_get_token(client)}"},
             )
         if response.status_code == 401:
@@ -98,9 +111,40 @@ def fetch_fights(url: str) -> list[LogFight]:
             raise LogError("Warcraft Logs rejected our credentials")
         if response.status_code == 429:
             raise LogError("Warcraft Logs limit reached")
-        return parse_report(response.raise_for_status().json())
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return response.raise_for_status().json()
+    except (httpx.HTTPError, ValueError, KeyError) as error:
         raise LogError("Warcraft Logs is not answering") from error
+
+
+def fetch_fights(url: str) -> list[LogFight]:
+    """Return every boss attempt in the report behind a Warcraft Logs link."""
+    try:
+        return parse_report(_ask(url, QUERY))
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise LogError("Warcraft Logs is not answering") from error
+
+
+def fetch_roles(url: str, fight_ids: list[int]) -> dict[int, Role]:
+    """Return the role of each player in those fights, or nothing if the log doesn't say it."""
+    try:
+        return parse_roles(_ask(url, ROLES_QUERY, fights=fight_ids))
+    except (LogError, ValueError, KeyError, TypeError, AttributeError) as error:
+        logger.warning("Could not read the roles of a log: %r", error)
+        return {}
+
+
+def parse_roles(body: dict) -> dict[int, Role]:
+    details = body["data"]["reportData"]["report"]["playerDetails"]
+    while "data" in details or "playerDetails" in details:  # the lists come wrapped
+        details = details.get("data") or details["playerDetails"]
+    roles: dict[int, Role] = {}
+    for key, role in [("tanks", Role.TANK), ("healers", Role.HEALER), ("dps", Role.DPS)]:
+        for player in details.get(key) or []:
+            # Someone in two lists changed role between bosses
+            roles[player["id"]] = Role.FLEX if player["id"] in roles else role
+    if not roles:
+        logger.warning("The log has no roles. Fields received: %s", list(details))
+    return roles
 
 
 def parse_report(body: dict) -> list[LogFight]:
@@ -111,7 +155,9 @@ def parse_report(body: dict) -> list[LogFight]:
 
     # Fights only carry numbers, and the list of actors says who each number is
     players = {
-        actor["id"]: LogPlayer(name=actor["name"], wow_class=(actor["subType"] or "").lower())
+        actor["id"]: LogPlayer(
+            id=actor["id"], name=actor["name"], wow_class=(actor["subType"] or "").lower()
+        )
         for actor in (report["masterData"] or {}).get("actors") or []
     }
 
@@ -121,6 +167,7 @@ def parse_report(body: dict) -> list[LogFight]:
 
     return [
         LogFight(
+            id=fight["id"],
             encounter_id=fight["encounterID"],
             started_at=moment(fight["startTime"]),
             ended_at=moment(fight["endTime"]),
@@ -135,3 +182,13 @@ def parse_report(body: dict) -> list[LogFight]:
 def normalize_name(name: str) -> str:
     """Make names comparable: same accents encoding, case and spacing."""
     return " ".join(unicodedata.normalize("NFC", name).casefold().replace("-", " ").split())
+
+
+# Letters that have no accent to remove, but people type without the stroke
+PLAIN_LETTERS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "æ": "ae", "œ": "oe"})
+
+
+def loose_name(name: str) -> str:
+    """Like normalize_name, but also ignoring accents. Good for suggestions, not for certainty."""
+    letters = unicodedata.normalize("NFKD", normalize_name(name).translate(PLAIN_LETTERS))
+    return "".join(letter for letter in letters if not unicodedata.combining(letter))

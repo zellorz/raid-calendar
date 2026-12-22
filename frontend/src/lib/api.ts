@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { getAdminKey, getDeviceId, getInviteKey } from './storage'
 import type {
   Character,
@@ -50,7 +51,32 @@ const MESSAGES: Record<string, string> = {
   'Warcraft Logs limit reached': 'Hemos hecho demasiadas consultas. Prueba dentro de una hora.',
   'Warcraft Logs rejected our credentials':
     'Warcraft Logs no acepta nuestras claves. Avisa al admin.',
+  'Two characters for the same person': 'Hay dos personajes asignados a la misma persona',
   'Raid not found': 'Esa raid ya no existe',
+}
+
+// Every answer says which build the server has. If it changes, this tab is running an old one
+let firstVersion: string | null = null
+let isOutdated = false
+
+function checkVersion(response: Response): void {
+  const version = response.headers.get('X-App-Version')
+  if (!version || isOutdated) return
+  firstVersion ??= version
+  if (version !== firstVersion) {
+    isOutdated = true
+    window.dispatchEvent(new Event('app-outdated'))
+  }
+}
+
+export function useIsOutdated(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('app-outdated', onChange)
+      return () => window.removeEventListener('app-outdated', onChange)
+    },
+    () => isOutdated,
+  )
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -68,6 +94,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   } catch {
     throw new ApiError(0, 'No hay conexión con el servidor')
   }
+  checkVersion(response)
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
   if (!response.ok) {
@@ -118,6 +145,8 @@ export const api = {
     request<Raid>('DELETE', `/raids/${raidId}/signups/${playerId}`),
   addGuest: (raidId: number, data: GuestInput) =>
     request<Raid>('POST', `/raids/${raidId}/guests`, data),
+  updateGuest: (raidId: number, guestId: number, data: GuestInput) =>
+    request<Raid>('PUT', `/raids/${raidId}/guests/${guestId}`, data),
   deleteGuest: (raidId: number, guestId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/guests/${guestId}`),
 

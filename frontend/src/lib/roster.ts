@@ -50,15 +50,19 @@ export type Member = {
   name: string
   wowClass?: WowClass | null
   playerId?: number
+  characterId?: number
   guestId?: number
 }
 
-export type RoleGroup = { role: Role; members: Member[] }
+export type RoleGroup = { role: Role | null; members: Member[] }
+
+export const groupLabel = (role: Role | null) => (role ? ROLE_PLURAL[role] : 'Sin rol')
 
 /** Group the people who said yes, plus the guests, by role. */
 export function getRoster(raid: Raid, players: Player[]) {
   const characters = allCharacters(players)
-  const groups: RoleGroup[] = ROLES.map((role) => {
+  // The last group is for guests imported from a log that didn't say their role
+  const groups: RoleGroup[] = [...ROLES, null].map((role) => {
     const members: Member[] = [
       ...raid.signups
         .filter((signup) => signup.status === 'yes' && signup.role === role)
@@ -69,6 +73,7 @@ export function getRoster(raid: Raid, players: Player[]) {
             name: character?.name ?? '?',
             wowClass: character?.wow_class,
             playerId: signup.player_id,
+            characterId: signup.character_id ?? undefined,
           }
         }),
       ...raid.guests

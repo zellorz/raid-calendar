@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatDuration } from '../lib/dates'
-import { allCharacters, bossLogText } from '../lib/roster'
+import { ROLE_LABEL, activeCharacters, allCharacters, bossLogText } from '../lib/roster'
 import type { LogPreview, Raid } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import ClassName from './ClassName'
@@ -18,16 +18,40 @@ type Props = {
 
 /** Show what the log says and let the person confirm it before saving. */
 export default function LogDialog({ raid, data, url, preview, onClose }: Props) {
+  // Each person starts as what the server thinks, and can be reassigned here
+  const [members, setMembers] = useState(preview.members)
   const [removeAbsent, setRemoveAbsent] = useState(true)
-  const [addOutsiders, setAddOutsiders] = useState(false)
+  const [addOutsiders, setAddOutsiders] = useState(preview.members.some((m) => m.is_guest))
   const { busy, error, run } = useAction()
   const characters = allCharacters(data.players)
+
+  // Each person stays in the block where they started, so a wrong choice can be undone
+  const outside = new Set(
+    preview.members.filter((m) => m.player_id === null).map((member) => member.name),
+  )
+  const suggested = members.filter((member) => member.is_suggestion)
+  const outsiders = members.filter((member) => outside.has(member.name))
+  const known = members.filter((m) => !m.is_suggestion && !outside.has(m.name))
+  const taken = new Set(members.map((member) => member.player_id))
+  const absent = preview.absent_character_ids.flatMap((id) => {
+    const character = characters.get(id)
+    return character && !taken.has(character.player_id) ? [character] : []
+  })
   const dead = preview.bosses.filter((log) => log.kill_seconds !== null).length
-  const names = (ids: number[]) =>
-    ids.flatMap((id) => {
-      const character = characters.get(id)
-      return character ? [{ name: character.name, wow_class: character.wow_class }] : []
-    })
+
+  function assign(name: string, owner: Owner) {
+    setMembers(members.map((member) => (member.name === name ? { ...member, ...owner } : member)))
+  }
+
+  const row = (member: PreviewMember) => (
+    <li key={member.name} className="flex flex-wrap items-center justify-between gap-x-4">
+      <span>
+        <ClassName name={member.name} wowClass={member.wow_class} />{' '}
+        <span className="text-muted">{member.role && ROLE_LABEL[member.role]}</span>
+      </span>
+      <OwnerSelect member={member} data={data} taken={taken} onChange={assign} />
+    </li>
+  )
 
   return (
     <Dialog title="Esto dice el log" onClose={onClose}>
@@ -40,11 +64,8 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
               url,
               bosses: preview.bosses,
               seconds: preview.seconds,
-              character_ids: preview.character_ids,
-              remove_character_ids: removeAbsent ? preview.absent_character_ids : [],
-              guests: addOutsiders
-                ? preview.outsiders.map((outsider) => ({ ...outsider, role: 'dps' as const }))
-                : [],
+              members: members.filter((member) => member.player_id !== null || addOutsiders),
+              remove_character_ids: removeAbsent ? absent.map((character) => character.id) : [],
             })
             await data.refresh()
             onClose()
@@ -61,30 +82,37 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
             ))}
           </ul>
         </Block>
-        <Block title={`Del grupo: ${preview.character_ids.length}`}>
-          {preview.character_ids.length > 0 ? (
-            <People people={names(preview.character_ids)} />
-          ) : (
-            <p className="text-soft">
-              No reconozco a nadie. ¿Están los personajes con nombre y apellido?
-            </p>
-          )}
-        </Block>
-        {preview.absent_character_ids.length > 0 && (
+        {known.length > 0 && (
+          <Block title={`Del grupo: ${known.length}`}>
+            <People people={known} />
+          </Block>
+        )}
+        {suggested.length > 0 && (
+          <Block title="Creo que son del grupo. ¿Es correcto?">
+            <ul className="flex flex-col gap-1.5">{suggested.map(row)}</ul>
+          </Block>
+        )}
+        {absent.length > 0 && (
           <Block title="Apuntados que no salen en el log">
-            <People people={names(preview.absent_character_ids)} />
+            <People people={absent} />
             <Check checked={removeAbsent} onChange={setRemoveAbsent}>
               Quitarlos de la raid
             </Check>
           </Block>
         )}
-        {preview.outsiders.length > 0 && (
-          <Block title={`De fuera: ${preview.outsiders.length}`}>
-            <People people={preview.outsiders} />
+        {outsiders.length > 0 && (
+          <Block title={`De fuera: ${outsiders.length}. Si alguno es del grupo, dime quién.`}>
             <Check checked={addOutsiders} onChange={setAddOutsiders}>
-              Añadirlos como invitados. Saldrán todos como DPS, porque no leemos el rol.
+              Añadirlos como invitados
             </Check>
+            <ul className="flex flex-col gap-1.5">{outsiders.map(row)}</ul>
           </Block>
+        )}
+        {!preview.has_roles && (
+          <p className="text-soft">
+            Este log no dice los roles. Quien no lo tenga saldrá como «Sin rol» y podrás ponérselo
+            en la raid.
+          </p>
         )}
         <ErrorText>{error}</ErrorText>
         <div className="flex gap-2">
@@ -98,6 +126,53 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
   )
 }
 
+type PreviewMember = LogPreview['members'][number]
+type Owner = Pick<PreviewMember, 'player_id' | 'character_id'>
+
+/** Say who someone in the log is: an outsider, a known character or a new one of a player. */
+function OwnerSelect({
+  member,
+  data,
+  taken,
+  onChange,
+}: {
+  member: PreviewMember
+  data: AppData
+  taken: Set<number | null>
+  onChange: (name: string, owner: Owner) => void
+}) {
+  // The value is "player" or "player-character"
+  const value = member.player_id === null ? '' : [member.player_id, member.character_id ?? 'new'].join('-')
+  return (
+    <select
+      aria-label={`Quién es ${member.name}`}
+      className="min-h-11 max-w-44 rounded border border-edge bg-ground px-2"
+      value={value}
+      onChange={(event) => {
+        const [player, character] = event.target.value.split('-')
+        onChange(member.name, {
+          player_id: player ? Number(player) : null,
+          character_id: character && character !== 'new' ? Number(character) : null,
+        })
+      }}
+    >
+      <option value="">De fuera</option>
+      {data.players
+        .filter((player) => player.id === member.player_id || !taken.has(player.id))
+        .map((player) => (
+          <optgroup key={player.id} label={player.name}>
+            {activeCharacters(player).map((character) => (
+              <option key={character.id} value={`${player.id}-${character.id}`}>
+                Es {character.name}
+              </option>
+            ))}
+            <option value={`${player.id}-new`}>{player.name} (nuevo)</option>
+          </optgroup>
+        ))}
+    </select>
+  )
+}
+
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
@@ -107,7 +182,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function People({ people }: { people: LogPreview['outsiders'] }) {
+function People({ people }: { people: Pick<PreviewMember, 'name' | 'wow_class'>[] }) {
   return (
     <p className="flex flex-wrap gap-x-4 gap-y-1">
       {people.map((person) => (

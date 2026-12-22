@@ -76,7 +76,7 @@ class Guest(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(40))
-    role: Mapped[Role] = mapped_column(enum_column(Role))
+    role: Mapped[Role | None] = mapped_column(enum_column(Role))  # empty when not known
     wow_class: Mapped[WowClass | None] = mapped_column(enum_column(WowClass))
 
 

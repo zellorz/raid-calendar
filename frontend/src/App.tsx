@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Link } from './components/ui'
-import { ApiError, api } from './lib/api'
+import { ApiError, api, useIsOutdated } from './lib/api'
 import type { AppData } from './lib/context'
 import { navigate, useRoute, type Route } from './lib/router'
 import { getInviteKey, getStoredPlayerId, leaveAdmin, storePlayerId } from './lib/storage'
@@ -39,6 +39,7 @@ export default function App() {
   const address = addressOf(route)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [failure, setFailure] = useState<{ address: string; error: ApiError } | null>(null)
+  const isOutdated = useIsOutdated()
   const [playerId, setPlayerId] = useState(getStoredPlayerId)
 
   const refresh = useCallback(async () => {
@@ -147,6 +148,14 @@ export default function App() {
         <p role="status" className="text-danger">
           {error.message}. Lo que ves puede no estar al día.
         </p>
+      )}
+      {isOutdated && (
+        <div role="status" className="flex flex-wrap items-center gap-4 rounded bg-raised px-5 py-3">
+          <span className="grow">Hay una versión nueva de la web.</span>
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            Recargar
+          </Button>
+        </div>
       )}
       <main className="flex flex-col gap-7">
         {!appData && <p className="text-muted">Cargando…</p>}

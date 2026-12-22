@@ -2,9 +2,10 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 
 from raid_calendar.api.deps import DbSession, require_admin
 from raid_calendar.api.routes.players import get_character, get_player
@@ -17,7 +18,9 @@ from raid_calendar.models import (
     Character,
     Guest,
     LootAward,
+    Player,
     Raid,
+    Role,
     Signup,
     SignupStatus,
     WowClass,
@@ -27,7 +30,8 @@ from raid_calendar.schemas.raid import (
     GuestWrite,
     KillsWrite,
     LogApply,
-    LogPlayerRead,
+    LogMember,
+    LogMemberPreview,
     LogPreview,
     LogRead,
     LootImport,
@@ -43,6 +47,7 @@ from raid_calendar.services.log_import import match_log
 from raid_calendar.services.warcraft_logs import (
     LogError,
     fetch_fights,
+    fetch_roles,
     is_configured,
     normalize_name,
 )
@@ -230,6 +235,17 @@ def add_guest(raid_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
     return read_raid(db, raid)
 
 
+@router.put("/{raid_id}/guests/{guest_id}")
+def update_guest(raid_id: int, guest_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
+    raid = get_raid(db, raid_id)
+    guest = db.get(Guest, guest_id)
+    if guest is None or guest.raid_id != raid.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Guest not found")
+    guest.name, guest.role, guest.wow_class = data.name, data.role, data.wow_class
+    db.commit()
+    return read_raid(db, raid)
+
+
 @router.delete("/{raid_id}/guests/{guest_id}")
 def delete_guest(raid_id: int, guest_id: int, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
@@ -255,27 +271,34 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
     raid = get_raid(db, raid_id)
     if not is_configured():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Reading logs is not configured")
-    characters = db.scalars(select(Character).where(~Character.is_archived)).all()
+    players = db.scalars(select(Player).options(selectinload(Player.characters))).all()
     try:
-        match = match_log(raid, fetch_fights(str(data.url)), list(characters))
+        match = match_log(raid, fetch_fights(str(data.url)), list(players))
     except LogError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
 
+    roles = fetch_roles(str(data.url), match.fight_ids)
     guests = {normalize_name(guest.name) for guest in raid.guests}
     classes = {item.value for item in WowClass}
     return LogPreview(
         bosses=[BossLogItem.model_validate(boss) for boss in match.bosses],
         seconds=match.seconds,
-        character_ids=[character.id for character in match.characters],
-        absent_character_ids=[character.id for character in match.absent],
-        outsiders=[
-            LogPlayerRead(
-                name=player.name,
-                wow_class=player.wow_class if player.wow_class in classes else None,
+        members=[
+            LogMemberPreview(
+                name=member.log_player.name,
+                wow_class=(
+                    member.log_player.wow_class if member.log_player.wow_class in classes else None
+                ),
+                role=roles.get(member.log_player.id),
+                player_id=member.player_id,
+                character_id=member.character.id if member.character else None,
+                is_suggestion=member.is_suggestion,
+                is_guest=normalize_name(member.log_player.name) in guests,
             )
-            for player in match.outsiders
-            if normalize_name(player.name) not in guests
+            for member in match.members
         ],
+        absent_character_ids=[character.id for character in match.absent],
+        has_roles=bool(roles),
     )
 
 
@@ -301,31 +324,81 @@ def apply_log(raid_id: int, data: LogApply, db: DbSession) -> RaidRead:
         log.kill_seconds = item.kill_seconds
         log.best_percent = item.best_percent
 
+    apply_members(db, raid, data)
+    db.commit()
+    return read_raid(db, raid)
+
+
+def apply_members(db: Session, raid: Raid, data: LogApply) -> None:
+    from_group = [member for member in data.members if member.player_id is not None]
+    player_ids = [member.player_id for member in from_group]
+    if len(player_ids) != len(set(player_ids)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Two characters for the same person"
+        )
+
     signups = {signup.player_id: signup for signup in raid.signups}
-    characters = db.scalars(select(Character).where(Character.id.in_(data.character_ids))).all()
-    for character in characters:
-        previous = signups.get(character.player_id)
-        keeps_role = previous is not None and previous.character_id == character.id
+    for member in from_group:
+        character = character_from_log(db, member)
+        previous = signups.get(member.player_id)
+        if previous is not None and previous.character_id == character.id and previous.role:
+            role = previous.role  # what the person chose is better than what the log guesses
+        else:
+            role = member.role or character.role
         save_answer(
             db,
             raid.id,
-            character.player_id,
+            member.player_id,
             status=SignupStatus.YES,
             character_id=character.id,
-            role=previous.role if keeps_role else character.role,
+            role=role,
         )
     db.execute(
         delete(Signup).where(
             Signup.raid_id == raid.id,
-            Signup.character_id.in_(data.remove_character_ids - data.character_ids),
+            Signup.character_id.in_(data.remove_character_ids),
+            Signup.player_id.not_in(player_ids),
         )
     )
-    db.add_all(
-        Guest(raid_id=raid.id, name=guest.name, role=guest.role, wow_class=guest.wow_class)
-        for guest in data.guests
-    )
-    db.commit()
-    return read_raid(db, raid)
+
+    guests = {normalize_name(guest.name): guest for guest in raid.guests}
+    for member in data.members:
+        guest = guests.get(normalize_name(member.name))
+        if member.player_id is not None:
+            if guest is not None:  # imported as a guest before we knew who it was
+                raid.guests.remove(guest)
+            continue
+        if guest is None:
+            guest = Guest(name=member.name)
+            raid.guests.append(guest)
+        guest.role = member.role or guest.role
+        guest.wow_class = member.wow_class or guest.wow_class
+
+
+def character_from_log(db: Session, member: LogMember) -> Character:
+    """Find or create the character, taking the full name and the class from the log."""
+    player = get_player(db, member.player_id)
+    if member.character_id is not None:
+        character = get_character(db, member.character_id)
+    else:
+        # It could be there already, even archived
+        character = db.scalar(
+            select(Character).where(func.lower(Character.name) == member.name.lower())
+        ) or Character(player_id=player.id, wow_class=member.wow_class or WowClass.WARRIOR)
+    if character.player_id != player.id:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That character belongs to someone else"
+        )
+    character.name, character.is_archived = member.name, False
+    character.wow_class = member.wow_class or character.wow_class
+    character.role = character.role or member.role or Role.DPS
+    db.add(character)
+    try:
+        db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "That name is already taken") from error
+    return character
 
 
 @router.post("/{raid_id}/loot/gargul")

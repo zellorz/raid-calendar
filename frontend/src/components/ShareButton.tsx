@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatWhen } from '../lib/dates'
-import { ROLE_PLURAL, getRoster, raidTitle } from '../lib/roster'
+import { groupLabel, getRoster, raidTitle } from '../lib/roster'
 import { getInviteKey } from '../lib/storage'
 import type { Instance, Player, Raid } from '../lib/types'
 import { Button } from './ui'
@@ -15,7 +15,7 @@ export default function ShareButton({ raid, instance, players, timezone }: Props
     const { groups, count } = getRoster(raid, players)
     const roles = groups
       .filter((group) => group.members.length > 0)
-      .map((group) => `${ROLE_PLURAL[group.role]}: ${group.members.length}`)
+      .map((group) => `${groupLabel(group.role)}: ${group.members.length}`)
     const text = [
       `${raidTitle(raid, instance)}, ${formatWhen(raid.starts_at, timezone)}`,
       `Somos ${count} de ${instance.size}.${roles.length ? ` ${roles.join(', ')}.` : ''}`,
