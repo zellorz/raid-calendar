@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useRef,
+  type AnchorHTMLAttributes,
   type ButtonHTMLAttributes,
   type MouseEvent,
   type ReactNode,
@@ -32,24 +33,16 @@ export function Button({ variant = 'secondary', className = '', ...props }: Butt
 /** Link inside the app: changes the screen without reloading, but can open in a new tab. */
 export function Link({
   to,
-  className,
-  children,
   current,
-}: {
-  to: string
-  className?: string
-  children: ReactNode
-  current?: boolean
-}) {
+  ...props
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string; current?: boolean }) {
   function onClick(event: MouseEvent) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
     event.preventDefault()
     navigate(to)
   }
   return (
-    <a href={to} onClick={onClick} className={className} aria-current={current ? 'page' : undefined}>
-      {children}
-    </a>
+    <a href={to} onClick={onClick} aria-current={current ? 'page' : undefined} {...props} />
   )
 }
 

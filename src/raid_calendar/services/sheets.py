@@ -1,0 +1,129 @@
+"""Keep a copy of each character sheet, and ask Blizzard again when it gets old."""
+
+import logging
+from datetime import UTC, datetime, timedelta
+from threading import Lock
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from raid_calendar.core.db import SessionLocal
+from raid_calendar.models import Character, CharacterSheet, GameItem
+from raid_calendar.schemas.sheet import SheetData
+from raid_calendar.services import blizzard
+from raid_calendar.services.blizzard import NOT_COUNTED, BlizzardError
+from raid_calendar.services.pictures import save_picture
+from raid_calendar.services.raid_photo import freeze_photos
+
+logger = logging.getLogger("uvicorn.error")
+
+OLD_AFTER = timedelta(hours=6)
+RETRY_AFTER = timedelta(hours=1)  # when the last try failed
+REFRESH_BUTTON_EVERY = timedelta(minutes=1)
+
+_refreshing = Lock()
+
+
+def read_data(sheet: CharacterSheet | None) -> SheetData | None:
+    """The stored copy, or nothing if it was saved by a version of the app with other fields."""
+    if sheet is None or sheet.data is None:
+        return None
+    try:
+        return SheetData.model_validate(sheet.data)
+    except ValidationError:
+        return None
+
+
+def is_old(sheet: CharacterSheet | None, character: Character, now: datetime) -> bool:
+    if sheet is None or sheet.name != character.name:
+        return True
+    if sheet.error is None and read_data(sheet) is None:
+        return True
+    return now - sheet.checked_at > (RETRY_AFTER if sheet.error else OLD_AFTER)
+
+
+def get_sheet(db: Session, character: Character, force: bool = False) -> CharacterSheet:
+    """Return the sheet of a character, asking Blizzard only if ours is old."""
+    sheet = db.get(CharacterSheet, character.id)
+    now = datetime.now(UTC)
+    if force and sheet is not None and now - sheet.checked_at > REFRESH_BUTTON_EVERY:
+        return update_sheet(db, character, sheet)
+    return update_sheet(db, character, sheet) if is_old(sheet, character, now) else sheet
+
+
+def update_sheet(db: Session, character: Character, sheet: CharacterSheet | None) -> CharacterSheet:
+    """Ask Blizzard and store the answer. If it fails, the copy we had stays."""
+    values: dict = {"name": character.name, "error": None}
+    is_new_name = sheet is None or sheet.name != character.name
+    try:
+        answer = blizzard.fetch_character(character.name)
+        add_item_details(db, answer.data)
+        values |= {"data": answer.data.model_dump(), "updated_at": datetime.now(UTC)}
+        pictures = {"avatar_id": answer.avatar_url, "portrait_id": answer.portrait_url}
+        for column, url in pictures.items():
+            # If a picture fails, the one we had stays, unless it was of someone else
+            if (picture_id := save_picture(db, url)) or is_new_name:
+                values[column] = picture_id
+    except BlizzardError as error:
+        values["error"] = str(error)
+        if is_new_name:
+            values |= dict.fromkeys(["data", "updated_at", "avatar_id", "portrait_id"])
+    values["checked_at"] = datetime.now(UTC)
+    # Two people can open the same sheet at once: the second one updates the first one's row
+    db.execute(
+        insert(CharacterSheet)
+        .values(character_id=character.id, **values)
+        .on_conflict_do_update(index_elements=["character_id"], set_=values)
+    )
+    db.commit()
+    return db.get_one(CharacterSheet, character.id, populate_existing=True)
+
+
+def add_item_details(db: Session, data: SheetData) -> None:
+    """Fill in the icon and level of each item, and the average level."""
+    ids = {item.item_id for item in data.items}
+    # Without a level the answer was incomplete, so it is worth asking again
+    known = db.scalars(select(GameItem).where(GameItem.id.in_(ids), GameItem.level.is_not(None)))
+    details = {item.id: (item.icon, item.level) for item in known}
+    new = blizzard.fetch_items(sorted(ids - details.keys()))
+    if new:
+        rows = [{"id": i, "icon": icon, "level": level} for i, (icon, level) in new.items()]
+        query = insert(GameItem).values(rows)
+        changes = {"icon": query.excluded.icon, "level": query.excluded.level}
+        db.execute(query.on_conflict_do_update(index_elements=["id"], set_=changes))
+    details |= new
+    for item in data.items:
+        item.icon, item.level = details.get(item.item_id, (None, None))
+
+    levels = [item.level for item in data.items if item.slot not in NOT_COUNTED]
+    if levels and None not in levels:  # an average with holes would be misleading
+        data.item_level = round(sum(levels) / len(levels), 1)
+
+
+def main_spec(data: SheetData) -> str | None:
+    """The tree with most points in the talents being used."""
+    trees = [tree for build in data.builds if build.is_active for tree in build.trees]
+    return max(trees, key=lambda tree: tree.points).name if trees else None
+
+
+def refresh_old_sheets() -> None:
+    """Update every old sheet and freeze the pictures of the raids that are over.
+
+    It runs after answering, so nobody waits for it.
+    """
+    if not _refreshing.acquire(blocking=False):
+        return  # already running for someone else
+    try:
+        with SessionLocal() as db:
+            now = datetime.now(UTC)
+            for character in db.scalars(select(Character).where(~Character.is_archived)).all():
+                sheet = db.get(CharacterSheet, character.id)
+                if is_old(sheet, character, now):
+                    update_sheet(db, character, sheet)
+            freeze_photos(db)
+    except Exception:
+        logger.exception("Could not refresh the character sheets")
+    finally:
+        _refreshing.release()

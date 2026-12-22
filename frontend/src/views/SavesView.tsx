@@ -70,6 +70,7 @@ export default function SavesView({ data }: { data: AppData }) {
                   <ClassName
                     name={character.name}
                     wowClass={character.wow_class}
+                    characterId={character.id}
                     className="max-sm:text-sm"
                   />
                 </th>

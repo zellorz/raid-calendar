@@ -23,6 +23,10 @@ src/raid_calendar/
 ├── services/gargul.py     lee la exportación de loot
 ├── services/warcraft_logs.py  pregunta a Warcraft Logs (token + GraphQL)
 ├── services/log_import.py     compara el log con la raid
+├── services/blizzard.py   pregunta a Blizzard por un personaje
+├── services/sheets.py     guarda las fichas y decide cuándo volver a preguntar
+├── services/pictures.py   recorta y guarda las imágenes
+├── services/raid_photo.py congela la foto de las raids pasadas
 └── api/routes/            players, raids, weeks
 frontend/src/
 ├── App.tsx                pide los datos, elige pantalla
@@ -77,14 +81,41 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **Resumen:** `boss_logs` guarda wipes, duración y mejor intento de cada boss. Sin DPS ni parses a propósito: para eso está el enlace.
 - **Solo cuenta lo cercano a la raid** (3 horas antes y 10 después), porque un log puede llevar varias.
 
+## Fichas de personaje (API de Blizzard)
+
+```
+abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
+                          └─ no ─► preguntar a Blizzard ─► guardar ─► se enseña
+```
+
+- **REST en vez de GraphQL:** cada parte del personaje tiene su dirección (perfil, equipo, retrato, talentos, stats). El token se pide igual que en Warcraft Logs.
+- **WoW Forever no está en la documentación oficial.** Todo sale de mirar respuestas reales (`tests/data/blizzard_character.json` es una, recortada y con otro nombre). Si falta el retrato, los talentos o las stats, la ficha sale sin ellos.
+- **Caché en la base de datos** (`character_sheets`): una columna `JSONB` con la ficha entera. No se reparte en tablas porque es una copia que nunca se busca por dentro. Si Blizzard falla, se enseña la última copia y se avisa.
+- **`game_items`:** icono y nivel de cada objeto. Casi nunca cambian y mucha gente comparte objetos, así que se guardan para siempre.
+- **Al abrir Personajes** se responde enseguida con lo guardado y, después de responder, se actualizan las fichas viejas (`BackgroundTasks` de FastAPI).
+- **«Sin encantar»** solo sale en espalda, pecho, muñecas, manos, pies y arma.
+- **El transmog del retrato** es el del primer outfit guardado en el juego, no el que se lleva puesto. Es un fallo de Blizzard, y la API solo da esa imagen.
+- **Los saves no salen de aquí:** Blizzard no dice nada de Barrow Deeps ni de Hyjal.
+
+## Foto de grupo
+
+- **Imágenes propias** (tabla `pictures`): Blizzard usa siempre la misma dirección y cambia la imagen de dentro. Se recortan con Pillow, se guardan en WebP (unos 20-40 KB) y su ID es el *hash* del contenido, así que la misma ropa en diez raids ocupa lo de una. `GET /api/pictures/{id}` va sin invitación: una etiqueta `<img>` no puede mandar cabeceras.
+- **Congelada:** a las 5 horas de empezar la raid, `services/raid_photo.py` guarda en `raid_looks` qué imagen llevaba cada uno. Lo ya guardado no cambia. Se hace la próxima vez que alguien abre la web, y se sigue intentando 14 días por si el log llega tarde.
+- **Invitados:** se busca su imagen por nombre y apellido, una sola vez.
+- **Colocación** (`lib/groupPhoto.ts`): tanks delante, casters y healers detrás, de 1 a 4 filas. Los fondos son SVG dibujados aquí (`RaidScene.tsx`).
+- **Espacio:** las imágenes viejas no se borran. Si la base de datos crece demasiado, se pueden limpiar las que no use nadie.
+
 ## Progreso
 
 `services/progress.py` recorre todas las kills por fecha: la primera que aparece de cada boss es la primera kill. Usa un *outer join* con `boss_logs`, porque la mayoría de kills no tienen log y también cuentan.
 
+## Posibles fuentes de errores
+
+- **Emparejar el log con el grupo:** con nicks genéricos, nombres famosos o variantes con tildes, alguien de fuera puede coincidir con alguien del grupo. Por nick o nombre parecido siempre se pide confirmación, pero un personaje apuntado sin apellido se empareja solo si coinciden nombre y clase. Si da problemas: pedir confirmación también ahí, o exigir el apellido.
+
 ## Pendiente
 
 - Raid-Helper (Discord) y login opcional con Discord (OAuth2).
-- Ficha de personaje con la API de Blizzard.
 - Histórico del grupo y asistencia, si la app se usa a largo plazo.
 - Bot de Telegram.
 - Specs: hablarlo antes con el grupo.

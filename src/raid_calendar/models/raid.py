@@ -7,6 +7,7 @@ from raid_calendar.core.db import Base
 from raid_calendar.core.instances import Instance
 from raid_calendar.models.enums import Role, SignupStatus, WowClass, enum_column
 from raid_calendar.models.player import Character, Player
+from raid_calendar.models.sheet import Picture
 
 
 class Raid(Base):
@@ -38,6 +39,8 @@ class Raid(Base):
     loot: Mapped[list["LootAward"]] = relationship(
         order_by="LootAward.awarded_at", cascade="all, delete-orphan"
     )
+
+    looks: Mapped[list["RaidLook"]] = relationship(cascade="all, delete-orphan")
 
     def earlier_parts(self) -> list["Raid"]:
         """The raids this one continues, starting with the closest."""
@@ -120,6 +123,29 @@ class LootAward(Base):
     awarded_to: Mapped[str | None] = mapped_column(String(80))  # empty when disenchanted
     is_offspec: Mapped[bool] = mapped_column(default=False)
     awarded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RaidLook(Base):
+    """How someone looked in a raid. It is the group picture, one person per row."""
+
+    __tablename__ = "raid_looks"
+    __table_args__ = (
+        UniqueConstraint("raid_id", "character_id"),
+        UniqueConstraint("raid_id", "guest_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"))
+    # One of the two
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), index=True
+    )
+    guest_id: Mapped[int | None] = mapped_column(
+        ForeignKey("guests.id", ondelete="CASCADE"), index=True
+    )
+    picture_id: Mapped[str | None] = mapped_column(ForeignKey("pictures.id"))
+
+    picture: Mapped[Picture | None] = relationship()
 
 
 class ManualSave(Base):

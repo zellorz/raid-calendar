@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import FileResponse
 
 from raid_calendar.api.deps import require_invite
-from raid_calendar.api.routes import players, raids, weeks
+from raid_calendar.api.routes import pictures, players, raids, sheets, weeks
 from raid_calendar.core.config import settings
 
 mimetypes.add_type("font/woff2", ".woff2")
@@ -47,8 +47,10 @@ def health() -> dict[str, str]:
 api = APIRouter(prefix="/api", dependencies=[Depends(require_invite)])
 api.include_router(players.router)
 api.include_router(raids.router)
+api.include_router(sheets.router)
 api.include_router(weeks.router)
 app.include_router(api)
+app.include_router(pictures.router, prefix="/api")
 
 
 @app.get("/{path:path}", include_in_schema=False)

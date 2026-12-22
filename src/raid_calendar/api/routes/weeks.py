@@ -10,8 +10,9 @@ from raid_calendar.api.routes.raids import raid_to_read
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
-from raid_calendar.models import ManualSave, Raid
+from raid_calendar.models import ManualSave, Raid, RaidLook
 from raid_calendar.schemas.raid import InstanceProgress, InstanceRead, MetaRead, SaveWrite, WeekRead
+from raid_calendar.services import blizzard
 from raid_calendar.services.progress import get_progress
 from raid_calendar.services.saves import get_saves
 from raid_calendar.services.warcraft_logs import is_configured
@@ -34,6 +35,7 @@ def read_meta(admin: IsAdmin) -> MetaRead:
         timezone=settings.timezone,
         is_admin=admin,
         can_read_logs=is_configured(),
+        has_sheets=blizzard.is_configured(),
         instances=[
             InstanceRead(
                 slug=slug,
@@ -74,6 +76,7 @@ def read_week(week: date, db: DbSession) -> WeekRead:
             selectinload(Raid.kills),
             selectinload(Raid.loot),
             selectinload(Raid.boss_logs),
+            selectinload(Raid.looks).joinedload(RaidLook.picture),
         )
     )
     return WeekRead(

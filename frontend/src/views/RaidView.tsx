@@ -2,6 +2,7 @@ import { useState } from 'react'
 import BossList from '../components/BossList'
 import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
+import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
 import RaidForm from '../components/RaidForm'
 import ShareButton from '../components/ShareButton'
@@ -86,6 +87,8 @@ export default function RaidView({ raid, data }: Props) {
           )}
         </p>
       )}
+
+      <GroupPhoto raid={raid} players={players} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         {/* On a narrow screen both columns become one, with its own order: before the raid, who
@@ -256,7 +259,11 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
               {group.members.map((member) => (
                 <li key={member.key} className="flex items-center justify-between gap-3">
                   <span className="min-w-0 grow">
-                    <ClassName name={member.name} wowClass={member.wowClass} />
+                    <ClassName
+                      name={member.name}
+                      wowClass={member.wowClass}
+                      characterId={member.characterId}
+                    />
                     {member.guestId && <span className="text-muted"> (invitado)</span>}
                   </span>
                   <select
@@ -307,7 +314,12 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             <h3 className="text-muted">Vinieron el otro día</h3>
             <p className="flex flex-wrap gap-x-4 gap-y-1">
               {camePreviously.map((character) => (
-                <ClassName key={character.id} name={character.name} wowClass={character.wow_class} />
+                <ClassName
+                  key={character.id}
+                  name={character.name}
+                  wowClass={character.wow_class}
+                  characterId={character.id}
+                />
               ))}
             </p>
           </div>

@@ -83,6 +83,7 @@ export function CharacterList({ player, refresh }: Props) {
                 <ClassName
                   name={character.name}
                   wowClass={character.wow_class}
+                  characterId={character.id}
                   className="font-semibold"
                 />
                 <p className="text-muted">

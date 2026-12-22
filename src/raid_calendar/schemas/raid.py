@@ -16,6 +16,7 @@ from pydantic import (
 from raid_calendar.core.instances import Instance
 from raid_calendar.models.enums import Role, SignupStatus, WowClass
 from raid_calendar.schemas.player import Name
+from raid_calendar.schemas.sheet import PictureRead
 
 
 def check_log_url(url: HttpUrl) -> HttpUrl:
@@ -152,6 +153,14 @@ class LogApply(BaseModel):
     remove_character_ids: set[int] = Field(default=set(), max_length=40)
 
 
+class LookRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    character_id: int | None
+    guest_id: int | None
+    picture: PictureRead | None
+
+
 class RaidRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -167,6 +176,7 @@ class RaidRead(BaseModel):
     boss_logs: list[BossLogItem]
     log_seconds: int | None
     loot: list[LootRead]
+    looks: list[LookRead]  # the group picture, once the raid is over
     # Only in continuations and in the raids they continue
     part: int
     continues_id: int | None
@@ -229,4 +239,5 @@ class MetaRead(BaseModel):
     timezone: str
     is_admin: bool
     can_read_logs: bool
+    has_sheets: bool
     instances: list[InstanceRead]

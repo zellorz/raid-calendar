@@ -13,6 +13,8 @@ import type {
   Player,
   Raid,
   Role,
+  Sheet,
+  SheetSummary,
   Status,
   Week,
 } from './types'
@@ -51,6 +53,13 @@ const MESSAGES: Record<string, string> = {
   'Warcraft Logs limit reached': 'Hemos hecho demasiadas consultas. Prueba dentro de una hora.',
   'Warcraft Logs rejected our credentials':
     'Warcraft Logs no acepta nuestras claves. Avisa al admin.',
+  'Blizzard is not answering': 'Blizzard no responde. Prueba dentro de un rato.',
+  'Blizzard rejected our credentials': 'Blizzard no acepta nuestras claves. Avisa al admin.',
+  'Blizzard does not have this character':
+    'Blizzard no encuentra este personaje. Revisa el nombre y el apellido. Si es nuevo, sale después de desconectar del juego.',
+  'The character needs its surname': 'Falta el apellido. Edita el personaje y pon el nombre completo.',
+  'Character sheets are disabled': 'Las fichas no están activadas',
+  'Character not found': 'Ese personaje ya no existe',
   'Two characters for the same person': 'Hay dos personajes asignados a la misma persona',
   'Raid not found': 'Esa raid ya no existe',
 }
@@ -79,6 +88,9 @@ export function useIsOutdated(): boolean {
   )
 }
 
+/** The message for people behind an error of the API. */
+export const explain = (error: string) => MESSAGES[error] ?? 'Algo ha fallado. Prueba otra vez.'
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
   try {
@@ -104,11 +116,13 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       ? ['log_url', 'url'].some((field) => detail[0]?.loc?.includes(field))
         ? 'El log tiene que ser un enlace de warcraftlogs.com'
         : 'Revisa los datos: hay algo que no es válido'
-      : MESSAGES[detail]
-    throw new ApiError(response.status, message ?? 'Algo ha fallado. Prueba otra vez.')
+      : explain(detail)
+    throw new ApiError(response.status, message)
   }
   return data as T
 }
+
+export const pictureUrl = (id: string) => `/api/pictures/${id}`
 
 export const api = {
   getMeta: () => request<Meta>('GET', '/meta'),
@@ -125,6 +139,10 @@ export const api = {
   updateCharacter: (id: number, data: CharacterInput) =>
     request<Character>('PUT', `/characters/${id}`, data),
   archiveCharacter: (id: number) => request<void>('DELETE', `/characters/${id}`),
+
+  getSheets: () => request<SheetSummary[]>('GET', '/sheets'),
+  getSheet: (id: number) => request<Sheet>('GET', `/characters/${id}/sheet`),
+  refreshSheet: (id: number) => request<Sheet>('POST', `/characters/${id}/sheet/refresh`),
 
   createRaid: (data: { instance: InstanceSlug; starts_at: string; notes: string }) =>
     request<Raid>('POST', '/raids', data),

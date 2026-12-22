@@ -1,16 +1,30 @@
 from raid_calendar.models.enums import Role, SignupStatus, WowClass
 from raid_calendar.models.player import Character, Player
-from raid_calendar.models.raid import BossKill, BossLog, Guest, LootAward, ManualSave, Raid, Signup
+from raid_calendar.models.raid import (
+    BossKill,
+    BossLog,
+    Guest,
+    LootAward,
+    ManualSave,
+    Raid,
+    RaidLook,
+    Signup,
+)
+from raid_calendar.models.sheet import CharacterSheet, GameItem, Picture
 
 __all__ = [
     "BossKill",
     "BossLog",
     "Character",
+    "CharacterSheet",
+    "GameItem",
     "Guest",
     "LootAward",
     "ManualSave",
+    "Picture",
     "Player",
     "Raid",
+    "RaidLook",
     "Role",
     "Signup",
     "SignupStatus",

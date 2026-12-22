@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Link } from './components/ui'
 import { ApiError, api, useIsOutdated } from './lib/api'
 import type { AppData } from './lib/context'
+import { SheetsContext } from './lib/sheetsContext'
 import { navigate, useRoute, type Route } from './lib/router'
 import { getInviteKey, getStoredPlayerId, leaveAdmin, storePlayerId } from './lib/storage'
-import type { Meta, Player, Week } from './lib/types'
+import type { Meta, Player, SheetSummary, Week } from './lib/types'
 import AdminView from './views/AdminView'
+import CharacterView from './views/CharacterView'
 import CharactersView from './views/CharactersView'
 import ProgressView from './views/ProgressView'
 import RaidView from './views/RaidView'
@@ -17,7 +19,7 @@ const REFRESH_EVERY = 30_000
 let latestRequest = 0 // answers can arrive out of order: only the latest one counts
 
 // `address` says which screen the data was loaded for, so an old week is never shown as the new one
-type Loaded = { address: string; meta: Meta; players: Player[]; week: Week }
+type Loaded = { address: string; meta: Meta; players: Player[]; week: Week; sheets: SheetSummary[] }
 
 const addressOf = (route: Route) =>
   route.view === 'raid' ? `raid-${route.id}` : 'week' in route ? route.week : 'current'
@@ -26,12 +28,13 @@ async function load(route: Route): Promise<Loaded> {
   // A raid can be from any week, so ask for the raid first
   const week =
     route.view === 'raid' ? (await api.getRaid(route.id)).week : addressOf(route)
-  const [meta, players, weekData] = await Promise.all([
+  const [meta, players, weekData, sheets] = await Promise.all([
     api.getMeta(),
     api.getPlayers(),
     api.getWeek(week),
+    api.getSheets().catch(() => []), // only an extra: the rest works without them
   ])
-  return { address: addressOf(route), meta, players, week: weekData }
+  return { address: addressOf(route), meta, players, week: weekData, sheets }
 }
 
 export default function App() {
@@ -99,6 +102,10 @@ export default function App() {
   }
   if (!loaded) return <Message title="Cargando…" />
 
+  const sheets = {
+    isEnabled: loaded.meta.has_sheets,
+    byId: new Map(loaded.sheets.map((sheet) => [sheet.character_id, sheet])),
+  }
   const me = loaded.players.find((player) => player.id === playerId)
   if (!me) {
     return (
@@ -123,70 +130,75 @@ export default function App() {
   const raid = route.view === 'raid' ? data?.week.raids.find((r) => r.id === route.id) : undefined
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-7 px-4 pt-4 pb-14 sm:px-8">
-      <nav className="flex flex-wrap items-center gap-x-4 sm:gap-x-6">
-        <NavLink to="/" current={route.view === 'week'}>
-          Semana
-        </NavLink>
-        <NavLink to="/saves" current={route.view === 'saves'}>
-          Saves
-        </NavLink>
-        <NavLink to="/progreso" current={route.view === 'progress'}>
-          Progreso
-        </NavLink>
-        <NavLink to="/personajes" current={route.view === 'characters'}>
-          Personajes
-        </NavLink>
-        {loaded.meta.is_admin && (
-          <NavLink to="/admin" current={route.view === 'admin'}>
-            Admin
+    <SheetsContext value={sheets}>
+      <div className="mx-auto flex max-w-7xl flex-col gap-7 px-4 pt-4 pb-14 sm:px-8">
+        <nav className="flex flex-wrap items-center gap-x-4 sm:gap-x-6">
+          <NavLink to="/" current={route.view === 'week'}>
+            Semana
           </NavLink>
+          <NavLink to="/saves" current={route.view === 'saves'}>
+            Saves
+          </NavLink>
+          <NavLink to="/progreso" current={route.view === 'progress'}>
+            Progreso
+          </NavLink>
+          <NavLink to="/personajes" current={route.view === 'characters' || route.view === 'character'}>
+            Personajes
+          </NavLink>
+          {loaded.meta.is_admin && (
+            <NavLink to="/admin" current={route.view === 'admin'}>
+              Admin
+            </NavLink>
+          )}
+          <span className="ml-auto max-w-32 truncate text-muted max-sm:hidden">{me.name}</span>
+        </nav>
+        {error && (
+          <p role="status" className="text-danger">
+            {error.message}. Lo que ves puede no estar al día.
+          </p>
         )}
-        <span className="ml-auto max-w-32 truncate text-muted max-sm:hidden">{me.name}</span>
-      </nav>
-      {error && (
-        <p role="status" className="text-danger">
-          {error.message}. Lo que ves puede no estar al día.
-        </p>
-      )}
-      {isOutdated && (
-        <div role="status" className="flex flex-wrap items-center gap-4 rounded bg-raised px-5 py-3">
-          <span className="grow">Hay una versión nueva de la web.</span>
-          <Button variant="primary" onClick={() => window.location.reload()}>
-            Recargar
-          </Button>
-        </div>
-      )}
-      <main className="flex flex-col gap-7">
-        {!appData && <p className="text-muted">Cargando…</p>}
-        {appData && route.view === 'week' && <WeekView data={appData} />}
-        {appData && route.view === 'saves' && <SavesView data={appData} />}
-        {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
-        {appData && route.view === 'progress' && <ProgressView data={appData} />}
-        {appData && route.view === 'admin' && appData.meta.is_admin && (
-          <AdminView
-            data={appData}
-            onLeave={() => {
-              leaveAdmin()
-              navigate('/')
-              void refresh()
-            }}
-          />
+        {isOutdated && (
+          <div role="status" className="flex flex-wrap items-center gap-4 rounded bg-raised px-5 py-3">
+            <span className="grow">Hay una versión nueva de la web.</span>
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Recargar
+            </Button>
+          </div>
         )}
-        {appData && route.view === 'admin' && !appData.meta.is_admin && (
-          <p className="text-soft">Para entrar aquí hace falta el enlace de admin.</p>
-        )}
-        {appData && route.view === 'characters' && (
-          <CharactersView
-            data={appData}
-            onLeave={() => {
-              storePlayerId(null)
-              setPlayerId(null)
-            }}
-          />
-        )}
-      </main>
-    </div>
+        <main className="flex flex-col gap-7">
+          {!appData && <p className="text-muted">Cargando…</p>}
+          {appData && route.view === 'week' && <WeekView data={appData} />}
+          {appData && route.view === 'saves' && <SavesView data={appData} />}
+          {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
+          {appData && route.view === 'progress' && <ProgressView data={appData} />}
+          {appData && route.view === 'admin' && appData.meta.is_admin && (
+            <AdminView
+              data={appData}
+              onLeave={() => {
+                leaveAdmin()
+                navigate('/')
+                void refresh()
+              }}
+            />
+          )}
+          {appData && route.view === 'admin' && !appData.meta.is_admin && (
+            <p className="text-soft">Para entrar aquí hace falta el enlace de admin.</p>
+          )}
+          {appData && route.view === 'character' && (
+            <CharacterView key={route.id} characterId={route.id} data={appData} />
+          )}
+          {appData && route.view === 'characters' && (
+            <CharactersView
+              data={appData}
+              onLeave={() => {
+                storePlayerId(null)
+                setPlayerId(null)
+              }}
+            />
+          )}
+        </main>
+      </div>
+    </SheetsContext>
   )
 }
 

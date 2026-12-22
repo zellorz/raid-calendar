@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # Warcraft Logs API client. Empty: logs are only linked, not read
     wcl_client_id: str | None = None
     wcl_client_secret: str | None = None
+    # Blizzard API client. Empty: no character sheets
+    blizzard_client_id: str | None = None
+    blizzard_client_secret: str | None = None
     frontend_dir: str = "frontend/dist"
 
     postgres_user: str
@@ -20,7 +23,14 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
-    @field_validator("admin_key", "wcl_client_id", "wcl_client_secret", mode="before")
+    @field_validator(
+        "admin_key",
+        "wcl_client_id",
+        "wcl_client_secret",
+        "blizzard_client_id",
+        "blizzard_client_secret",
+        mode="before",
+    )
     @classmethod
     def empty_means_disabled(cls, value: str | None) -> str | None:
         return value or None

@@ -1,0 +1,81 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class PictureRead(BaseModel):
+    """What is needed to place a picture before downloading it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    width: int
+    height: int
+    center: float
+
+
+class SheetItem(BaseModel):
+    slot: str
+    item_id: int
+    name: str
+    quality: str
+    kind: str
+    icon: str | None = None
+    level: int | None = None
+    stats: list[str] = []
+    effects: list[str] = []
+    enchants: list[str] = []
+
+
+class SheetSet(BaseModel):
+    name: str
+    active_effects: list[str]
+
+
+class Talent(BaseModel):
+    name: str
+    rank: int
+    description: str
+
+
+class TalentTree(BaseModel):
+    name: str
+    points: int
+    talents: list[Talent]
+
+
+class TalentBuild(BaseModel):
+    is_active: bool
+    trees: list[TalentTree]
+
+
+class SheetData(BaseModel):
+    """What we keep of a character. Stored as JSON: it is only a copy, never searched."""
+
+    name: str
+    level: int
+    race: str
+    guild: str | None
+    item_level: float | None
+    items: list[SheetItem]
+    sets: list[SheetSet]
+    builds: list[TalentBuild]
+    power_name: str
+    stats: dict[str, float]
+
+
+class SheetRead(BaseModel):
+    character_id: int
+    data: SheetData | None
+    portrait: PictureRead | None
+    updated_at: datetime | None
+    error: str | None
+
+
+class SheetSummary(BaseModel):
+    character_id: int
+    level: int
+    spec: str | None
+    item_level: float | None
+    avatar_id: str | None
+    portrait: PictureRead | None

@@ -92,6 +92,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         boss_logs=raid.boss_logs,
         log_seconds=raid.log_seconds,
         loot=raid.loot,
+        looks=raid.looks,
         part=len(earlier) + 1,
         continues_id=raid.continues_id,
         continued_by_id=raid.continued_by.id if raid.continued_by else None,
@@ -241,6 +242,8 @@ def update_guest(raid_id: int, guest_id: int, data: GuestWrite, db: DbSession) -
     guest = db.get(Guest, guest_id)
     if guest is None or guest.raid_id != raid.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Guest not found")
+    if guest.name != data.name:  # the picture was of someone else
+        raid.looks = [look for look in raid.looks if look.guest_id != guest.id]
     guest.name, guest.role, guest.wow_class = data.name, data.role, data.wow_class
     db.commit()
     return read_raid(db, raid)

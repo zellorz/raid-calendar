@@ -22,7 +22,13 @@ export type Instance = {
   bosses: string[]
 }
 
-export type Meta = { timezone: string; is_admin: boolean; can_read_logs: boolean; instances: Instance[] }
+export type Meta = {
+  timezone: string
+  is_admin: boolean
+  can_read_logs: boolean
+  has_sheets: boolean
+  instances: Instance[]
+}
 
 export type CharacterInput = { name: string; wow_class: WowClass; role: Role }
 
@@ -67,6 +73,7 @@ export type Raid = {
   boss_logs: BossLog[]
   log_seconds: number | null
   loot: Loot[]
+  looks: Look[]
   part: number // 1, or more when it continues an earlier raid
   continues_id: number | null
   continued_by_id: number | null
@@ -137,3 +144,59 @@ export type Week = {
 }
 
 export type LootImportResult = { added: number; already_there: number; outside_raid: number }
+
+/** A character without background. `center` is where they stand, from 0 (left) to 1 (right). */
+export type Picture = { id: string; width: number; height: number; center: number }
+
+/** How someone looked in a raid that is over. Without a picture, Blizzard didn't know them. */
+export type Look = { character_id: number | null; guest_id: number | null; picture: Picture | null }
+
+export type SheetItem = {
+  slot: string
+  item_id: number
+  name: string
+  quality: string
+  kind: string
+  icon: string | null
+  level: number | null
+  stats: string[]
+  effects: string[]
+  enchants: string[]
+}
+
+export type TalentTree = {
+  name: string
+  points: number
+  talents: { name: string; rank: number; description: string }[]
+}
+
+export type SheetData = {
+  name: string
+  level: number
+  race: string
+  guild: string | null
+  item_level: number | null
+  items: SheetItem[]
+  sets: { name: string; active_effects: string[] }[]
+  builds: { is_active: boolean; trees: TalentTree[] }[]
+  power_name: string
+  stats: Record<string, number>
+}
+
+/** What Blizzard says about a character. With an error, the data is an older copy, or nothing. */
+export type Sheet = {
+  character_id: number
+  data: SheetData | null
+  portrait: Picture | null
+  updated_at: string | null
+  error: string | null
+}
+
+export type SheetSummary = {
+  character_id: number
+  level: number
+  spec: string | null
+  item_level: number | null
+  avatar_id: string | null
+  portrait: Picture | null
+}

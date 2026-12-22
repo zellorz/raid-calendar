@@ -72,7 +72,12 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
               }`}
             >
               <span>{isGoing ? 'Vas con' : 'Voy con'}</span>
-              <ClassName name={character.name} wowClass={character.wow_class} />
+              <ClassName
+                name={character.name}
+                wowClass={character.wow_class}
+                characterId={character.id}
+                hasLink={false}
+              />
               <span className="font-normal text-soft">
                 {ROLE_LABEL[role]}
                 {hasSave(character) && ', con save'}

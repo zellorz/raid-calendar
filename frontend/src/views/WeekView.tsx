@@ -170,7 +170,12 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
               <dt className="w-18 shrink-0 text-muted">{groupLabel(group.role)}</dt>
               <dd className="flex min-w-0 grow flex-wrap gap-x-4 gap-y-1">
                 {group.members.map((member) => (
-                  <ClassName key={member.key} name={member.name} wowClass={member.wowClass} />
+                  <ClassName
+                    key={member.key}
+                    name={member.name}
+                    wowClass={member.wowClass}
+                    characterId={member.characterId}
+                  />
                 ))}
               </dd>
             </div>

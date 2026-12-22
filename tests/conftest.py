@@ -11,9 +11,11 @@ ADMIN_KEY = "test-admin-key-12345"
 os.environ["POSTGRES_DB"] = "raids_test"
 os.environ["INVITE_KEY"] = INVITE_KEY
 os.environ["ADMIN_KEY"] = ADMIN_KEY
-# No test may call the real Warcraft Logs
+# No test may call the real Warcraft Logs or Blizzard
 os.environ["WCL_CLIENT_ID"] = "test-client"
 os.environ["WCL_CLIENT_SECRET"] = "test-secret"
+os.environ["BLIZZARD_CLIENT_ID"] = "test-client"
+os.environ["BLIZZARD_CLIENT_SECRET"] = "test-secret"
 
 
 @pytest.fixture(scope="session", autouse=True)

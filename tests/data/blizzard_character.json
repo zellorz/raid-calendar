@@ -1,0 +1,1144 @@
+{
+ "/profile": {
+  "id": 1234567,
+  "name": "Nerissa",
+  "gender": {
+   "type": "MALE",
+   "name": "Male"
+  },
+  "faction": {
+   "type": "HORDE",
+   "name": "Horde"
+  },
+  "race": {
+   "name": "Undead",
+   "id": 5
+  },
+  "character_class": {
+   "name": "Mage",
+   "id": 8
+  },
+  "guild": {
+   "name": "The Night Shift",
+   "id": 104049,
+   "faction": {
+    "type": "HORDE",
+    "name": "Horde"
+   },
+   "slug": "the-night-shift"
+  },
+  "level": 60,
+  "experience": 0,
+  "achievement_points": 1,
+  "achievements": {},
+  "titles": {},
+  "pvp_summary": {},
+  "encounters": {},
+  "last_login_timestamp": 1797902969000,
+  "specializations": {},
+  "statistics": {},
+  "mythic_keystone_profile": {},
+  "equipment": {},
+  "appearance": {},
+  "collections": {},
+  "reputations": {},
+  "quests": {},
+  "achievements_statistics": {},
+  "professions": {},
+  "is_remix": false,
+  "surname": "Vale",
+  "ruleset": {
+   "name": "PvP",
+   "id": 1
+  },
+  "name_search": "Nerissa Vale"
+ },
+ "/equipment": {
+  "character": {
+   "name": "Nerissa",
+   "id": 1234567,
+   "surname": "Vale",
+   "slug": "nerissa-vale"
+  },
+  "equipped_items": [
+   {
+    "item": {
+     "id": 22267
+    },
+    "slot": {
+     "type": "HEAD",
+     "name": "Head"
+    },
+    "quantity": 1,
+    "context": 1,
+    "quality": {
+     "type": "RARE",
+     "name": "Rare"
+    },
+    "name": "Spellweaver's Turban",
+    "item_class": {
+     "name": "Armor",
+     "id": 4
+    },
+    "item_subclass": {
+     "name": "Cloth",
+     "id": 1
+    },
+    "inventory_type": {
+     "type": "HEAD",
+     "name": "Head"
+    },
+    "binding": {
+     "type": "ON_ACQUIRE",
+     "name": "Binds when picked up"
+    },
+    "armor": {
+     "value": 73,
+     "display": {
+      "display_string": "73 Armor"
+     }
+    },
+    "stats": [
+     {
+      "type": {
+       "type": "HIT_RATING",
+       "name": "Hit"
+      },
+      "value": 10,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+10 Hit"
+      }
+     },
+     {
+      "type": {
+       "type": "SPELL_POWER",
+       "name": "Spell Power"
+      },
+      "value": 33,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+33 Spell Power"
+      }
+     },
+     {
+      "type": {
+       "type": "SPIRIT",
+       "name": "Spirit"
+      },
+      "value": 13,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+13 Spirit"
+      }
+     }
+    ],
+    "durability": {
+     "value": 27,
+     "display_string": "Durability 27 / 50"
+    }
+   },
+   {
+    "item": {
+     "id": 3427
+    },
+    "slot": {
+     "type": "SHIRT",
+     "name": "Shirt"
+    },
+    "quantity": 1,
+    "context": 14,
+    "quality": {
+     "type": "COMMON",
+     "name": "Common"
+    },
+    "name": "Stylish Black Shirt",
+    "item_class": {
+     "name": "Armor",
+     "id": 4
+    },
+    "item_subclass": {
+     "name": "Miscellaneous",
+     "id": 0
+    },
+    "inventory_type": {
+     "type": "BODY",
+     "name": "Shirt"
+    },
+    "is_subclass_hidden": true
+   },
+   {
+    "item": {
+     "id": 14152
+    },
+    "enchantments": [
+     {
+      "display_string": "Enchanted: Intellect +6",
+      "source_item": {
+       "name": "Enchant Chest - Greater Intellect",
+       "id": 273511
+      },
+      "enchantment_id": 857,
+      "enchantment_slot": {
+       "id": 0,
+       "type": "PERMANENT"
+      }
+     }
+    ],
+    "slot": {
+     "type": "CHEST",
+     "name": "Chest"
+    },
+    "quantity": 1,
+    "quality": {
+     "type": "EPIC",
+     "name": "Epic"
+    },
+    "name": "Robe of the Archmage",
+    "item_class": {
+     "name": "Armor",
+     "id": 4
+    },
+    "item_subclass": {
+     "name": "Cloth",
+     "id": 1
+    },
+    "inventory_type": {
+     "type": "ROBE",
+     "name": "Chest"
+    },
+    "binding": {
+     "type": "ON_ACQUIRE",
+     "name": "Binds when picked up"
+    },
+    "armor": {
+     "value": 96,
+     "display": {
+      "display_string": "96 Armor"
+     }
+    },
+    "stats": [
+     {
+      "type": {
+       "type": "INTELLECT",
+       "name": "Intellect"
+      },
+      "value": 12,
+      "display": {
+       "display_string": "+12 Intellect"
+      }
+     },
+     {
+      "type": {
+       "type": "CRIT_RATING",
+       "name": "Critical Strike"
+      },
+      "value": 14,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+14 Critical Strike"
+      }
+     },
+     {
+      "type": {
+       "type": "SPELL_POWER",
+       "name": "Spell Power"
+      },
+      "value": 40,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+40 Spell Power"
+      }
+     }
+    ],
+    "spells": [
+     {
+      "spell": {
+       "name": "Replenish Mana",
+       "id": 18385
+      },
+      "description": "Use: Restores 375 to 625 mana. (5 Min Cooldown)"
+     }
+    ],
+    "durability": {
+     "value": 67,
+     "display_string": "Durability 67 / 100"
+    }
+   },
+   {
+    "item": {
+     "id": 226929
+    },
+    "enchantments": [
+     {
+      "display_string": "Enchanted: Intellect +5",
+      "source_item": {
+       "name": "Enchant Bracer - Intellect",
+       "id": 273522
+      },
+      "enchantment_id": 905,
+      "enchantment_slot": {
+       "id": 0,
+       "type": "PERMANENT"
+      }
+     }
+    ],
+    "slot": {
+     "type": "WRIST",
+     "name": "Wrist"
+    },
+    "quantity": 1,
+    "context": 11,
+    "quality": {
+     "type": "RARE",
+     "name": "Rare"
+    },
+    "name": "Sorcerer's Bindings",
+    "item_class": {
+     "name": "Armor",
+     "id": 4
+    },
+    "item_subclass": {
+     "name": "Cloth",
+     "id": 1
+    },
+    "inventory_type": {
+     "type": "WRIST",
+     "name": "Wrist"
+    },
+    "binding": {
+     "type": "ON_ACQUIRE",
+     "name": "Binds when picked up"
+    },
+    "armor": {
+     "value": 40,
+     "display": {
+      "display_string": "40 Armor"
+     }
+    },
+    "stats": [
+     {
+      "type": {
+       "type": "INTELLECT",
+       "name": "Intellect"
+      },
+      "value": 10,
+      "display": {
+       "display_string": "+10 Intellect"
+      }
+     },
+     {
+      "type": {
+       "type": "STAMINA",
+       "name": "Stamina"
+      },
+      "value": 7,
+      "display": {
+       "display_string": "+7 Stamina"
+      }
+     },
+     {
+      "type": {
+       "type": "SPELL_POWER",
+       "name": "Spell Power"
+      },
+      "value": 7,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+7 Spell Power"
+      }
+     },
+     {
+      "type": {
+       "type": "SPELL_PENETRATION",
+       "name": "Spell Piercing"
+      },
+      "value": 4,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+4 Spell Piercing"
+      }
+     }
+    ],
+    "durability": {
+     "value": 18,
+     "display_string": "Durability 18 / 30"
+    }
+   },
+   {
+    "item": {
+     "id": 18403
+    },
+    "slot": {
+     "type": "FINGER_1",
+     "name": "Ring 1"
+    },
+    "quantity": 1,
+    "context": 11,
+    "quality": {
+     "type": "EPIC",
+     "name": "Epic"
+    },
+    "name": "Dragonslayer's Signet",
+    "item_class": {
+     "name": "Armor",
+     "id": 4
+    },
+    "item_subclass": {
+     "name": "Miscellaneous",
+     "id": 0
+    },
+    "inventory_type": {
+     "type": "FINGER",
+     "name": "Finger"
+    },
+    "binding": {
+     "type": "ON_ACQUIRE",
+     "name": "Binds when picked up"
+    },
+    "unique_equipped": "Unique-Equipped",
+    "stats": [
+     {
+      "type": {
+       "type": "INTELLECT",
+       "name": "Intellect"
+      },
+      "value": 11,
+      "display": {
+       "display_string": "+11 Intellect"
+      }
+     },
+     {
+      "type": {
+       "type": "STAMINA",
+       "name": "Stamina"
+      },
+      "value": 11,
+      "display": {
+       "display_string": "+11 Stamina"
+      }
+     },
+     {
+      "type": {
+       "type": "CRIT_RATING",
+       "name": "Critical Strike"
+      },
+      "value": 14,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+14 Critical Strike"
+      }
+     },
+     {
+      "type": {
+       "type": "SPELL_POWER",
+       "name": "Spell Power"
+      },
+      "value": 7,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+7 Spell Power"
+      }
+     },
+     {
+      "type": {
+       "type": "FIRE_RESISTANCE",
+       "name": "Fire Resistance"
+      },
+      "value": 6,
+      "display": {
+       "display_string": "+6 Fire Resistance"
+      }
+     }
+    ],
+    "is_subclass_hidden": true
+   },
+   {
+    "item": {
+     "id": 13937
+    },
+    "enchantments": [
+     {
+      "display_string": "Enchanted: Revelation",
+      "source_item": {
+       "name": "Enchant Weapon - Revelation",
+       "id": 273629
+      },
+      "enchantment_id": 8217,
+      "enchantment_slot": {
+       "id": 0,
+       "type": "PERMANENT"
+      }
+     }
+    ],
+    "slot": {
+     "type": "MAIN_HAND",
+     "name": "Main Hand"
+    },
+    "quantity": 1,
+    "context": 1,
+    "quality": {
+     "type": "EPIC",
+     "name": "Epic"
+    },
+    "name": "Headmaster's Charge",
+    "item_class": {
+     "name": "Weapon",
+     "id": 2
+    },
+    "item_subclass": {
+     "name": "Staff",
+     "id": 10
+    },
+    "inventory_type": {
+     "type": "TWOHWEAPON",
+     "name": "Two-Hand"
+    },
+    "binding": {
+     "type": "ON_ACQUIRE",
+     "name": "Binds when picked up"
+    },
+    "weapon": {
+     "damage": {
+      "min_value": 100,
+      "max_value": 151,
+      "display_string": "100 - 151 Damage",
+      "damage_class": {
+       "type": "PHYSICAL",
+       "name": "Physical"
+      }
+     },
+     "attack_speed": {
+      "value": 2900,
+      "display_string": "Speed 2.90"
+     },
+     "dps": {
+      "value": 43.27586,
+      "display_string": "(43.3 damage per second)"
+     }
+    },
+    "stats": [
+     {
+      "type": {
+       "type": "STAMINA",
+       "name": "Stamina"
+      },
+      "value": 30,
+      "display": {
+       "display_string": "+30 Stamina"
+      }
+     },
+     {
+      "type": {
+       "type": "SPIRIT",
+       "name": "Spirit"
+      },
+      "value": 20,
+      "is_equip_bonus": true,
+      "display": {
+       "display_string": "+20 Spirit"
+      }
+     }
+    ],
+    "spells": [
+     {
+      "spell": {
+       "name": "Headmaster's Charge",
+       "id": 18264
+      },
+      "description": "Use: Gives 20 additional intellect to party members within 30 yards. (10 Min Cooldown)"
+     }
+    ],
+    "durability": {
+     "value": 92,
+     "display_string": "Durability 92 / 120"
+    }
+   }
+  ],
+  "equipped_item_sets": [
+   {
+    "item_set": {
+     "name": "Ironweave Battlesuit",
+     "id": 520
+    },
+    "items": [
+     {
+      "item": {
+       "name": "Ironweave Belt",
+       "id": 22306
+      }
+     },
+     {
+      "item": {
+       "name": "Ironweave Boots",
+       "id": 22311
+      },
+      "is_equipped": true
+     },
+     {
+      "item": {
+       "name": "Ironweave Bracers",
+       "id": 22313
+      }
+     },
+     {
+      "item": {
+       "name": "Ironweave Cowl",
+       "id": 22302
+      }
+     },
+     {
+      "item": {
+       "name": "Ironweave Gloves",
+       "id": 22304
+      }
+     },
+     {
+      "item": {
+       "name": "Ironweave Mantle",
+       "id": 22305
+      }
+     },
+     {
+      "item": {
+       "name": "Ironweave Pants",
+       "id": 22303
+      }
+     },
+     {
+      "item": {
+       "name": "Ironweave Robe",
+       "id": 22301
+      }
+     }
+    ],
+    "effects": [
+     {
+      "display_string": "(2) Set: +200 Armor.",
+      "required_count": 2
+     },
+     {
+      "display_string": "(3) Set: Decreases the magical resistances of your spell targets by 5.",
+      "required_count": 3
+     },
+     {
+      "display_string": "(4) Set: Reduces the hit chance of Silence and Interrupt effects against you by 10%.",
+      "required_count": 4
+     },
+     {
+      "display_string": "(5) Set: Increases damage and healing done by magical spells and effects by up to 23.",
+      "required_count": 5
+     },
+     {
+      "display_string": "(6) Set: The Ironweave hardens under duress, reducing damage taken while Stunned by 15%.",
+      "required_count": 6
+     }
+    ],
+    "display_string": "Ironweave Battlesuit (1/8)"
+   },
+   {
+    "item_set": {
+     "name": "Sorcerer's Regalia",
+     "id": 1671
+    },
+    "items": [
+     {
+      "item": {
+       "name": "Sorcerer's Boots",
+       "id": 226943
+      }
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Chest",
+       "id": 226944
+      }
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Gauntlets",
+       "id": 226930
+      },
+      "is_equipped": true
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Helm",
+       "id": 226941
+      }
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Legs",
+       "id": 226940
+      }
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Shoulders",
+       "id": 226939
+      }
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Waist",
+       "id": 226938
+      }
+     },
+     {
+      "item": {
+       "name": "Sorcerer's Bindings",
+       "id": 226929
+      },
+      "is_equipped": true
+     }
+    ],
+    "effects": [
+     {
+      "display_string": "Set: +8 All Resistances.",
+      "required_count": 2,
+      "is_active": true
+     },
+     {
+      "display_string": "(3) Set: Restores 8 mana per 5 sec.",
+      "required_count": 3
+     },
+     {
+      "display_string": "(4) Set: Your spellcasts have a 5% chance to energize you for 200 mana.",
+      "required_count": 4
+     },
+     {
+      "display_string": "(5) Set: When struck in combat has a 2% chance of freezing the attacker in place for 3 sec. Can only occur once every 60 sec.",
+      "required_count": 5
+     },
+     {
+      "display_string": "(6) Set: Increases damage and healing done by magical spells and effects by up to 23.",
+      "required_count": 6
+     }
+    ],
+    "display_string": "Sorcerer's Regalia (2/8)"
+   }
+  ]
+ },
+ "/character-media": {
+  "character": {
+   "name": "Nerissa",
+   "id": 1234567,
+   "surname": "Vale",
+   "slug": "nerissa-vale"
+  },
+  "assets": [
+   {
+    "key": "main-raw",
+    "value": "https://render.worldofwarcraft.com/forever-eu/character/6940/102/1234567-main-raw.png"
+   },
+   {
+    "key": "main-sd-raw",
+    "value": "https://render.worldofwarcraft.com/forever-eu/character/6940/102/1234567-main-sd-raw.png"
+   },
+   {
+    "key": "avatar",
+    "value": "https://render.worldofwarcraft.com/forever-eu/character/6940/102/1234567-avatar.jpg"
+   },
+   {
+    "key": "avatar-sd",
+    "value": "https://render.worldofwarcraft.com/forever-eu/character/6940/102/1234567-avatar-sd.jpg"
+   }
+  ]
+ },
+ "/specializations": {
+  "character": {
+   "name": "Nerissa",
+   "id": 1234567,
+   "surname": "Vale",
+   "slug": "nerissa-vale"
+  },
+  "specialization_groups": [
+   {
+    "is_active": false,
+    "specializations": [
+     {
+      "specialization": {
+       "name": "Arcane",
+       "id": 237
+      },
+      "talents": [
+       {
+        "talent": {
+         "name": "Wand Specialization",
+         "id": 135345
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Wand Specialization",
+          "id": 6057
+         },
+         "description": "Increases your damage with Wands by 25%.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 2
+       },
+       {
+        "talent": {
+         "name": "Arcane Resilience",
+         "id": 135332
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Arcane Resilience",
+          "id": 28574
+         },
+         "description": "Increases your Armor by an amount equal to 75% of your Intellect.",
+         "cast_time": "Passive"
+        },
+        "talent_rank": 3
+       }
+      ],
+      "specialization_name": "Arcane",
+      "spent_points": 7
+     },
+     {
+      "specialization": {
+       "name": "Frost",
+       "id": 6
+      },
+      "talents": [
+       {
+        "talent": {
+         "name": "Improved Frostbolt",
+         "id": 135309
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Improved Frostbolt",
+          "id": 11070
+         },
+         "description": "Reduces the casting time of your Frostbolt spell by 0.5 sec.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 5
+       },
+       {
+        "talent": {
+         "name": "Precision",
+         "id": 135308
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Precision",
+          "id": 29438
+         },
+         "description": "Improves your chance to hit with all spells by 6%.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 3
+       }
+      ],
+      "specialization_name": "Frost",
+      "spent_points": 44
+     }
+    ]
+   },
+   {
+    "is_active": true,
+    "specializations": [
+     {
+      "specialization": {
+       "name": "Arcane",
+       "id": 237
+      },
+      "talents": [
+       {
+        "talent": {
+         "name": "Improved Channeling",
+         "id": 135343
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Improved Channeling",
+          "id": 11237
+         },
+         "description": "Gives your Arcane Missiles spell a 100% chance and your Arcane Blast and Arcane Wrath spells a 70% chance to not lose casting time when you take damage.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 5
+       },
+       {
+        "talent": {
+         "name": "Arcane Subtlety",
+         "id": 135342
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Arcane Subtlety",
+          "id": 11210
+         },
+         "description": "Reduces your target's resistance to all your spells by 15 and reduces the threat caused by your Arcane spells by 30%.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 2
+       }
+      ],
+      "specialization_name": "Arcane",
+      "spent_points": 32
+     },
+     {
+      "specialization": {
+       "name": "Fire",
+       "id": 8
+      },
+      "talents": [
+       {
+        "talent": {
+         "name": "Incineration",
+         "id": 135326
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Incineration",
+          "id": 18459
+         },
+         "description": "Increases the critical strike chance of your Fire Blast, Ice Lance, Arcane Blast, and Scorch spells by 10%.",
+         "cast_time": "Passive"
+        },
+        "talent_rank": 5
+       },
+       {
+        "talent": {
+         "name": "Accelerant",
+         "id": 135325
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Accelerant",
+          "id": 11069
+         },
+         "description": "Reduces the casting time of your Fireball, Frostfire Bolt, and Arcane Wrath spells by 0.2 sec.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 2
+       }
+      ],
+      "specialization_name": "Fire",
+      "spent_points": 16
+     },
+     {
+      "specialization": {
+       "name": "Frost",
+       "id": 6
+      },
+      "talents": [
+       {
+        "talent": {
+         "name": "Precision",
+         "id": 135308
+        },
+        "spell_tooltip": {
+         "spell": {
+          "name": "Precision",
+          "id": 29438
+         },
+         "description": "Improves your chance to hit with all spells by 6%.",
+         "cast_time": "Passive",
+         "power_cost": null
+        },
+        "talent_rank": 3
+       }
+      ],
+      "specialization_name": "Frost",
+      "spent_points": 3
+     }
+    ]
+   }
+  ]
+ },
+ "/statistics": {
+  "health": 3550,
+  "power": 5463,
+  "power_type": {
+   "name": "Mana",
+   "id": 0
+  },
+  "speed": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "strength": {
+   "base": 29,
+   "effective": 29
+  },
+  "agility": {
+   "base": 33,
+   "effective": 33
+  },
+  "intellect": {
+   "base": 123,
+   "effective": 302
+  },
+  "stamina": {
+   "base": 46,
+   "effective": 164
+  },
+  "melee_crit": {
+   "rating_bonus": 2.5,
+   "value": 6.2762,
+   "rating_normalized": 35
+  },
+  "melee_haste": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "mastery": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "bonus_armor": 186,
+  "lifesteal": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "versatility": 0.0,
+  "versatility_damage_done_bonus": 0.0,
+  "versatility_healing_done_bonus": 0.0,
+  "versatility_damage_taken_bonus": 0.0,
+  "avoidance": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "attack_power": 19,
+  "main_hand_damage_min": 103.935715,
+  "main_hand_damage_max": 154.93571,
+  "main_hand_speed": 2.9,
+  "main_hand_dps": 44.633003,
+  "off_hand_damage_min": 1.8571429,
+  "off_hand_damage_max": 1.8571429,
+  "off_hand_speed": 2.0,
+  "off_hand_dps": 0.92857146,
+  "spell_power": 293,
+  "spell_penetration": 19,
+  "spell_crit": {
+   "rating_bonus": 2.5,
+   "value": 11.7736,
+   "rating_normalized": 35
+  },
+  "mana_regen": 142.0,
+  "mana_regen_combat": 71.0,
+  "armor": {
+   "base": 186,
+   "effective": 815
+  },
+  "dodge": {
+   "rating_bonus": 0.0,
+   "value": 4.7362,
+   "rating_normalized": 0
+  },
+  "parry": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "block": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "ranged_crit": {
+   "rating_bonus": 2.5,
+   "value": 10.3962,
+   "rating_normalized": 35
+  },
+  "ranged_haste": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "spell_haste": {
+   "rating_bonus": 0.0,
+   "value": 0.0,
+   "rating_normalized": 0
+  },
+  "character": {
+   "name": "Nerissa",
+   "id": 1234567,
+   "surname": "Vale",
+   "slug": "nerissa-vale"
+  },
+  "spirit": {
+   "base": 125,
+   "effective": 178
+  },
+  "defense": {
+   "base": 296,
+   "effective": 296
+  },
+  "fire_resistance": {
+   "base": 14,
+   "effective": 14
+  },
+  "shadow_resistance": {
+   "base": 8,
+   "effective": 8
+  },
+  "nature_resistance": {
+   "base": 13,
+   "effective": 13
+  },
+  "arcane_resistance": {
+   "base": 8,
+   "effective": 8
+  },
+  "frost_resistance": {
+   "base": 8,
+   "effective": 8
+  },
+  "movement_speed": 100.0,
+  "ranged_attack_power": 0,
+  "ranged_damage_min": 76.0,
+  "ranged_damage_max": 142.0,
+  "expertise": 0.0,
+  "off_hand_expertise": 0.0,
+  "armor_penetration": 0.0,
+  "spell_healing": 293,
+  "melee_hit": {
+   "rating_bonus": 7.3,
+   "value": 7.3,
+   "rating_normalized": 73
+  },
+  "off_hand_hit": {
+   "rating_bonus": 7.3,
+   "value": 7.3,
+   "rating_normalized": 73
+  },
+  "ranged_hit": {
+   "rating_bonus": 7.3,
+   "value": 7.3,
+   "rating_normalized": 73
+  },
+  "spell_hit": {
+   "rating_bonus": 7.3,
+   "value": 13.3,
+   "rating_normalized": 73
+  }
+ },
+ "/item-media": {
+  "assets": [
+   {
+    "key": "icon",
+    "value": "https://render.worldofwarcraft.com/forever-eu/icons/56/133164.jpg",
+    "file_data_id": 133164
+   }
+  ],
+  "id": 22267
+ }
+}
