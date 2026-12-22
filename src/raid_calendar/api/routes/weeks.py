@@ -13,6 +13,7 @@ from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_star
 from raid_calendar.models import ManualSave, Raid
 from raid_calendar.schemas.raid import InstanceRead, MetaRead, SaveWrite, WeekRead
 from raid_calendar.services.saves import get_saves
+from raid_calendar.services.warcraft_logs import is_configured
 
 router = APIRouter(tags=["weeks"])
 
@@ -31,6 +32,7 @@ def read_meta(admin: IsAdmin) -> MetaRead:
     return MetaRead(
         timezone=settings.timezone,
         is_admin=admin,
+        can_read_logs=is_configured(),
         instances=[
             InstanceRead(
                 slug=slug,

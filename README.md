@@ -8,6 +8,8 @@ which characters are still free this week, what died and who got the loot.
 - **Raids over several days:** an unfinished raid continues in a second part that keeps the bosses
   already dead.
 - **Saves**, worked out from the bosses killed in each raid. Raids done elsewhere are marked by hand.
+- **Warcraft Logs import:** paste a report link to fill in the bosses killed and who came, after
+  checking a preview.
 - **Loot import** from the [Gargul](https://github.com/papa-smurf/Gargul) addon, safe to repeat.
 - **Invite link** instead of accounts, and a ready-to-paste summary for the Telegram group.
 
@@ -37,8 +39,15 @@ cd frontend && npm install && npm run dev             # live reload, uses the AP
 Set `ADMIN_KEY` in `.env` and open `https://your-domain/#admin=<ADMIN_KEY>` once. The admin can edit
 any player and is the only one who can delete players and raids.
 
+## Reading logs
+
+Create a client at [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/api/clients) and set
+`WCL_CLIENT_ID` and `WCL_CLIENT_SECRET` in `.env`. Without them, logs are only linked.
+
 ## Design decisions
 
+- **Logs are matched by encounter ID,** because boss names differ slightly between sites. Only the
+  report code is taken from the pasted link, so the server never opens an arbitrary address.
 - **Saves are derived, not stored.** They come from joining signups and boss kills, so correcting a
   raid corrects the saves. Only saves from outside the group have a table.
 - **The reset is fixed in UTC** (04:00). A raid at 00:30 on Wednesday belongs to the previous week.

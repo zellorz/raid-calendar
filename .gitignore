@@ -17,6 +17,9 @@ wheels/
 # Windows download metadata
 *:Zone.Identifier
 
+# Throwaway scripts
+scratch_*.py
+
 # Database backups
 *.sql.gz
 

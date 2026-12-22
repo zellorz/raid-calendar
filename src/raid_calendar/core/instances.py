@@ -18,7 +18,11 @@ class InstanceInfo:
     name: str
     short_name: str
     size: int
-    bosses: tuple[str, ...]
+    encounters: dict[int, str]  # Warcraft Logs encounter ID -> boss, in the order shown
+
+    @property
+    def bosses(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self.encounters.values()))
 
 
 INSTANCES: dict[Instance, InstanceInfo] = {
@@ -26,42 +30,43 @@ INSTANCES: dict[Instance, InstanceInfo] = {
         name="Barrow Deeps",
         short_name="Barrow",
         size=10,
-        bosses=(
-            "Chillhowl",
-            "Khalith the Dreadspinner",
-            "Amethrax",
-            "Ravus and Darlissa",
-            "Elder Tangleclaw",
-            "Well of Sorrow",
-            "Del'lynar Songwood",
-            "Sonya Darkhallow",
-            "Umbrinoth",
-        ),
+        encounters={
+            3491: "Chillhowl",
+            3489: "Khalith the Dreadspinner",
+            3484: "Amethrax",
+            3485: "Ravus and Darlissa",
+            3486: "Elder Tangleclaw",
+            3483: "Well of Sorrow",
+            3487: "Del'lynar Songwood",
+            3490: "Sonya Darkhallow",
+            3488: "Umbrinoth",
+        },
     ),
     Instance.HYJAL_SUMMIT: InstanceInfo(
         name="Hyjal Summit",
         short_name="Hyjal",
         size=20,
-        bosses=(
-            "Bandalar",
-            "Ancient of Decay",
-            "Time-Lost Battalion",
-            "Sylvestris Dusksong",
-            "Old Gloomlurker",
-            "Gharalis the Abyssal",
-            "Kathris the Haunted",
-            "Anara Chillwind",
-            "Elder Minderel",
-            "Tracker Stillwind",
-            "Council of Thorns",
-            "Nythus the Dreambound",
-            "The Wild King",
-        ),
+        encounters={
+            3337: "Bandalar",
+            3344: "Ancient of Decay",
+            3339: "Time-Lost Battalion",
+            3340: "Sylvestris Dusksong",
+            3338: "Old Gloomlurker",
+            3345: "Gharalis the Abyssal",
+            3346: "Kathris the Haunted",
+            3341: "Anara Chillwind",
+            3342: "Elder Minderel",
+            3343: "Tracker Stillwind",
+            3347: "Council of Thorns",
+            3348: "Nythus the Dreambound",
+            3349: "The Wild King",
+        },
     ),
     Instance.ONYXIAS_LAIR: InstanceInfo(
         name="Onyxia's Lair",
         short_name="Onyxia",
         size=40,
-        bosses=("Onyxia",),
+        # Warcraft Logs has two sets of zones for Forever, with a different ID in each
+        encounters={251084: "Onyxia", 301084: "Onyxia"},
     ),
 }

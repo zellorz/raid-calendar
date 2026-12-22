@@ -4,6 +4,8 @@ import type {
   CharacterInput,
   GuestInput,
   InstanceSlug,
+  LogApply,
+  LogPreview,
   LootImportResult,
   Meta,
   Player,
@@ -37,6 +39,16 @@ const MESSAGES: Record<string, string> = {
   'The continuation must be later': 'La continuación tiene que ser después de la primera parte',
   'The continuation must be before the reset':
     'Tiene que ser antes del reset del miércoles a las 05:00: después ya es otro save',
+  'The link is not a report':
+    'Ese enlace no es de un log. Tiene que ser como forever.warcraftlogs.com/reports/…',
+  'The log has no kills of this raid': 'En ese log no cae ningún boss de esta raid',
+  'The log is from another day':
+    'Ese log es de otro día. Si no lo es, revisa la fecha y la hora de la raid.',
+  'The report does not exist or is private': 'Ese log no existe o es privado',
+  'Warcraft Logs is not answering': 'Warcraft Logs no responde. Prueba dentro de un rato.',
+  'Warcraft Logs limit reached': 'Hemos hecho demasiadas consultas. Prueba dentro de una hora.',
+  'Warcraft Logs rejected our credentials':
+    'Warcraft Logs no acepta nuestras claves. Avisa al admin.',
   'Raid not found': 'Esa raid ya no existe',
 }
 
@@ -61,7 +73,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     // FastAPI sends { detail: "..." }, or a list when a field is not valid
     const detail = data?.detail
     const message = Array.isArray(detail)
-      ? detail[0]?.loc?.includes('log_url')
+      ? ['log_url', 'url'].some((field) => detail[0]?.loc?.includes(field))
         ? 'El log tiene que ser un enlace de warcraftlogs.com'
         : 'Revisa los datos: hay algo que no es válido'
       : MESSAGES[detail]
@@ -106,6 +118,11 @@ export const api = {
     request<Raid>('POST', `/raids/${raidId}/guests`, data),
   deleteGuest: (raidId: number, guestId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/guests/${guestId}`),
+
+  previewLog: (raidId: number, url: string) =>
+    request<LogPreview>('POST', `/raids/${raidId}/log/preview`, { url }),
+  applyLog: (raidId: number, data: LogApply) =>
+    request<Raid>('POST', `/raids/${raidId}/log/apply`, data),
 
   importLoot: (raidId: number, text: string) =>
     request<LootImportResult>('POST', `/raids/${raidId}/loot/gargul`, { export: text }),

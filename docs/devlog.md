@@ -21,6 +21,8 @@ src/raid_calendar/
 ├── models/                tablas
 ├── services/saves.py      calcula los saves
 ├── services/gargul.py     lee la exportación de loot
+├── services/warcraft_logs.py  pregunta a Warcraft Logs (token + GraphQL)
+├── services/log_import.py     compara el log con la raid
 └── api/routes/            players, raids, weeks
 frontend/src/
 ├── App.tsx                pide los datos, elige pantalla
@@ -58,9 +60,21 @@ manual_saves              saves de raids hechas con otra gente
 - **Loot:** los logs de combate no lo traen; sale de Gargul. Solo se importa lo repartido entre 1 hora antes y 8 horas después de empezar la raid.
 - **Un solo contenedor** para API y front, por la memoria del servidor (1 GB).
 
+## Warcraft Logs
+
+```
+enlace ─► código ─► token ─► consulta GraphQL ─► comparar con la raid ─► vista previa ─► guardar
+```
+
+- **GraphQL:** una sola URL y la consulta dice qué campos se quieren. Responde `200` aunque algo vaya mal: el problema viene dentro, en `errors`.
+- **Client credentials (OAuth2):** se identifica la aplicación, no una persona. Con el ID y el Secret se pide un token, que se guarda en memoria y se reutiliza hasta que caduca.
+- **`fights` y `actors`:** los combates traen números y la agenda dice quién es cada número. Es la misma idea que una *foreign key*. Los asistentes se juntan sin repetir, y quien solo pasaba cerca (`Unknown`) no cuenta.
+- **Bosses por `encounterID`,** no por nombre: en el log es «Bandalar, Summit Guardian» y aquí «Bandalar». Los IDs están en `core/instances.py`.
+- **Vista previa y luego guardar:** son dos endpoints. El primero no toca la base de datos; el segundo guarda todo junto o nada.
+- **Solo cuenta lo cercano a la raid** (3 horas antes y 10 después), porque un log puede llevar varias.
+
 ## Pendiente
 
-- Importar jefes y asistentes desde Warcraft Logs (GraphQL).
 - Raid-Helper (Discord) y login opcional con Discord (OAuth2).
 - Ficha de personaje con la API de Blizzard.
 - Bot de Telegram.

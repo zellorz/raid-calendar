@@ -22,7 +22,7 @@ export type Instance = {
   bosses: string[]
 }
 
-export type Meta = { timezone: string; is_admin: boolean; instances: Instance[] }
+export type Meta = { timezone: string; is_admin: boolean; can_read_logs: boolean; instances: Instance[] }
 
 export type CharacterInput = { name: string; wow_class: WowClass; role: Role }
 
@@ -70,6 +70,22 @@ export type Raid = {
   continued_by_id: number | null
   earlier_kills: string[]
   earlier_character_ids: number[]
+}
+
+/** What a log says about a raid, before saving anything. */
+export type LogPreview = {
+  bosses: string[]
+  character_ids: number[]
+  absent_character_ids: number[]
+  outsiders: { name: string; wow_class: WowClass | null }[]
+}
+
+export type LogApply = {
+  url: string
+  bosses: string[]
+  character_ids: number[]
+  remove_character_ids: number[]
+  guests: GuestInput[]
 }
 
 export type Save = {

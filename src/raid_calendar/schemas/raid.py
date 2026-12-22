@@ -102,6 +102,34 @@ class LootImportResult(BaseModel):
     outside_raid: int  # awards from other nights in the same export
 
 
+class LogRead(BaseModel):
+    url: LogUrl
+
+
+class LogPlayerRead(BaseModel):
+    name: str
+    wow_class: WowClass | None
+
+
+class LogPreview(BaseModel):
+    """What a log says about a raid, to check it before saving anything."""
+
+    bosses: list[str]
+    character_ids: list[int]
+    absent_character_ids: list[int]
+    outsiders: list[LogPlayerRead]
+
+
+class LogApply(BaseModel):
+    """What the person decided to keep from the preview."""
+
+    url: LogUrl
+    bosses: set[str]
+    character_ids: set[int] = Field(max_length=40)
+    remove_character_ids: set[int] = Field(default=set(), max_length=40)
+    guests: list[GuestWrite] = Field(default=[], max_length=40)
+
+
 class RaidRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -163,4 +191,5 @@ class InstanceRead(BaseModel):
 class MetaRead(BaseModel):
     timezone: str
     is_admin: bool
+    can_read_logs: bool
     instances: list[InstanceRead]

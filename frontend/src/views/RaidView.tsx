@@ -2,6 +2,7 @@ import { useState } from 'react'
 import BossList from '../components/BossList'
 import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
+import LogDialog from '../components/LogDialog'
 import RaidForm from '../components/RaidForm'
 import ShareButton from '../components/ShareButton'
 import SignupPanel from '../components/SignupPanel'
@@ -22,7 +23,7 @@ import {
   raidTitle,
 } from '../lib/roster'
 import { navigate } from '../lib/router'
-import type { Instance, LootImportResult, Raid, Role, WowClass } from '../lib/types'
+import type { Instance, LogPreview, LootImportResult, Raid, Role, WowClass } from '../lib/types'
 import { useAction } from '../lib/useAction'
 
 type Props = { raid: Raid; data: AppData }
@@ -96,7 +97,7 @@ export default function RaidView({ raid, data }: Props) {
             </section>
           )}
           <Roster raid={raid} data={data} instance={instance} />
-          <LogLink key={raid.log_url} raid={raid} refresh={refresh} />
+          <LogLink key={raid.log_url} raid={raid} data={data} />
         </div>
       </div>
 
@@ -359,9 +360,19 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   )
 }
 
-function LogLink({ raid, refresh }: SectionProps) {
+function LogLink({ raid, data }: Props) {
+  const canRead = data.meta.can_read_logs
   const [url, setUrl] = useState(raid.log_url ?? '')
+  const [preview, setPreview] = useState<LogPreview | null>(null)
   const { busy, error, run } = useAction()
+
+  function saveLink() {
+    void run(async () => {
+      await api.updateRaid(raid.id, { log_url: url.trim() || null })
+      await data.refresh()
+    })
+  }
+
   return (
     <section className={panel}>
       <h2 className={`${heading} mb-4`}>Log</h2>
@@ -369,10 +380,9 @@ function LogLink({ raid, refresh }: SectionProps) {
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          void run(async () => {
-            await api.updateRaid(raid.id, { log_url: url.trim() || null })
-            await refresh()
-          })
+          if (canRead && url.trim()) {
+            void run(async () => setPreview(await api.previewLog(raid.id, url.trim())))
+          } else saveLink()
         }}
       >
         {raid.log_url && (
@@ -395,14 +405,30 @@ function LogLink({ raid, refresh }: SectionProps) {
           />
         </Field>
         <ErrorText>{error}</ErrorText>
-        <Button
-          type="submit"
-          className="self-start"
-          disabled={busy || url.trim() === (raid.log_url ?? '')}
-        >
-          Guardar enlace
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canRead && (
+            <Button type="submit" disabled={busy || !url.trim()}>
+              {busy ? 'Leyendo…' : 'Leer bosses y asistentes'}
+            </Button>
+          )}
+          <Button
+            type={canRead ? 'button' : 'submit'}
+            disabled={busy || url.trim() === (raid.log_url ?? '')}
+            onClick={canRead ? saveLink : undefined}
+          >
+            Guardar solo el enlace
+          </Button>
+        </div>
       </form>
+      {preview && (
+        <LogDialog
+          raid={raid}
+          data={data}
+          url={url.trim()}
+          preview={preview}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </section>
   )
 }

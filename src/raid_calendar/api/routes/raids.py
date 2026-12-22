@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -11,10 +11,23 @@ from raid_calendar.api.routes.players import get_character, get_player
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
 from raid_calendar.core.weeks import week_start_of
-from raid_calendar.models import BossKill, Guest, LootAward, Raid, Signup, SignupStatus
+from raid_calendar.models import (
+    BossKill,
+    Character,
+    Guest,
+    LootAward,
+    Raid,
+    Signup,
+    SignupStatus,
+    WowClass,
+)
 from raid_calendar.schemas.raid import (
     GuestWrite,
     KillsWrite,
+    LogApply,
+    LogPlayerRead,
+    LogPreview,
+    LogRead,
     LootImport,
     LootImportResult,
     RaidContinue,
@@ -24,6 +37,13 @@ from raid_calendar.schemas.raid import (
     SignupWrite,
 )
 from raid_calendar.services.gargul import InvalidExportError, parse_export
+from raid_calendar.services.log_import import match_log
+from raid_calendar.services.warcraft_logs import (
+    LogError,
+    fetch_kills,
+    is_configured,
+    normalize_name,
+)
 
 router = APIRouter(prefix="/raids", tags=["raids"])
 
@@ -155,6 +175,15 @@ def delete_raid(raid_id: int, db: DbSession) -> None:
     db.commit()
 
 
+def save_answer(db: Session, raid_id: int, player_id: int, **answer) -> None:
+    # Upsert: a double tap on the button cannot create two answers
+    db.execute(
+        insert(Signup)
+        .values(raid_id=raid_id, player_id=player_id, **answer)
+        .on_conflict_do_update(index_elements=["raid_id", "player_id"], set_=answer)
+    )
+
+
 @router.put("/{raid_id}/signups/{player_id}")
 def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -> RaidRead:
     """Create or change the answer of a player."""
@@ -170,13 +199,7 @@ def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -
             )
         character_id, role = character.id, data.role or character.role
 
-    answer = {"character_id": character_id, "role": role, "status": data.status}
-    # Upsert: a double tap on the button cannot create two answers
-    db.execute(
-        insert(Signup)
-        .values(raid_id=raid.id, player_id=player.id, **answer)
-        .on_conflict_do_update(index_elements=["raid_id", "player_id"], set_=answer)
-    )
+    save_answer(db, raid.id, player.id, status=data.status, character_id=character_id, role=role)
     db.commit()
     return read_raid(db, raid)
 
@@ -216,6 +239,70 @@ def set_kills(raid_id: int, data: KillsWrite, db: DbSession) -> RaidRead:
     """Replace the list of bosses killed. The saves of the week follow from it."""
     raid = get_raid(db, raid_id)
     replace_kills(raid, data.bosses)
+    db.commit()
+    return read_raid(db, raid)
+
+
+@router.post("/{raid_id}/log/preview")
+def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
+    """Read a log and compare it with the raid, without saving anything."""
+    raid = get_raid(db, raid_id)
+    if not is_configured():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Reading logs is not configured")
+    characters = db.scalars(select(Character).where(~Character.is_archived)).all()
+    try:
+        match = match_log(raid, fetch_kills(str(data.url)), list(characters))
+    except LogError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+
+    guests = {normalize_name(guest.name) for guest in raid.guests}
+    classes = {item.value for item in WowClass}
+    return LogPreview(
+        bosses=match.bosses,
+        character_ids=[character.id for character in match.characters],
+        absent_character_ids=[character.id for character in match.absent],
+        outsiders=[
+            LogPlayerRead(
+                name=player.name,
+                wow_class=player.wow_class if player.wow_class in classes else None,
+            )
+            for player in match.outsiders
+            if normalize_name(player.name) not in guests
+        ],
+    )
+
+
+@router.post("/{raid_id}/log/apply")
+def apply_log(raid_id: int, data: LogApply, db: DbSession) -> RaidRead:
+    """Save what was confirmed from the preview, all at once or nothing."""
+    raid = get_raid(db, raid_id)
+    raid.log_url = str(data.url)
+    # Bosses are added, never removed: a night can be split into several logs
+    replace_kills(raid, {kill.boss for kill in raid.kills} | data.bosses)
+
+    signups = {signup.player_id: signup for signup in raid.signups}
+    characters = db.scalars(select(Character).where(Character.id.in_(data.character_ids))).all()
+    for character in characters:
+        previous = signups.get(character.player_id)
+        keeps_role = previous is not None and previous.character_id == character.id
+        save_answer(
+            db,
+            raid.id,
+            character.player_id,
+            status=SignupStatus.YES,
+            character_id=character.id,
+            role=previous.role if keeps_role else character.role,
+        )
+    db.execute(
+        delete(Signup).where(
+            Signup.raid_id == raid.id,
+            Signup.character_id.in_(data.remove_character_ids - data.character_ids),
+        )
+    )
+    db.add_all(
+        Guest(raid_id=raid.id, name=guest.name, role=guest.role, wow_class=guest.wow_class)
+        for guest in data.guests
+    )
     db.commit()
     return read_raid(db, raid)
 

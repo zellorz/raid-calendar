@@ -9,6 +9,9 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Madrid"  # raid times are typed and shown in this zone
     invite_key: str = Field(min_length=16)  # shared by the whole group through the invite link
     admin_key: str | None = Field(default=None, min_length=16)  # empty: nobody is admin
+    # Warcraft Logs API client. Empty: logs are only linked, not read
+    wcl_client_id: str | None = None
+    wcl_client_secret: str | None = None
     frontend_dir: str = "frontend/dist"
 
     postgres_user: str
@@ -17,7 +20,7 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
-    @field_validator("admin_key", mode="before")
+    @field_validator("admin_key", "wcl_client_id", "wcl_client_secret", mode="before")
     @classmethod
     def empty_means_disabled(cls, value: str | None) -> str | None:
         return value or None
