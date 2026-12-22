@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from raid_calendar.api.deps import DbSession
+from raid_calendar.api.deps import DbSession, IsAdmin
 from raid_calendar.api.routes.players import get_character
 from raid_calendar.api.routes.raids import raid_to_read
 from raid_calendar.core.config import settings
@@ -27,17 +27,16 @@ def check_week(week: date) -> None:
 
 
 @router.get("/meta")
-def read_meta() -> MetaRead:
+def read_meta(admin: IsAdmin) -> MetaRead:
     return MetaRead(
         timezone=settings.timezone,
+        is_admin=admin,
         instances=[
             InstanceRead(
                 slug=slug,
                 name=info.name,
+                short_name=info.short_name,
                 size=info.size,
-                tanks=info.tanks,
-                healers=info.healers,
-                dps=info.dps,
                 bosses=list(info.bosses),
             )
             for slug, info in INSTANCES.items()

@@ -1,6 +1,8 @@
-// What this browser remembers: the invite key and who is using it
+// What this browser remembers: the keys and who is using it
 
 const KEY = 'raids-invite-key'
+const ADMIN = 'raids-admin-key'
+const DEVICE = 'raids-device-id'
 const PLAYER = 'raids-player-id'
 
 function read(name: string): string | null {
@@ -20,23 +22,47 @@ function write(name: string, value: string | null): void {
   }
 }
 
-function keyFromLink(): string | null {
-  // The key travels after the "#", a part of the link that browsers never send to servers
-  const key = new URLSearchParams(window.location.hash.slice(1)).get('k')
-  if (!key) return null
-  write(KEY, key)
+/** Take the keys out of the link. Returns whether there was any. */
+function readKeysFromLink(): boolean {
+  // They travel after the "#", a part of the link that browsers never send to servers
+  const params = new URLSearchParams(window.location.hash.slice(1))
+  const invite = params.get('k')
+  const admin = params.get('admin')
+  if (invite) write(KEY, invite)
+  if (admin) write(ADMIN, admin)
+  if (!invite && !admin) return false
+  inviteKey = invite ?? inviteKey
+  adminKey = admin ?? adminKey
   window.history.replaceState(null, '', window.location.pathname + window.location.search)
-  return key
+  return true
 }
 
-const inviteKey = keyFromLink() ?? read(KEY)
+let inviteKey = read(KEY)
+let adminKey = read(ADMIN)
+readKeysFromLink()
 
-// Pasting the invite link in an open tab only changes the part after "#", without a reload
+// Pasting a link in an open tab only changes the part after "#", without a reload
 window.addEventListener('hashchange', () => {
-  if (keyFromLink()) window.location.reload()
+  if (readKeysFromLink()) window.location.reload()
 })
 
 export const getInviteKey = () => inviteKey
+export const getAdminKey = () => adminKey
+
+export function leaveAdmin(): void {
+  adminKey = null
+  write(ADMIN, null)
+}
+
+/** Random ID of this browser: the API allows creating one player with each. */
+export function getDeviceId(): string {
+  const stored = read(DEVICE)
+  if (stored) return stored
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  const id = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  write(DEVICE, id)
+  return id
+}
 
 export function getStoredPlayerId(): number | null {
   const id = Number(read(PLAYER))

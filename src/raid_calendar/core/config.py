@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     app_name: str = "Raid Calendar"
     timezone: str = "Europe/Madrid"  # raid times are typed and shown in this zone
     invite_key: str = Field(min_length=16)  # shared by the whole group through the invite link
+    admin_key: str | None = Field(default=None, min_length=16)  # empty: nobody is admin
     frontend_dir: str = "frontend/dist"
 
     postgres_user: str
@@ -15,6 +16,11 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_host: str = "localhost"
     postgres_port: int = 5432
+
+    @field_validator("admin_key", mode="before")
+    @classmethod
+    def empty_means_disabled(cls, value: str | None) -> str | None:
+        return value or None
 
     @property
     def database_url(self) -> str:

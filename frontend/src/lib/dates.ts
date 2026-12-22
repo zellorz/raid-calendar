@@ -1,4 +1,4 @@
-const DAY = 24 * 60 * 60 * 1000
+export const DAY = 24 * 60 * 60 * 1000
 
 /** Move a "2026-12-23" date by some days. It works in UTC, so clock changes don't matter. */
 export function addDays(date: string, days: number): string {
@@ -43,6 +43,15 @@ export function formatWhen(moment: string, timeZone: string): string {
 /** Column of a raid in its week: a "day" goes from 05:00 to 05:00, like the reset. */
 export function dayIndex(moment: string, weekStart: string): number {
   return Math.floor((Date.parse(moment) - Date.parse(weekStart)) / DAY)
+}
+
+/** "2 d 5 h", "5 h 12 min" or "12 min". */
+export function formatDuration(milliseconds: number): string {
+  const minutes = Math.max(0, Math.ceil(milliseconds / 60_000))
+  const [days, hours] = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60)]
+  if (days > 0) return `${days} d ${hours} h`
+  if (hours > 0) return `${hours} h ${minutes % 60} min`
+  return `${minutes} min`
 }
 
 /** A raid counts as finished five hours after it starts. */

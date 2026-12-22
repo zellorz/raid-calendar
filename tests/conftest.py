@@ -5,10 +5,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 INVITE_KEY = "test-invite-key-1234"
+ADMIN_KEY = "test-admin-key-12345"
 
 # Must run before the app is imported: env vars take priority over .env
 os.environ["POSTGRES_DB"] = "raids_test"
 os.environ["INVITE_KEY"] = INVITE_KEY
+os.environ["ADMIN_KEY"] = ADMIN_KEY
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -61,11 +63,20 @@ def client(anonymous):
 
 
 @pytest.fixture
+def admin():
+    """Headers that turn a request into an admin one."""
+    return {"X-Admin-Key": ADMIN_KEY}
+
+
+@pytest.fixture
 def make_player(client):
     """Create a player with one character and return both."""
 
     def make(name: str, role: str = "dps") -> tuple[dict, dict]:
-        player = client.post("/api/players", json={"name": name}).json()
+        player = client.post(
+            "/api/players", json={"name": name, "device_id": f"device-of-{name}".ljust(16)}
+        )
+        player = player.json()
         character = client.post(
             f"/api/players/{player['id']}/characters",
             json={"name": f"{name}char", "wow_class": "druid", "role": role},

@@ -1,4 +1,6 @@
-from sqlalchemy import ForeignKey, Index, String, func
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from raid_calendar.core.db import Base
@@ -12,8 +14,14 @@ class Player(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(40))
+    # Random ID of the browser that created the player, to allow only one per device
+    device_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     characters: Mapped[list["Character"]] = relationship(
-        back_populates="player", order_by="Character.id", cascade="all, delete-orphan"
+        back_populates="player",
+        order_by="Character.id",
+        cascade="all, delete-orphan",
+        passive_deletes=True,  # the database deletes them, together with their signups
     )
 
 

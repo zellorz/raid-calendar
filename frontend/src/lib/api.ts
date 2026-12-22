@@ -1,7 +1,8 @@
-import { getInviteKey } from './storage'
+import { getAdminKey, getDeviceId, getInviteKey } from './storage'
 import type {
   Character,
   CharacterInput,
+  GuestInput,
   InstanceSlug,
   LootImportResult,
   Meta,
@@ -29,6 +30,13 @@ const MESSAGES: Record<string, string> = {
     'Eso no es la exportación JSON de Gargul. Elige el formato "Detailed (JSON)" y copia todo el texto.',
   'Expected a list of awards': 'Eso no parece una exportación de loot de Gargul',
   'An award in the export is missing data': 'A la exportación le faltan datos',
+  'This device already created a player':
+    'Desde este dispositivo ya se ha creado un nick. Elígelo en la lista: puedes cambiarle el nombre en Personajes.',
+  'Only the admin can do this': 'Eso solo lo puede hacer el admin',
+  'This raid already has a continuation': 'Esta raid ya tiene una continuación',
+  'The continuation must be later': 'La continuación tiene que ser después de la primera parte',
+  'The continuation must be before the reset':
+    'Tiene que ser antes del reset del miércoles a las 05:00: después ya es otro save',
   'Raid not found': 'Esa raid ya no existe',
 }
 
@@ -39,6 +47,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers: {
         'X-Invite-Key': getInviteKey() ?? '',
+        'X-Admin-Key': getAdminKey() ?? '',
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -67,7 +76,9 @@ export const api = {
   getWeek: (week: string) => request<Week>('GET', `/weeks/${week}`),
   getRaid: (id: number) => request<Raid>('GET', `/raids/${id}`),
 
-  createPlayer: (name: string) => request<Player>('POST', '/players', { name }),
+  createPlayer: (name: string) => request<Player>('POST', '/players', { name, device_id: getDeviceId() }),
+  renamePlayer: (id: number, name: string) => request<Player>('PUT', `/players/${id}`, { name }),
+  deletePlayer: (id: number) => request<void>('DELETE', `/players/${id}`),
   createCharacter: (playerId: number, data: CharacterInput) =>
     request<Character>('POST', `/players/${playerId}/characters`, data),
   updateCharacter: (id: number, data: CharacterInput) =>
@@ -81,6 +92,9 @@ export const api = {
   deleteRaid: (id: number) => request<void>('DELETE', `/raids/${id}`),
   setKills: (id: number, bosses: string[]) => request<Raid>('PUT', `/raids/${id}/kills`, { bosses }),
 
+  continueRaid: (id: number, data: { starts_at: string; bosses: string[] }) =>
+    request<Raid>('POST', `/raids/${id}/continue`, data),
+
   setSignup: (
     raidId: number,
     playerId: number,
@@ -88,7 +102,7 @@ export const api = {
   ) => request<Raid>('PUT', `/raids/${raidId}/signups/${playerId}`, data),
   deleteSignup: (raidId: number, playerId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/signups/${playerId}`),
-  addGuest: (raidId: number, data: { name: string; role: Role }) =>
+  addGuest: (raidId: number, data: GuestInput) =>
     request<Raid>('POST', `/raids/${raidId}/guests`, data),
   deleteGuest: (raidId: number, guestId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/guests/${guestId}`),

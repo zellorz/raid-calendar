@@ -10,27 +10,22 @@ from enum import StrEnum
 class Instance(StrEnum):
     BARROW_DEEPS = "barrow_deeps"
     HYJAL_SUMMIT = "hyjal_summit"
+    ONYXIAS_LAIR = "onyxias_lair"
 
 
 @dataclass(frozen=True)
 class InstanceInfo:
     name: str
+    short_name: str
     size: int
-    tanks: int
-    healers: int
     bosses: tuple[str, ...]
-
-    @property
-    def dps(self) -> int:
-        return self.size - self.tanks - self.healers
 
 
 INSTANCES: dict[Instance, InstanceInfo] = {
     Instance.BARROW_DEEPS: InstanceInfo(
         name="Barrow Deeps",
+        short_name="Barrow",
         size=10,
-        tanks=2,
-        healers=2,
         bosses=(
             "Chillhowl",
             "Khalith the Dreadspinner",
@@ -45,9 +40,8 @@ INSTANCES: dict[Instance, InstanceInfo] = {
     ),
     Instance.HYJAL_SUMMIT: InstanceInfo(
         name="Hyjal Summit",
+        short_name="Hyjal",
         size=20,
-        tanks=2,
-        healers=4,
         bosses=(
             "Bandalar",
             "Ancient of Decay",
@@ -63,5 +57,11 @@ INSTANCES: dict[Instance, InstanceInfo] = {
             "Nythus the Dreambound",
             "The Wild King",
         ),
+    ),
+    Instance.ONYXIAS_LAIR: InstanceInfo(
+        name="Onyxia's Lair",
+        short_name="Onyxia",
+        size=40,
+        bosses=("Onyxia",),
     ),
 }

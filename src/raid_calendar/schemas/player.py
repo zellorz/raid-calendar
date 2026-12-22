@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from raid_calendar.models.enums import Role, WowClass
 
@@ -25,9 +26,14 @@ class PlayerWrite(BaseModel):
     name: Name
 
 
+class PlayerCreate(PlayerWrite):
+    device_id: str = Field(min_length=16, max_length=64)
+
+
 class PlayerRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
+    created_at: datetime
     characters: list[CharacterRead]

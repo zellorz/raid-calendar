@@ -1,13 +1,18 @@
 import WeekHeader from '../components/WeekHeader'
+import ClassName from '../components/ClassName'
 import { ErrorText } from '../components/ui'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { CLASSES, INSTANCE_BG, ROLE_LABEL, activeCharacters, findSave } from '../lib/roster'
+import { INSTANCE_BG, ROLE_LABEL, activeCharacters, findSave } from '../lib/roster'
 import type { Character, Instance } from '../lib/types'
 import { useAction } from '../lib/useAction'
 
-const cell = 'border-b border-line px-3 py-2.5 text-left group-last:border-b-0 sm:px-4'
+const cell = 'border-b border-line px-1.5 py-2.5 text-left group-last:border-b-0 sm:px-4'
 const wide = 'hidden sm:table-cell' // on a phone, only the character and its saves
+
+// Onyxia has a single boss, so a count would say nothing
+const saveLabel = (bosses: number, instance: Instance) =>
+  instance.bosses.length === 1 ? 'Hecha' : `${bosses}/${instance.bosses.length}`
 
 export default function SavesView({ data }: { data: AppData }) {
   const { meta, players, week, refresh } = data
@@ -47,7 +52,7 @@ export default function SavesView({ data }: { data: AppData }) {
               </th>
               {meta.instances.map((instance) => (
                 <th key={instance.slug} scope="col" className={`${cell} font-medium`}>
-                  {instance.name}
+                  {instance.short_name}
                 </th>
               ))}
               <th scope="col" className={`${cell} ${wide} font-medium`}>
@@ -61,9 +66,12 @@ export default function SavesView({ data }: { data: AppData }) {
                 <th
                   scope="row"
                   className={`${cell} font-semibold`}
-                  style={{ color: CLASSES[character.wow_class].color }}
                 >
-                  {character.name}
+                  <ClassName
+                    name={character.name}
+                    wowClass={character.wow_class}
+                    className="max-sm:text-sm"
+                  />
                 </th>
                 <td className={`${cell} ${wide}`}>{player.name}</td>
                 <td className={`${cell} ${wide}`}>{ROLE_LABEL[character.role]}</td>
@@ -73,9 +81,9 @@ export default function SavesView({ data }: { data: AppData }) {
                     <td key={instance.slug} className={cell}>
                       {save?.source === 'raid' ? (
                         <span
-                          className={`inline-flex h-10 items-center rounded-sm px-3 font-semibold text-ground ${INSTANCE_BG[instance.slug]}`}
+                          className={`inline-flex h-10 items-center rounded-sm px-2 font-semibold sm:px-3 text-ground ${INSTANCE_BG[instance.slug]}`}
                         >
-                          {save.bosses} de {instance.bosses.length}
+                          {saveLabel(save.bosses, instance)}
                         </span>
                       ) : (
                         <select
@@ -85,7 +93,7 @@ export default function SavesView({ data }: { data: AppData }) {
                           onChange={(event) =>
                             changeSave(character, instance, Number(event.target.value))
                           }
-                          className={`h-10 rounded-sm px-2 ${
+                          className={`h-10 max-w-full rounded-sm px-1 sm:px-2 ${
                             save
                               ? `font-semibold text-ground [&_option]:bg-panel [&_option]:text-ink ${INSTANCE_BG[instance.slug]}`
                               : 'bg-transparent hover:bg-raised [&_option]:bg-panel'
@@ -94,7 +102,7 @@ export default function SavesView({ data }: { data: AppData }) {
                           <option value={0}>Libre</option>
                           {instance.bosses.map((boss, index) => (
                             <option key={boss} value={index + 1}>
-                              {index + 1} de {instance.bosses.length}
+                              {saveLabel(index + 1, instance)}
                             </option>
                           ))}
                         </select>
@@ -105,7 +113,7 @@ export default function SavesView({ data }: { data: AppData }) {
                 <td className={`${cell} ${wide} text-muted`}>
                   {meta.instances
                     .filter((i) => findSave(week.previous_saves, character.id, i.slug))
-                    .map((i) => i.name)
+                    .map((i) => i.short_name)
                     .join(', ') || 'Ninguna'}
                 </td>
               </tr>
@@ -115,8 +123,8 @@ export default function SavesView({ data }: { data: AppData }) {
         {rows.length === 0 && <p className="p-5 text-soft">Aún no hay personajes.</p>}
       </div>
       <p className="max-w-prose text-soft">
-        Los saves de nuestras raids salen solos al apuntar los jefes muertos. Si has ido con otra
-        gente, cambia «Libre» por los jefes que llevas.
+        Los saves de nuestras raids salen solos al marcar los bosses. Si has ido con otra gente, cambia
+        «Libre» por los bosses que llevas.
       </p>
     </>
   )

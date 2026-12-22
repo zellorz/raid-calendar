@@ -3,7 +3,10 @@
 A small web app to organize the weekly raids of a group of friends in WoW Forever: who is coming,
 which characters are still free this week, what died and who got the loot.
 
-- **Week view** from reset to reset (Wednesday 05:00 CET), with signups by character and role.
+- **Week view** from reset to reset (Wednesday 05:00 CET), with signups by character and role
+  (tank, healer, DPS or flex) and a countdown to the next reset.
+- **Raids over several days:** an unfinished raid continues in a second part that keeps the bosses
+  already dead.
 - **Saves**, worked out from the bosses killed in each raid. Raids done elsewhere are marked by hand.
 - **Loot import** from the [Gargul](https://github.com/papa-smurf/Gargul) addon, safe to repeat.
 - **Invite link** instead of accounts, and a ready-to-paste summary for the Telegram group.
@@ -29,16 +32,27 @@ uv run ruff check . && uv run ruff format .
 cd frontend && npm install && npm run dev             # live reload, uses the API on port 8001
 ```
 
+## Admin mode
+
+Set `ADMIN_KEY` in `.env` and open `https://your-domain/#admin=<ADMIN_KEY>` once. The admin can edit
+any player and is the only one who can delete players and raids.
+
 ## Design decisions
 
 - **Saves are derived, not stored.** They come from joining signups and boss kills, so correcting a
   raid corrects the saves. Only saves from outside the group have a table.
 - **The reset is fixed in UTC** (04:00). A raid at 00:30 on Wednesday belongs to the previous week.
 - **Trust instead of accounts.** One shared key gives access, and anyone inside can edit anything.
+  Deleting needs a second key, checked by the API. Each device can create one player, which stops
+  jokes but not someone determined.
   The key travels in the URL fragment, which browsers never send to servers, so it stays out of logs.
 - **Loot imports are idempotent.** Gargul gives every award an ID, and a unique constraint per raid
   makes pasting the same export twice harmless.
 - **One process serves the API and the front end**, to save memory on a 1 GB server.
+
+## Credits
+
+Class icons from [game-icons.net](https://game-icons.net), under CC BY 3.0.
 
 ## Deploy
 

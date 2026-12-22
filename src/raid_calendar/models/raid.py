@@ -5,7 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from raid_calendar.core.db import Base
 from raid_calendar.core.instances import Instance
-from raid_calendar.models.enums import Role, SignupStatus, enum_column
+from raid_calendar.models.enums import Role, SignupStatus, WowClass, enum_column
 from raid_calendar.models.player import Character, Player
 
 
@@ -19,6 +19,14 @@ class Raid(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     notes: Mapped[str] = mapped_column(String(1000), default="")
     log_url: Mapped[str | None] = mapped_column(String(300))
+    # A raid left unfinished can go on another day. Unique: each raid has one continuation at most
+    continues_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raids.id", ondelete="SET NULL"), unique=True
+    )
+
+    # A table related to itself: remote_side marks which end is the earlier raid
+    continues: Mapped["Raid | None"] = relationship(remote_side=[id], back_populates="continued_by")
+    continued_by: Mapped["Raid | None"] = relationship(back_populates="continues")
 
     signups: Mapped[list["Signup"]] = relationship(
         order_by="Signup.id", cascade="all, delete-orphan"
@@ -28,6 +36,14 @@ class Raid(Base):
     loot: Mapped[list["LootAward"]] = relationship(
         order_by="LootAward.awarded_at", cascade="all, delete-orphan"
     )
+
+    def earlier_parts(self) -> list["Raid"]:
+        """The raids this one continues, starting with the closest."""
+        parts, raid = [], self.continues
+        while raid is not None:
+            parts.append(raid)
+            raid = raid.continues
+        return parts
 
 
 class Signup(Base):
@@ -59,6 +75,7 @@ class Guest(Base):
     raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(40))
     role: Mapped[Role] = mapped_column(enum_column(Role))
+    wow_class: Mapped[WowClass | None] = mapped_column(enum_column(WowClass))
 
 
 class BossKill(Base):

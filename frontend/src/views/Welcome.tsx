@@ -29,7 +29,7 @@ export default function Welcome({ players, onEnter }: Props) {
           void run(async () => onEnter(await api.createPlayer(name), true))
         }}
       >
-        <Field label={players.length > 0 ? 'Si no estás en la lista, tu nombre' : 'Tu nombre'}>
+        <Field label={players.length > 0 ? 'Si no estás en la lista, tu nick' : 'Tu nick'}>
           <input
             className={fieldClass}
             value={name}
@@ -39,6 +39,10 @@ export default function Welcome({ players, onEnter }: Props) {
             maxLength={40}
           />
         </Field>
+        <p className="-mt-2 text-soft">
+          Como te llamamos en el grupo, <strong>NO el nombre de tu personaje</strong>. Los personajes
+          se añaden después.
+        </p>
         <ErrorText>{error}</ErrorText>
         <Button type="submit" variant="primary" className="self-start" disabled={busy}>
           Entrar

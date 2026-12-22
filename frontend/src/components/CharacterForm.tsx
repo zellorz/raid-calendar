@@ -25,7 +25,7 @@ export default function CharacterForm({ initial, submitLabel, onSubmit, onCancel
         void run(() => onSubmit({ name, wow_class: wowClass, role }))
       }}
     >
-      <Field label="Nombre del personaje">
+      <Field label="Nombre completo del personaje, con apellido">
         <input
           className={fieldClass}
           value={name}

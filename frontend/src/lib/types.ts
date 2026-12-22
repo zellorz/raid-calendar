@@ -1,8 +1,8 @@
 // Same shapes as the Pydantic schemas of the API
 
-export type Role = 'tank' | 'healer' | 'dps'
+export type Role = 'tank' | 'healer' | 'dps' | 'flex'
 export type Status = 'yes' | 'maybe' | 'no'
-export type InstanceSlug = 'barrow_deeps' | 'hyjal_summit'
+export type InstanceSlug = 'barrow_deeps' | 'hyjal_summit' | 'onyxias_lair'
 export type WowClass =
   | 'druid'
   | 'hunter'
@@ -17,14 +17,12 @@ export type WowClass =
 export type Instance = {
   slug: InstanceSlug
   name: string
+  short_name: string
   size: number
-  tanks: number
-  healers: number
-  dps: number
   bosses: string[]
 }
 
-export type Meta = { timezone: string; instances: Instance[] }
+export type Meta = { timezone: string; is_admin: boolean; instances: Instance[] }
 
 export type CharacterInput = { name: string; wow_class: WowClass; role: Role }
 
@@ -34,7 +32,7 @@ export type Character = CharacterInput & {
   is_archived: boolean
 }
 
-export type Player = { id: number; name: string; characters: Character[] }
+export type Player = { id: number; name: string; created_at: string; characters: Character[] }
 
 export type Signup = {
   player_id: number
@@ -43,7 +41,9 @@ export type Signup = {
   status: Status
 }
 
-export type Guest = { id: number; name: string; role: Role }
+export type GuestInput = { name: string; role: Role; wow_class: WowClass | null }
+
+export type Guest = GuestInput & { id: number }
 
 export type Loot = {
   id: number
@@ -65,6 +65,11 @@ export type Raid = {
   guests: Guest[]
   kills: string[]
   loot: Loot[]
+  part: number // 1, or more when it continues an earlier raid
+  continues_id: number | null
+  continued_by_id: number | null
+  earlier_kills: string[]
+  earlier_character_ids: number[]
 }
 
 export type Save = {

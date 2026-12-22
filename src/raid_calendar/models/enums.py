@@ -7,6 +7,7 @@ class Role(StrEnum):
     TANK = "tank"
     HEALER = "healer"
     DPS = "dps"
+    FLEX = "flex"  # adapts to what each boss needs
 
 
 class WowClass(StrEnum):

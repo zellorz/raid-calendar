@@ -8,31 +8,31 @@ from collections import defaultdict
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from raid_calendar.core.instances import Instance
 from raid_calendar.core.weeks import week_bounds
-from raid_calendar.models import BossKill, ManualSave, Raid, Signup, SignupStatus
+from raid_calendar.models import ManualSave, Raid, SignupStatus
 from raid_calendar.schemas.raid import SaveRead
 
 
 def get_saves(db: Session, week: date) -> list[SaveRead]:
     start, end = week_bounds(week)
-    rows = db.execute(
-        select(Signup.character_id, Raid.instance, BossKill.boss)
-        .join(Raid, Raid.id == Signup.raid_id)
-        .join(BossKill, BossKill.raid_id == Raid.id)
-        .where(
-            Raid.starts_at >= start,
-            Raid.starts_at < end,
-            Signup.status == SignupStatus.YES,
-            Signup.character_id.is_not(None),
-        )
+    raids = db.scalars(
+        select(Raid)
+        .where(Raid.starts_at >= start, Raid.starts_at < end)
+        .options(selectinload(Raid.signups), selectinload(Raid.kills))
     )
     # A set, because the same boss only counts once per week
     killed: dict[tuple[int, Instance], set[str]] = defaultdict(set)
-    for character_id, instance, boss in rows:
-        killed[character_id, instance].add(boss)
+    for raid in raids:
+        if not raid.kills:
+            continue
+        # Joining the second day gives the save of the whole raid, with what died before
+        bosses = {kill.boss for part in [raid, *raid.earlier_parts()] for kill in part.kills}
+        for signup in raid.signups:
+            if signup.status == SignupStatus.YES and signup.character_id is not None:
+                killed[signup.character_id, raid.instance] |= bosses
 
     saves = {
         key: SaveRead(character_id=key[0], instance=key[1], bosses=len(bosses), source="raid")

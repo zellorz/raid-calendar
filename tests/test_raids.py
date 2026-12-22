@@ -29,7 +29,10 @@ def test_signup_needs_an_own_character(client, make_player, make_raid):
 def test_guests(client, make_raid):
     raid = make_raid()
     url = f"/api/raids/{raid['id']}/guests"
-    guest = client.post(url, json={"name": "Amigo de Pau", "role": "healer"}).json()["guests"][0]
+    guest = client.post(
+        url, json={"name": "Amigo de Pau", "role": "flex", "wow_class": "druid"}
+    ).json()["guests"][0]
+    assert guest["wow_class"] == "druid"
     assert client.delete(f"{url}/{guest['id']}").json()["guests"] == []
 
 
@@ -98,10 +101,79 @@ def test_manual_save(client, make_player):
     assert client.get("/api/weeks/2026-12-23").json()["saves"] == []
 
 
-def test_delete_raid_with_everything_inside(client, make_player, make_raid):
+def test_only_admin_deletes_raids(client, admin, make_player, make_raid):
     raid = make_raid()
     player, character = make_player("Gerard")
     sign(client, raid, player, character)
     client.put(f"/api/raids/{raid['id']}/kills", json={"bosses": ["Chillhowl"]})
-    assert client.delete(f"/api/raids/{raid['id']}").status_code == 204
+    assert client.delete(f"/api/raids/{raid['id']}").status_code == 403
+    assert client.delete(f"/api/raids/{raid['id']}", headers=admin).status_code == 204
     assert client.get(f"/api/raids/{raid['id']}").status_code == 404
+
+
+def continue_raid(client, raid, starts_at="2026-12-28T21:30", bosses=("Chillhowl",)):
+    body = {"starts_at": starts_at, "bosses": list(bosses)}
+    return client.post(f"/api/raids/{raid['id']}/continue", json=body)
+
+
+def test_continuation_keeps_the_dead_bosses(client, make_player, make_raid):
+    raid = make_raid()
+    both, both_char = make_player("Gerard")
+    late, late_char = make_player("Pau")
+    sign(client, raid, both, both_char)
+
+    second = continue_raid(client, raid, bosses=["Chillhowl", "Amethrax"]).json()
+    assert second["part"] == 2
+    assert second["continues_id"] == raid["id"]
+    assert second["earlier_kills"] == ["Amethrax", "Chillhowl"]
+    assert second["earlier_character_ids"] == [both_char["id"]]
+    assert second["signups"] == [] and second["kills"] == []
+    first = client.get(f"/api/raids/{raid['id']}").json()
+    assert first["kills"] == ["Amethrax", "Chillhowl"]
+    assert first["continued_by_id"] == second["id"]
+
+    # A boss from the first day is not repeated; joining late gives the save of the whole raid
+    sign(client, second, late, late_char)
+    kills = f"/api/raids/{second['id']}/kills"
+    assert client.put(kills, json={"bosses": ["Chillhowl", "Umbrinoth"]}).json()["kills"] == [
+        "Umbrinoth"
+    ]
+    saves = client.get("/api/weeks/2026-12-23").json()["saves"]
+    assert {save["character_id"]: save["bosses"] for save in saves} == {
+        both_char["id"]: 2,
+        late_char["id"]: 3,
+    }
+
+
+def test_continuation_rules(client, make_raid):
+    raid = make_raid()
+    assert continue_raid(client, raid, "2026-12-26T21:00").status_code == 422  # earlier
+    assert continue_raid(client, raid, "2026-12-30T21:30").status_code == 422  # after the reset
+    assert client.get(f"/api/raids/{raid['id']}").json()["kills"] == []
+    second = continue_raid(client, raid)
+    assert second.status_code == 201
+    assert continue_raid(client, raid).status_code == 409  # only one continuation
+    # Moving one part cannot break the order either
+    url = f"/api/raids/{second.json()['id']}"
+    assert client.patch(url, json={"starts_at": "2027-01-02T21:30"}).status_code == 422
+    third = continue_raid(client, second.json(), "2026-12-29T21:30", ["Amethrax"]).json()
+    assert third["part"] == 3
+    assert third["earlier_kills"] == ["Amethrax", "Chillhowl"]
+
+
+def test_deleting_the_first_part_keeps_the_second(client, admin, make_raid):
+    raid = make_raid()
+    second = continue_raid(client, raid).json()
+    client.delete(f"/api/raids/{raid['id']}", headers=admin)
+    assert client.get(f"/api/raids/{second['id']}").json()["part"] == 1
+
+
+def test_onyxia(client, make_raid):
+    raid = make_raid(instance="onyxias_lair")
+    url = f"/api/raids/{raid['id']}/kills"
+    assert client.put(url, json={"bosses": ["Onyxia"]}).json()["kills"] == ["Onyxia"]
+
+
+def test_meta_says_who_is_admin(client, admin):
+    assert client.get("/api/meta").json()["is_admin"] is False
+    assert client.get("/api/meta", headers=admin).json()["is_admin"] is True

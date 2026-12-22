@@ -3,8 +3,9 @@ import { Button, Link } from './components/ui'
 import { ApiError, api } from './lib/api'
 import type { AppData } from './lib/context'
 import { navigate, useRoute, type Route } from './lib/router'
-import { getInviteKey, getStoredPlayerId, storePlayerId } from './lib/storage'
+import { getInviteKey, getStoredPlayerId, leaveAdmin, storePlayerId } from './lib/storage'
 import type { Meta, Player, Week } from './lib/types'
+import AdminView from './views/AdminView'
 import CharactersView from './views/CharactersView'
 import RaidView from './views/RaidView'
 import SavesView from './views/SavesView'
@@ -18,7 +19,7 @@ let latestRequest = 0 // answers can arrive out of order: only the latest one co
 type Loaded = { address: string; meta: Meta; players: Player[]; week: Week }
 
 const addressOf = (route: Route) =>
-  route.view === 'raid' ? `raid-${route.id}` : route.view === 'characters' ? 'current' : route.week
+  route.view === 'raid' ? `raid-${route.id}` : 'week' in route ? route.week : 'current'
 
 async function load(route: Route): Promise<Loaded> {
   // A raid can be from any week, so ask for the raid first
@@ -131,6 +132,11 @@ export default function App() {
         <NavLink to="/personajes" current={route.view === 'characters'}>
           Personajes
         </NavLink>
+        {loaded.meta.is_admin && (
+          <NavLink to="/admin" current={route.view === 'admin'}>
+            Admin
+          </NavLink>
+        )}
         <span className="ml-auto max-w-32 truncate text-muted">{me.name}</span>
       </nav>
       {error && (
@@ -143,6 +149,19 @@ export default function App() {
         {appData && route.view === 'week' && <WeekView data={appData} />}
         {appData && route.view === 'saves' && <SavesView data={appData} />}
         {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
+        {appData && route.view === 'admin' && appData.meta.is_admin && (
+          <AdminView
+            data={appData}
+            onLeave={() => {
+              leaveAdmin()
+              navigate('/')
+              void refresh()
+            }}
+          />
+        )}
+        {appData && route.view === 'admin' && !appData.meta.is_admin && (
+          <p className="text-soft">Para entrar aquí hace falta el enlace de admin.</p>
+        )}
         {appData && route.view === 'characters' && (
           <CharactersView
             data={appData}

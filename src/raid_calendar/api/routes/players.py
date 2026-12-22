@@ -1,11 +1,17 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from raid_calendar.api.deps import DbSession
+from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
 from raid_calendar.models import Character, Player
-from raid_calendar.schemas.player import CharacterRead, CharacterWrite, PlayerRead, PlayerWrite
+from raid_calendar.schemas.player import (
+    CharacterRead,
+    CharacterWrite,
+    PlayerCreate,
+    PlayerRead,
+    PlayerWrite,
+)
 
 router = APIRouter(tags=["players"])
 
@@ -41,11 +47,35 @@ def list_players(db: DbSession) -> list[PlayerRead]:
 
 
 @router.post("/players", status_code=status.HTTP_201_CREATED)
-def create_player(data: PlayerWrite, db: DbSession) -> PlayerRead:
-    player = Player(name=data.name)
+def create_player(data: PlayerCreate, db: DbSession, admin: IsAdmin) -> PlayerRead:
+    """Create a player. One per device, except for the admin, who can add anyone."""
+    device_id = None if admin else data.device_id
+    # Not real security (clearing the browser gives a new ID), just a brake for jokers
+    if device_id and db.scalar(select(Player).where(Player.device_id == device_id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This device already created a player")
+    player = Player(name=data.name, device_id=device_id)
     db.add(player)
     commit_unique_name(db)
     return PlayerRead.model_validate(player)
+
+
+@router.put("/players/{player_id}")
+def rename_player(player_id: int, data: PlayerWrite, db: DbSession) -> PlayerRead:
+    player = get_player(db, player_id)
+    player.name = data.name
+    commit_unique_name(db)
+    return PlayerRead.model_validate(player)
+
+
+@router.delete(
+    "/players/{player_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+def delete_player(player_id: int, db: DbSession) -> None:
+    """Delete a player with their characters and signups."""
+    db.delete(get_player(db, player_id))
+    db.commit()
 
 
 @router.post("/players/{player_id}/characters", status_code=status.HTTP_201_CREATED)

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
-// Four screens don't need a routing library: the address bar is the state
+// A few screens don't need a routing library: the address bar is the state
 
 export type Route =
   | { view: 'week' | 'saves'; week: string }
   | { view: 'raid'; id: number }
-  | { view: 'characters' }
+  | { view: 'characters' | 'admin' }
 
 function subscribe(onChange: () => void) {
   window.addEventListener('popstate', onChange)
@@ -26,6 +26,7 @@ export function useRoute(): Route {
   const url = new URL(address, window.location.origin)
   const raid = url.pathname.match(/^\/raid\/(\d+)$/)
   if (raid) return { view: 'raid', id: Number(raid[1]) }
+  if (url.pathname === '/admin') return { view: 'admin' }
   if (url.pathname === '/personajes') return { view: 'characters' }
   return {
     view: url.pathname === '/saves' ? 'saves' : 'week',

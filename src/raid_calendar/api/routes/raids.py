@@ -1,12 +1,12 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from raid_calendar.api.deps import DbSession
+from raid_calendar.api.deps import DbSession, require_admin
 from raid_calendar.api.routes.players import get_character, get_player
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
@@ -17,6 +17,7 @@ from raid_calendar.schemas.raid import (
     KillsWrite,
     LootImport,
     LootImportResult,
+    RaidContinue,
     RaidCreate,
     RaidRead,
     RaidUpdate,
@@ -49,7 +50,8 @@ def read_raid(db: Session, raid: Raid) -> RaidRead:
 
 
 def raid_to_read(raid: Raid) -> RaidRead:
-    # `week` is calculated, so it is passed next to the stored fields
+    # Some fields are calculated, so they are passed next to the stored ones
+    earlier = raid.earlier_parts()
     return RaidRead(
         id=raid.id,
         instance=raid.instance,
@@ -61,7 +63,40 @@ def raid_to_read(raid: Raid) -> RaidRead:
         guests=raid.guests,
         kills=raid.kills,
         loot=raid.loot,
+        part=len(earlier) + 1,
+        continues_id=raid.continues_id,
+        continued_by_id=raid.continued_by.id if raid.continued_by else None,
+        earlier_kills=sorted({kill.boss for part in earlier for kill in part.kills}),
+        earlier_character_ids=sorted(
+            {
+                signup.character_id
+                for part in earlier
+                for signup in part.signups
+                if signup.status == SignupStatus.YES and signup.character_id is not None
+            }
+        ),
     )
+
+
+def check_order(earlier: datetime, later: datetime) -> None:
+    """The parts of a raid share the save, so they must be in order and in the same week."""
+    if later <= earlier:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The continuation must be later")
+    if week_start_of(earlier) != week_start_of(later):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The continuation must be before the reset"
+        )
+
+
+def replace_kills(raid: Raid, bosses: set[str]) -> None:
+    if unknown := bosses - set(INSTANCES[raid.instance].bosses):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown boss: {sorted(unknown)[0]}"
+        )
+    # Bosses killed in an earlier part belong to that part
+    bosses = bosses - {kill.boss for part in raid.earlier_parts() for kill in part.kills}
+    current = {kill.boss: kill for kill in raid.kills}
+    raid.kills = [current.get(boss) or BossKill(boss=boss) for boss in sorted(bosses)]
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -81,7 +116,12 @@ def read_one(raid_id: int, db: DbSession) -> RaidRead:
 def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
     if data.starts_at is not None:
-        raid.starts_at = to_aware(data.starts_at)
+        starts_at = to_aware(data.starts_at)
+        if raid.continues:
+            check_order(raid.continues.starts_at, starts_at)
+        if raid.continued_by:
+            check_order(starts_at, raid.continued_by.starts_at)
+        raid.starts_at = starts_at
     if data.notes is not None:
         raid.notes = data.notes
     if "log_url" in data.model_fields_set:  # null means "remove", missing means "keep"
@@ -90,7 +130,26 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
     return read_raid(db, raid)
 
 
-@router.delete("/{raid_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/{raid_id}/continue", status_code=status.HTTP_201_CREATED)
+def continue_raid(raid_id: int, data: RaidContinue, db: DbSession) -> RaidRead:
+    """Save what died so far and create the raid of the next day. People sign up again."""
+    raid = get_raid(db, raid_id)
+    if raid.continued_by:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This raid already has a continuation")
+    starts_at = to_aware(data.starts_at)
+    check_order(raid.starts_at, starts_at)
+    replace_kills(raid, data.bosses)
+    following = Raid(instance=raid.instance, starts_at=starts_at, notes=raid.notes, continues=raid)
+    db.add(following)
+    db.commit()
+    return read_raid(db, following)
+
+
+@router.delete(
+    "/{raid_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 def delete_raid(raid_id: int, db: DbSession) -> None:
     db.delete(get_raid(db, raid_id))
     db.commit()
@@ -137,7 +196,7 @@ def delete_signup(raid_id: int, player_id: int, db: DbSession) -> RaidRead:
 @router.post("/{raid_id}/guests", status_code=status.HTTP_201_CREATED)
 def add_guest(raid_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
-    db.add(Guest(raid_id=raid.id, name=data.name, role=data.role))
+    db.add(Guest(raid_id=raid.id, name=data.name, role=data.role, wow_class=data.wow_class))
     db.commit()
     return read_raid(db, raid)
 
@@ -156,12 +215,7 @@ def delete_guest(raid_id: int, guest_id: int, db: DbSession) -> RaidRead:
 def set_kills(raid_id: int, data: KillsWrite, db: DbSession) -> RaidRead:
     """Replace the list of bosses killed. The saves of the week follow from it."""
     raid = get_raid(db, raid_id)
-    if unknown := data.bosses - set(INSTANCES[raid.instance].bosses):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown boss: {sorted(unknown)[0]}"
-        )
-    current = {kill.boss: kill for kill in raid.kills}
-    raid.kills = [current.get(boss) or BossKill(boss=boss) for boss in sorted(data.bosses)]
+    replace_kills(raid, data.bosses)
     db.commit()
     return read_raid(db, raid)
 

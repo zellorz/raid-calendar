@@ -1,14 +1,28 @@
 import { useState } from 'react'
+import BossList from '../components/BossList'
+import ClassName from '../components/ClassName'
+import ContinueDialog from '../components/ContinueDialog'
 import RaidForm from '../components/RaidForm'
 import ShareButton from '../components/ShareButton'
-import SignupBar from '../components/SignupBar'
+import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatWhen, isOver, toLocalInput } from '../lib/dates'
-import { INSTANCE_TEXT, ROLES, ROLE_LABEL, ROLE_PLURAL, activeCharacters, getRoster } from '../lib/roster'
+import {
+  CLASSES,
+  INSTANCE_TEXT,
+  ROLES,
+  ROLE_LABEL,
+  ROLE_PLURAL,
+  activeCharacters,
+  allCharacters,
+  deadBosses,
+  getRoster,
+  raidTitle,
+} from '../lib/roster'
 import { navigate } from '../lib/router'
-import type { Instance, LootImportResult, Raid, Role } from '../lib/types'
+import type { Instance, LootImportResult, Raid, Role, WowClass } from '../lib/types'
 import { useAction } from '../lib/useAction'
 
 type Props = { raid: Raid; data: AppData }
@@ -34,7 +48,7 @@ export default function RaidView({ raid, data }: Props) {
           <h1
             className={`mt-3 font-display text-4xl leading-none font-bold sm:text-5xl ${INSTANCE_TEXT[raid.instance]}`}
           >
-            {instance.name}
+            {raidTitle(raid, instance)}
           </h1>
           <p className="mt-2 text-soft first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
@@ -43,25 +57,44 @@ export default function RaidView({ raid, data }: Props) {
         <div className="flex flex-wrap gap-2">
           <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} />
           <Button onClick={() => setIsEditing(true)}>Editar</Button>
-          <Button variant="danger" disabled={busy} onClick={() => void remove()}>
-            Borrar
-          </Button>
+          {meta.is_admin && (
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+              Borrar
+            </Button>
+          )}
         </div>
       </header>
       <ErrorText>{error}</ErrorText>
       {raid.notes && (
         <p className="max-w-prose wrap-anywhere whitespace-pre-line text-soft">{raid.notes}</p>
       )}
-      {!isOver(raid.starts_at) && (
-        <SignupBar raid={raid} me={me} saves={week.saves} onChange={refresh} />
+      {(raid.continues_id || raid.continued_by_id) && (
+        <p className="flex flex-wrap gap-x-6">
+          {raid.continues_id && (
+            <Link to={`/raid/${raid.continues_id}`} className="text-accent underline">
+              Ver la parte {raid.part - 1}
+            </Link>
+          )}
+          {raid.continued_by_id && (
+            <Link to={`/raid/${raid.continued_by_id}`} className="text-accent underline">
+              Ver la parte {raid.part + 1}
+            </Link>
+          )}
+        </p>
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
-        <div className="flex flex-col gap-6">
-          <Bosses raid={raid} instance={instance} refresh={refresh} />
+        <div className="flex flex-col gap-6 max-lg:order-last">
+          <Bosses raid={raid} data={data} instance={instance} />
           <Loot raid={raid} refresh={refresh} />
         </div>
         <div className="flex flex-col gap-6">
+          {!isOver(raid.starts_at) && (
+            <section className={panel}>
+              <h2 className={`${heading} mb-4`}>¿Vienes?</h2>
+              <SignupPanel raid={raid} me={me} saves={week.saves} onChange={refresh} large />
+            </section>
+          )}
           <Roster raid={raid} data={data} instance={instance} />
           <LogLink key={raid.log_url} raid={raid} refresh={refresh} />
         </div>
@@ -94,61 +127,72 @@ const heading = 'font-display text-3xl leading-none font-semibold'
 
 type SectionProps = { raid: Raid; refresh: () => Promise<void> }
 
-function Bosses({ raid, instance, refresh }: SectionProps & { instance: Instance }) {
+function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
+  const { meta, refresh } = data
+  const [isContinuing, setIsContinuing] = useState(false)
   const { busy, error, run } = useAction()
-
-  function save(bosses: string[]) {
-    void run(async () => {
-      await api.setKills(raid.id, bosses)
-      await refresh()
-    })
-  }
+  const dead = deadBosses(raid).size
+  const canContinue =
+    instance.bosses.length > 1 && !raid.continued_by_id && dead < instance.bosses.length
 
   return (
     <section className={panel}>
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 className={heading}>Jefes</h2>
-        <span className="text-soft">
-          {raid.kills.length} de {instance.bosses.length}
-        </span>
+      <div className="mb-2 flex items-baseline justify-between gap-4">
+        <h2 className={heading}>Bosses</h2>
+        <strong className="font-display text-3xl leading-none">
+          {dead}/{instance.bosses.length}
+        </strong>
       </div>
-      <p className="mb-3 text-muted">Al marcarlos, quienes fueron quedan con save esta semana.</p>
-      <ul>
-        {instance.bosses.map((boss) => {
-          const isDead = raid.kills.includes(boss)
-          return (
-            <li key={boss} className="border-b border-line last:border-b-0">
-              <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  className="size-5 accent-accent"
-                  checked={isDead}
-                  disabled={busy}
-                  onChange={() =>
-                    save(isDead ? raid.kills.filter((kill) => kill !== boss) : [...raid.kills, boss])
-                  }
-                />
-                <span className={isDead ? 'font-semibold' : 'text-soft'}>{boss}</span>
-              </label>
-            </li>
-          )
-        })}
-      </ul>
+      <p className="mb-1 text-muted">Marca los que caigan: quienes vinieron quedan con ese save.</p>
+      <BossList
+        instance={instance}
+        kills={raid.kills}
+        earlier={raid.earlier_kills}
+        disabled={busy}
+        onChange={(kills) =>
+          void run(async () => {
+            await api.setKills(raid.id, kills)
+            await refresh()
+          })
+        }
+      />
       <ErrorText>{error}</ErrorText>
+      {canContinue && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
+          <Button onClick={() => setIsContinuing(true)}>Seguir otro día</Button>
+          <span className="text-muted">Si no la acabáis, crea la segunda parte.</span>
+        </div>
+      )}
+      {isContinuing && (
+        <ContinueDialog
+          raid={raid}
+          instance={instance}
+          timezone={meta.timezone}
+          onClose={() => setIsContinuing(false)}
+        />
+      )}
     </section>
   )
 }
 
 function Roster({ raid, data, instance }: Props & { instance: Instance }) {
-  const { players, refresh } = data
-  const roster = getRoster(raid, instance, players)
+  const { players, me, refresh } = data
+  const roster = getRoster(raid, players)
+  const over = isOver(raid.starts_at)
   const [guestName, setGuestName] = useState('')
   const [guestRole, setGuestRole] = useState<Role>('dps')
+  const [guestClass, setGuestClass] = useState<WowClass | ''>('')
   const { busy, error, run } = useAction()
   const going = new Set(
     raid.signups.filter((signup) => signup.status === 'yes').map((signup) => signup.player_id),
   )
-  const available = players.filter((player) => !going.has(player.id))
+  // Yourself you sign up with the big button, until the raid is over
+  const available = players.filter(
+    (player) => !going.has(player.id) && (over || player.id !== me.id),
+  )
+  const camePreviously = [...allCharacters(players).values()].filter((character) =>
+    raid.earlier_character_ids.includes(character.id),
+  )
 
   const change = (action: () => Promise<unknown>) =>
     run(async () => {
@@ -165,21 +209,17 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
         </span>
       </div>
       <div className="flex flex-col gap-4">
-        {roster.groups.map((group) => (
+        {roster.groups.filter((group) => group.members.length > 0).map((group) => (
           <div key={group.role}>
             <h3 className="flex justify-between text-muted">
               {ROLE_PLURAL[group.role]}
-              {group.missing > 0 && !isOver(raid.starts_at) && (
-                <span className="text-accent">
-                  {group.missing === 1 ? 'falta 1' : `faltan ${group.missing}`}
-                </span>
-              )}
+              <span>{group.members.length}</span>
             </h3>
             <ul>
               {group.members.map((member) => (
                 <li key={member.key} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 wrap-anywhere" style={{ color: member.color }}>
-                    {member.name}
+                  <span className="min-w-0">
+                    <ClassName name={member.name} wowClass={member.wowClass} />
                     {member.guestId && <span className="text-muted"> (invitado)</span>}
                   </span>
                   <button
@@ -211,6 +251,16 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
               </div>
             ),
         )}
+        {camePreviously.length > 0 && (
+          <div>
+            <h3 className="text-muted">Vinieron el otro día</h3>
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              {camePreviously.map((character) => (
+                <ClassName key={character.id} name={character.name} wowClass={character.wow_class} />
+              ))}
+            </p>
+          </div>
+        )}
         {roster.pending.length > 0 && (
           <div>
             <h3 className="text-muted">Por contestar</h3>
@@ -219,7 +269,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
         )}
 
         <div className="flex flex-col gap-3 border-t border-line pt-4">
-          <Field label="Apuntar a alguien del grupo">
+          <Field label={over ? 'Añadir a alguien que vino' : 'Apuntar a otra persona del grupo'}>
             <select
               className={fieldClass}
               value=""
@@ -249,11 +299,18 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             className="flex flex-col gap-1.5"
             onSubmit={async (event) => {
               event.preventDefault()
-              if (await change(() => api.addGuest(raid.id, { name: guestName, role: guestRole })))
+              if (await change(() => api.addGuest(raid.id, {
+                    name: guestName,
+                    role: guestRole,
+                    wow_class: guestClass || null,
+                  })))
+                {
                 setGuestName('')
+                setGuestClass('')
+              }
             }}
           >
-            <span className="text-muted">Añadir un invitado</span>
+            <span className="text-muted">Añadir a alguien de fuera</span>
             <div className="flex flex-wrap gap-2">
               <input
                 aria-label="Nombre del invitado"
@@ -274,6 +331,19 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                 {ROLES.map((role) => (
                   <option key={role} value={role}>
                     {ROLE_LABEL[role]}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Clase del invitado"
+                className={`${fieldClass} w-auto!`}
+                value={guestClass}
+                onChange={(event) => setGuestClass(event.target.value as WowClass | '')}
+              >
+                <option value="">Clase (opcional)</option>
+                {Object.entries(CLASSES).map(([value, { label }]) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
               </select>

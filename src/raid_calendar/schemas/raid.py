@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from raid_calendar.core.instances import Instance
-from raid_calendar.models.enums import Role, SignupStatus
+from raid_calendar.models.enums import Role, SignupStatus, WowClass
 from raid_calendar.schemas.player import Name
 
 
@@ -43,6 +43,13 @@ class RaidUpdate(BaseModel):
     log_url: LogUrl | None = None  # sent as null, it removes the link
 
 
+class RaidContinue(BaseModel):
+    """Leave a raid unfinished and go on another day of the same week."""
+
+    starts_at: NaiveDatetime
+    bosses: set[str]  # the ones killed so far
+
+
 class SignupWrite(BaseModel):
     status: SignupStatus
     character_id: int | None = None
@@ -61,6 +68,7 @@ class SignupRead(BaseModel):
 class GuestWrite(BaseModel):
     name: Name
     role: Role
+    wow_class: WowClass | None = None
 
 
 class GuestRead(GuestWrite):
@@ -107,6 +115,12 @@ class RaidRead(BaseModel):
     guests: list[GuestRead]
     kills: list[str]
     loot: list[LootRead]
+    # Only in continuations and in the raids they continue
+    part: int
+    continues_id: int | None
+    continued_by_id: int | None
+    earlier_kills: list[str]
+    earlier_character_ids: list[int]
 
     @field_validator("kills", mode="before")
     @classmethod
@@ -141,13 +155,12 @@ class WeekRead(BaseModel):
 class InstanceRead(BaseModel):
     slug: Instance
     name: str
+    short_name: str
     size: int
-    tanks: int
-    healers: int
-    dps: int
     bosses: list[str]
 
 
 class MetaRead(BaseModel):
     timezone: str
+    is_admin: bool
     instances: list[InstanceRead]

@@ -51,10 +51,17 @@ manual_saves              saves de raids hechas con otra gente
 
 - **Semana:** el reset es el miércoles a las 04:00 UTC (05:00 en invierno). Blizzard no ha dicho qué pasa con el horario de verano; si cambia, se toca `core/weeks.py`.
 - **Sin cuentas:** una clave compartida en el enlace. Quien la tiene puede editarlo todo. Para echar a alguien, se cambia `INVITE_KEY` y se pasa el enlace nuevo.
+- **Admin:** segunda clave (`ADMIN_KEY`). La API la comprueba al borrar raids y jugadores. Cambiar cosas de otros solo está oculto en la web: sin cuentas, la API no puede saber quién es quién.
+- **Un nick por dispositivo:** el navegador guarda un ID al azar y la API solo acepta un jugador con cada uno. Es un freno, no seguridad de verdad. Por IP no sirve: en una casa se comparte y en el móvil cambia.
+- **Continuaciones:** `raids.continues_id` apunta a otra fila de la misma tabla (*self-referential foreign key*). Los bosses muertos no se copian: la segunda parte los lee de la primera, así que corregir una corrige la otra. Las dos partes tienen que ser de la misma semana, porque comparten save.
+- **Roles sin cupo:** cada boss pide una cosa distinta, así que solo se cuenta quién hay. `flex` es para quien se adapta.
 - **Loot:** los logs de combate no lo traen; sale de Gargul. Solo se importa lo repartido entre 1 hora antes y 8 horas después de empezar la raid.
 - **Un solo contenedor** para API y front, por la memoria del servidor (1 GB).
 
 ## Pendiente
 
 - Importar jefes y asistentes desde Warcraft Logs (GraphQL).
+- Raid-Helper (Discord) y login opcional con Discord (OAuth2).
+- Ficha de personaje con la API de Blizzard.
 - Bot de Telegram.
+- Specs: hablarlo antes con el grupo.
