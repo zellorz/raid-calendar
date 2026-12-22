@@ -1,0 +1,85 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+INVITE_KEY = "test-invite-key-1234"
+
+# Must run before the app is imported: env vars take priority over .env
+os.environ["POSTGRES_DB"] = "raids_test"
+os.environ["INVITE_KEY"] = INVITE_KEY
+
+
+@pytest.fixture(scope="session", autouse=True)
+def create_tables():
+    """Create all tables once per test run and drop them at the end."""
+    import raid_calendar.models  # noqa: F401
+    from raid_calendar.core.db import Base, engine
+
+    # Safety net: never drop tables outside the test database
+    if engine.url.database != "raids_test":
+        raise RuntimeError(f"Refusing to run tests against database {engine.url.database!r}")
+
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield
+    Base.metadata.drop_all(engine)
+
+
+@pytest.fixture
+def db():
+    """A session inside a transaction that is rolled back after each test."""
+    from raid_calendar.core.db import engine
+
+    connection = engine.connect()
+    transaction = connection.begin()
+    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    yield session
+    session.close()
+    transaction.rollback()
+    connection.close()
+
+
+@pytest.fixture
+def anonymous(db):
+    """API client without the invite key."""
+    from raid_calendar.core.db import get_db
+    from raid_calendar.main import app
+
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(anonymous):
+    """API client of someone who opened the invite link."""
+    anonymous.headers["X-Invite-Key"] = INVITE_KEY
+    return anonymous
+
+
+@pytest.fixture
+def make_player(client):
+    """Create a player with one character and return both."""
+
+    def make(name: str, role: str = "dps") -> tuple[dict, dict]:
+        player = client.post("/api/players", json={"name": name}).json()
+        character = client.post(
+            f"/api/players/{player['id']}/characters",
+            json={"name": f"{name}char", "wow_class": "druid", "role": role},
+        ).json()
+        return player, character
+
+    return make
+
+
+@pytest.fixture
+def make_raid(client):
+    def make(starts_at: str = "2026-12-26T21:30", instance: str = "barrow_deeps") -> dict:
+        response = client.post("/api/raids", json={"instance": instance, "starts_at": starts_at})
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    return make

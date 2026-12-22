@@ -1,0 +1,153 @@
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    NaiveDatetime,
+    StringConstraints,
+    field_validator,
+)
+
+from raid_calendar.core.instances import Instance
+from raid_calendar.models.enums import Role, SignupStatus
+from raid_calendar.schemas.player import Name
+
+
+def check_log_url(url: HttpUrl) -> HttpUrl:
+    host = url.host or ""
+    if host != "warcraftlogs.com" and not host.endswith(".warcraftlogs.com"):
+        raise ValueError("The log must be a warcraftlogs.com link")
+    return url
+
+
+LogUrl = Annotated[HttpUrl, Field(max_length=300), AfterValidator(check_log_url)]
+Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+
+
+class RaidCreate(BaseModel):
+    instance: Instance
+    starts_at: NaiveDatetime  # local time of the group, as typed in the form
+    notes: Notes = ""
+
+
+class RaidUpdate(BaseModel):
+    """All fields optional: only the ones sent are changed."""
+
+    starts_at: NaiveDatetime | None = None
+    notes: Notes | None = None
+    log_url: LogUrl | None = None  # sent as null, it removes the link
+
+
+class SignupWrite(BaseModel):
+    status: SignupStatus
+    character_id: int | None = None
+    role: Role | None = None  # by default, the usual role of the character
+
+
+class SignupRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    player_id: int
+    character_id: int | None
+    role: Role | None
+    status: SignupStatus
+
+
+class GuestWrite(BaseModel):
+    name: Name
+    role: Role
+
+
+class GuestRead(GuestWrite):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+
+
+class KillsWrite(BaseModel):
+    bosses: set[str]
+
+
+class LootRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    item_id: int
+    item_name: str
+    awarded_to: str | None
+    is_offspec: bool
+    awarded_at: datetime
+
+
+class LootImport(BaseModel):
+    export: str = Field(max_length=5_000_000)  # text copied from Gargul
+
+
+class LootImportResult(BaseModel):
+    added: int
+    already_there: int
+    outside_raid: int  # awards from other nights in the same export
+
+
+class RaidRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    instance: Instance
+    starts_at: AwareDatetime
+    week: date
+    notes: str
+    log_url: str | None
+    signups: list[SignupRead]
+    guests: list[GuestRead]
+    kills: list[str]
+    loot: list[LootRead]
+
+    @field_validator("kills", mode="before")
+    @classmethod
+    def boss_names(cls, kills: list) -> list:
+        return [kill if isinstance(kill, str) else kill.boss for kill in kills]
+
+
+class SaveRead(BaseModel):
+    character_id: int
+    instance: Instance
+    bosses: int
+    source: Literal["raid", "manual"]
+
+
+class SaveWrite(BaseModel):
+    character_id: int
+    instance: Instance
+    week: date
+    bosses: int = Field(ge=0)  # 0 removes the save
+
+
+class WeekRead(BaseModel):
+    week: date
+    starts_at: AwareDatetime
+    ends_at: AwareDatetime
+    is_current: bool
+    raids: list[RaidRead]
+    saves: list[SaveRead]
+    previous_saves: list[SaveRead]
+
+
+class InstanceRead(BaseModel):
+    slug: Instance
+    name: str
+    size: int
+    tanks: int
+    healers: int
+    dps: int
+    bosses: list[str]
+
+
+class MetaRead(BaseModel):
+    timezone: str
+    instances: list[InstanceRead]

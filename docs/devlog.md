@@ -1,0 +1,60 @@
+# Devlog · Raid Calendar
+
+Notas para volver a entender el proyecto más adelante. La base (Docker, FastAPI, SQLAlchemy, tests, CI) es la del monitor de servicios; aquí solo está lo que cambia.
+
+## Mapa
+
+```
+Navegador (React)
+   │  https://raids.gerardtorr.es
+   ▼
+Caddy del monitor ── red Docker "edge" ──► app (FastAPI + front compilado)
+                                              │  red propia
+                                              ▼
+                                           PostgreSQL
+```
+
+```
+src/raid_calendar/
+├── core/weeks.py          cuándo empieza y acaba una semana de raid
+├── core/instances.py      raids y jefes (datos fijos, no van en la base de datos)
+├── models/                tablas
+├── services/saves.py      calcula los saves
+├── services/gargul.py     lee la exportación de loot
+└── api/routes/            players, raids, weeks
+frontend/src/
+├── App.tsx                pide los datos, elige pantalla
+├── views/                 semana, saves, raid, personajes, bienvenida
+└── lib/                   API, fechas, composición por rol
+```
+
+## Modelo de datos (lo nuevo respecto al monitor)
+
+```
+players 1──N characters
+   │             │
+   └──► signups ◄┘        una respuesta por jugador y raid
+           │
+           ▼
+         raids 1──N guests, boss_kills, loot_awards
+
+manual_saves              saves de raids hechas con otra gente
+```
+
+- **`signups` es una tabla intermedia** (relación muchos a muchos): un jugador va a muchas raids y una raid tiene muchos jugadores. Además guarda datos propios: estado, personaje y rol.
+- **`UNIQUE (raid_id, player_id)`**: la base de datos impide dos respuestas de la misma persona. El endpoint usa un *upsert* (`INSERT ... ON CONFLICT DO UPDATE`): crea la respuesta o cambia la que había, en una sola operación.
+- **Clave primaria compuesta** en `boss_kills` (`raid_id`, `boss`): un jefe no puede morir dos veces en la misma raid.
+- **Los saves no se guardan, se calculan**: apuntados + jefes muertos de la semana. Si se corrige la raid, el save se corrige solo.
+- **Los personajes se archivan, no se borran**, para no perder el historial.
+
+## Decisiones
+
+- **Semana:** el reset es el miércoles a las 04:00 UTC (05:00 en invierno). Blizzard no ha dicho qué pasa con el horario de verano; si cambia, se toca `core/weeks.py`.
+- **Sin cuentas:** una clave compartida en el enlace. Quien la tiene puede editarlo todo. Para echar a alguien, se cambia `INVITE_KEY` y se pasa el enlace nuevo.
+- **Loot:** los logs de combate no lo traen; sale de Gargul. Solo se importa lo repartido entre 1 hora antes y 8 horas después de empezar la raid.
+- **Un solo contenedor** para API y front, por la memoria del servidor (1 GB).
+
+## Pendiente
+
+- Importar jefes y asistentes desde Warcraft Logs (GraphQL).
+- Bot de Telegram.

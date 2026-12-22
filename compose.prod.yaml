@@ -1,0 +1,39 @@
+# Production: no published ports. The Caddy of service-monitor receives the traffic for
+# raids.gerardtorr.es and reaches this app through the shared "edge" network.
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+    networks:
+      default:
+      edge:
+        aliases:
+          - raid-calendar
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:18
+    # Small limits: the server has 1 GB of memory shared with other projects
+    command: postgres -c shared_buffers=32MB -c max_connections=20
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+networks:
+  edge:
+    external: true
+
+volumes:
+  pgdata:

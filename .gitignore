@@ -1,0 +1,25 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv
+
+#Secrets
+.env
+
+# Windows download metadata
+*:Zone.Identifier
+
+# Database backups
+*.sql.gz
+
+# Front end build served by the API
+frontend/dist/
+node_modules/

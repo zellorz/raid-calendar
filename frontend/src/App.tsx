@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Link } from './components/ui'
+import { ApiError, api } from './lib/api'
+import type { AppData } from './lib/context'
+import { navigate, useRoute, type Route } from './lib/router'
+import { getInviteKey, getStoredPlayerId, storePlayerId } from './lib/storage'
+import type { Meta, Player, Week } from './lib/types'
+import CharactersView from './views/CharactersView'
+import RaidView from './views/RaidView'
+import SavesView from './views/SavesView'
+import WeekView from './views/WeekView'
+import Welcome from './views/Welcome'
+
+const REFRESH_EVERY = 30_000
+let latestRequest = 0 // answers can arrive out of order: only the latest one counts
+
+// `address` says which screen the data was loaded for, so an old week is never shown as the new one
+type Loaded = { address: string; meta: Meta; players: Player[]; week: Week }
+
+const addressOf = (route: Route) =>
+  route.view === 'raid' ? `raid-${route.id}` : route.view === 'characters' ? 'current' : route.week
+
+async function load(route: Route): Promise<Loaded> {
+  // A raid can be from any week, so ask for the raid first
+  const week =
+    route.view === 'raid' ? (await api.getRaid(route.id)).week : addressOf(route)
+  const [meta, players, weekData] = await Promise.all([
+    api.getMeta(),
+    api.getPlayers(),
+    api.getWeek(week),
+  ])
+  return { address: addressOf(route), meta, players, week: weekData }
+}
+
+export default function App() {
+  const route = useRoute()
+  const address = addressOf(route)
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [failure, setFailure] = useState<{ address: string; error: ApiError } | null>(null)
+  const [playerId, setPlayerId] = useState(getStoredPlayerId)
+
+  const refresh = useCallback(async () => {
+    const request = ++latestRequest
+    try {
+      const result = await load(route)
+      if (request !== latestRequest) return // a newer request is on its way
+      setLoaded(result)
+      setFailure(null)
+    } catch (error) {
+      if (request !== latestRequest) return
+      setFailure({
+        address,
+        error: error instanceof ApiError ? error : new ApiError(0, 'Algo ha fallado'),
+      })
+    }
+    // `route` is a new object on every render; `address` only changes with the screen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address])
+
+  useEffect(() => {
+    if (!getInviteKey()) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state changes after the response
+    void refresh()
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') void refresh()
+    }
+    const timer = setInterval(refreshIfVisible, REFRESH_EVERY)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
+  }, [refresh])
+
+  const error = failure?.address === address ? failure.error : null
+
+  if (!getInviteKey() || error?.status === 401) {
+    return (
+      <Message title="Necesitas la invitación">
+        <p className="text-soft">Abre el enlace que está en el grupo de Telegram.</p>
+      </Message>
+    )
+  }
+  const data = loaded?.address === address ? loaded : null
+  if (error && (!data || error.status === 404)) {
+    return (
+      <Message title={error.message}>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={() => void refresh()}>
+            Reintentar
+          </Button>
+          <Button onClick={() => navigate('/')}>Ir a la semana</Button>
+        </div>
+      </Message>
+    )
+  }
+  if (!loaded) return <Message title="Cargando…" />
+
+  const me = loaded.players.find((player) => player.id === playerId)
+  if (!me) {
+    return (
+      <Welcome
+        players={loaded.players}
+        onEnter={async (player, isNew) => {
+          storePlayerId(player.id)
+          await refresh()
+          setPlayerId(player.id)
+          if (isNew) navigate('/personajes')
+        }}
+      />
+    )
+  }
+
+  const appData: AppData | null = data && {
+    ...data,
+    me,
+    refresh,
+    instances: new Map(data.meta.instances.map((instance) => [instance.slug, instance])),
+  }
+  const raid = route.view === 'raid' ? data?.week.raids.find((r) => r.id === route.id) : undefined
+
+  return (
+    <div className="mx-auto flex max-w-7xl flex-col gap-7 px-4 pt-4 pb-14 sm:px-8">
+      <nav className="flex flex-wrap items-center gap-x-6">
+        <NavLink to="/" current={route.view === 'week'}>
+          Semana
+        </NavLink>
+        <NavLink to="/saves" current={route.view === 'saves'}>
+          Saves
+        </NavLink>
+        <NavLink to="/personajes" current={route.view === 'characters'}>
+          Personajes
+        </NavLink>
+        <span className="ml-auto max-w-32 truncate text-muted">{me.name}</span>
+      </nav>
+      {error && (
+        <p role="status" className="text-danger">
+          {error.message}. Lo que ves puede no estar al día.
+        </p>
+      )}
+      <main className="flex flex-col gap-7">
+        {!appData && <p className="text-muted">Cargando…</p>}
+        {appData && route.view === 'week' && <WeekView data={appData} />}
+        {appData && route.view === 'saves' && <SavesView data={appData} />}
+        {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
+        {appData && route.view === 'characters' && (
+          <CharactersView
+            data={appData}
+            onLeave={() => {
+              storePlayerId(null)
+              setPlayerId(null)
+            }}
+          />
+        )}
+      </main>
+    </div>
+  )
+}
+
+function NavLink({ to, current, children }: { to: string; current: boolean; children: string }) {
+  return (
+    <Link
+      to={to}
+      current={current}
+      className={`flex min-h-11 items-center ${current ? 'font-semibold text-accent' : 'text-soft hover:text-ink'}`}
+    >
+      {children}
+    </Link>
+  )
+}
+
+function Message({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex max-w-md flex-col gap-5 px-5 py-20">
+      <h1 className="font-display text-4xl leading-none font-bold">{title}</h1>
+      {children}
+    </main>
+  )
+}

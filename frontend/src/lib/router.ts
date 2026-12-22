@@ -1,0 +1,34 @@
+import { useSyncExternalStore } from 'react'
+
+// Four screens don't need a routing library: the address bar is the state
+
+export type Route =
+  | { view: 'week' | 'saves'; week: string }
+  | { view: 'raid'; id: number }
+  | { view: 'characters' }
+
+function subscribe(onChange: () => void) {
+  window.addEventListener('popstate', onChange)
+  return () => window.removeEventListener('popstate', onChange)
+}
+
+export function navigate(path: string): void {
+  window.history.pushState(null, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  window.scrollTo(0, 0)
+}
+
+export function useRoute(): Route {
+  const address = useSyncExternalStore(
+    subscribe,
+    () => window.location.pathname + window.location.search,
+  )
+  const url = new URL(address, window.location.origin)
+  const raid = url.pathname.match(/^\/raid\/(\d+)$/)
+  if (raid) return { view: 'raid', id: Number(raid[1]) }
+  if (url.pathname === '/personajes') return { view: 'characters' }
+  return {
+    view: url.pathname === '/saves' ? 'saves' : 'week',
+    week: url.searchParams.get('semana') ?? 'current',
+  }
+}

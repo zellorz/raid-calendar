@@ -1,0 +1,96 @@
+from datetime import UTC, date, datetime
+
+from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from raid_calendar.api.deps import DbSession
+from raid_calendar.api.routes.players import get_character
+from raid_calendar.api.routes.raids import raid_to_read
+from raid_calendar.core.config import settings
+from raid_calendar.core.instances import INSTANCES
+from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
+from raid_calendar.models import ManualSave, Raid
+from raid_calendar.schemas.raid import InstanceRead, MetaRead, SaveWrite, WeekRead
+from raid_calendar.services.saves import get_saves
+
+router = APIRouter(tags=["weeks"])
+
+
+def check_week(week: date) -> None:
+    if week.weekday() != RESET_WEEKDAY:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "A raid week starts on Wednesday"
+        )
+    if not 2020 <= week.year <= 2100:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Date out of range")
+
+
+@router.get("/meta")
+def read_meta() -> MetaRead:
+    return MetaRead(
+        timezone=settings.timezone,
+        instances=[
+            InstanceRead(
+                slug=slug,
+                name=info.name,
+                size=info.size,
+                tanks=info.tanks,
+                healers=info.healers,
+                dps=info.dps,
+                bosses=list(info.bosses),
+            )
+            for slug, info in INSTANCES.items()
+        ],
+    )
+
+
+@router.get("/weeks/current")
+def read_current_week(db: DbSession) -> WeekRead:
+    return read_week(week_start_of(datetime.now(UTC)), db)
+
+
+@router.get("/weeks/{week}")
+def read_week(week: date, db: DbSession) -> WeekRead:
+    """Everything the front end needs to draw one week."""
+    check_week(week)
+    start, end = week_bounds(week)
+    raids = db.scalars(
+        select(Raid)
+        .where(Raid.starts_at >= start, Raid.starts_at < end)
+        .order_by(Raid.starts_at)
+        # Load the related rows in one query per table instead of one per raid
+        .options(
+            selectinload(Raid.signups),
+            selectinload(Raid.guests),
+            selectinload(Raid.kills),
+            selectinload(Raid.loot),
+        )
+    )
+    return WeekRead(
+        week=week,
+        starts_at=start,
+        ends_at=end,
+        is_current=start <= datetime.now(UTC) < end,
+        raids=[raid_to_read(raid) for raid in raids],
+        saves=get_saves(db, week),
+        previous_saves=get_saves(db, week - WEEK),
+    )
+
+
+@router.put("/saves", status_code=status.HTTP_204_NO_CONTENT)
+def set_manual_save(data: SaveWrite, db: DbSession) -> None:
+    """Mark a save from a raid done outside the group (0 bosses removes it)."""
+    check_week(data.week)
+    get_character(db, data.character_id)
+    if data.bosses > len(INSTANCES[data.instance].bosses):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Too many bosses")
+    save = db.get(ManualSave, (data.character_id, data.instance, data.week))
+    if data.bosses == 0:
+        if save:
+            db.delete(save)
+    elif save:
+        save.bosses = data.bosses
+    else:
+        db.add(ManualSave(**data.model_dump()))
+    db.commit()

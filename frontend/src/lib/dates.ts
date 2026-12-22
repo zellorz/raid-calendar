@@ -1,0 +1,49 @@
+const DAY = 24 * 60 * 60 * 1000
+
+/** Move a "2026-12-23" date by some days. It works in UTC, so clock changes don't matter. */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
+}
+
+/** Format a plain date, without a time. */
+export function formatDate(date: string, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', ...options }).format(
+    new Date(`${date}T00:00:00Z`),
+  )
+}
+
+export function formatWeek(week: string): string {
+  const end = addDays(week, 7)
+  const sameMonth = week.slice(0, 7) === end.slice(0, 7)
+  const month = { day: 'numeric', month: 'long' } as const
+  return `${formatDate(week, sameMonth ? { day: 'numeric' } : month)} – ${formatDate(end, month)}`
+}
+
+/** "2026-12-26T21:30" in the group's time zone, the format of the date and time input. */
+export function toLocalInput(moment: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('sv-SE', {
+    timeZone,
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(new Date(moment))
+  return parts.replace(' ', 'T')
+}
+
+export const formatTime = (moment: string, timeZone: string) => toLocalInput(moment, timeZone).slice(11)
+
+export function formatWhen(moment: string, timeZone: string): string {
+  const day = formatDate(toLocalInput(moment, timeZone).slice(0, 10), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).replace(',', '')
+  return `${day}, ${formatTime(moment, timeZone)}`
+}
+
+/** Column of a raid in its week: a "day" goes from 05:00 to 05:00, like the reset. */
+export function dayIndex(moment: string, weekStart: string): number {
+  return Math.floor((Date.parse(moment) - Date.parse(weekStart)) / DAY)
+}
+
+/** A raid counts as finished five hours after it starts. */
+export const isOver = (startsAt: string) => Date.now() > Date.parse(startsAt) + 5 * 60 * 60 * 1000

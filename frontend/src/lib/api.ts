@@ -1,0 +1,102 @@
+import { getInviteKey } from './storage'
+import type {
+  Character,
+  CharacterInput,
+  InstanceSlug,
+  LootImportResult,
+  Meta,
+  Player,
+  Raid,
+  Role,
+  Status,
+  Week,
+} from './types'
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+// The API answers in English; these are the messages people can run into
+const MESSAGES: Record<string, string> = {
+  'That name is already taken': 'Ese nombre ya existe',
+  'Choose a character': 'Elige un personaje',
+  'The text is not valid JSON':
+    'Eso no es la exportación JSON de Gargul. Elige el formato "Detailed (JSON)" y copia todo el texto.',
+  'Expected a list of awards': 'Eso no parece una exportación de loot de Gargul',
+  'An award in the export is missing data': 'A la exportación le faltan datos',
+  'Raid not found': 'Esa raid ya no existe',
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: {
+        'X-Invite-Key': getInviteKey() ?? '',
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'No hay conexión con el servidor')
+  }
+  if (response.status === 204) return undefined as T
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    // FastAPI sends { detail: "..." }, or a list when a field is not valid
+    const detail = data?.detail
+    const message = Array.isArray(detail)
+      ? detail[0]?.loc?.includes('log_url')
+        ? 'El log tiene que ser un enlace de warcraftlogs.com'
+        : 'Revisa los datos: hay algo que no es válido'
+      : MESSAGES[detail]
+    throw new ApiError(response.status, message ?? 'Algo ha fallado. Prueba otra vez.')
+  }
+  return data as T
+}
+
+export const api = {
+  getMeta: () => request<Meta>('GET', '/meta'),
+  getPlayers: () => request<Player[]>('GET', '/players'),
+  getWeek: (week: string) => request<Week>('GET', `/weeks/${week}`),
+  getRaid: (id: number) => request<Raid>('GET', `/raids/${id}`),
+
+  createPlayer: (name: string) => request<Player>('POST', '/players', { name }),
+  createCharacter: (playerId: number, data: CharacterInput) =>
+    request<Character>('POST', `/players/${playerId}/characters`, data),
+  updateCharacter: (id: number, data: CharacterInput) =>
+    request<Character>('PUT', `/characters/${id}`, data),
+  archiveCharacter: (id: number) => request<void>('DELETE', `/characters/${id}`),
+
+  createRaid: (data: { instance: InstanceSlug; starts_at: string; notes: string }) =>
+    request<Raid>('POST', '/raids', data),
+  updateRaid: (id: number, data: { starts_at?: string; notes?: string; log_url?: string | null }) =>
+    request<Raid>('PATCH', `/raids/${id}`, data),
+  deleteRaid: (id: number) => request<void>('DELETE', `/raids/${id}`),
+  setKills: (id: number, bosses: string[]) => request<Raid>('PUT', `/raids/${id}/kills`, { bosses }),
+
+  setSignup: (
+    raidId: number,
+    playerId: number,
+    data: { status: Status; character_id?: number; role?: Role },
+  ) => request<Raid>('PUT', `/raids/${raidId}/signups/${playerId}`, data),
+  deleteSignup: (raidId: number, playerId: number) =>
+    request<Raid>('DELETE', `/raids/${raidId}/signups/${playerId}`),
+  addGuest: (raidId: number, data: { name: string; role: Role }) =>
+    request<Raid>('POST', `/raids/${raidId}/guests`, data),
+  deleteGuest: (raidId: number, guestId: number) =>
+    request<Raid>('DELETE', `/raids/${raidId}/guests/${guestId}`),
+
+  importLoot: (raidId: number, text: string) =>
+    request<LootImportResult>('POST', `/raids/${raidId}/loot/gargul`, { export: text }),
+  clearLoot: (raidId: number) => request<Raid>('DELETE', `/raids/${raidId}/loot`),
+
+  setSave: (data: { character_id: number; instance: InstanceSlug; week: string; bosses: number }) =>
+    request<void>('PUT', '/saves', data),
+}

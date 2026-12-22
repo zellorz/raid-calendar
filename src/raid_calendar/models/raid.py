@@ -1,0 +1,102 @@
+from datetime import date, datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from raid_calendar.core.db import Base
+from raid_calendar.core.instances import Instance
+from raid_calendar.models.enums import Role, SignupStatus, enum_column
+from raid_calendar.models.player import Character, Player
+
+
+class Raid(Base):
+    """One planned run of an instance at a given time."""
+
+    __tablename__ = "raids"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    instance: Mapped[Instance] = mapped_column(enum_column(Instance))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    notes: Mapped[str] = mapped_column(String(1000), default="")
+    log_url: Mapped[str | None] = mapped_column(String(300))
+
+    signups: Mapped[list["Signup"]] = relationship(
+        order_by="Signup.id", cascade="all, delete-orphan"
+    )
+    guests: Mapped[list["Guest"]] = relationship(order_by="Guest.id", cascade="all, delete-orphan")
+    kills: Mapped[list["BossKill"]] = relationship(cascade="all, delete-orphan")
+    loot: Mapped[list["LootAward"]] = relationship(
+        order_by="LootAward.awarded_at", cascade="all, delete-orphan"
+    )
+
+
+class Signup(Base):
+    """The answer of one player to one raid, with the character they would bring."""
+
+    __tablename__ = "signups"
+    __table_args__ = (UniqueConstraint("raid_id", "player_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"))
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    # Empty only when the answer is "no"
+    character_id: Mapped[int | None] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[Role | None] = mapped_column(enum_column(Role))
+    status: Mapped[SignupStatus] = mapped_column(enum_column(SignupStatus))
+
+    player: Mapped[Player] = relationship()
+    character: Mapped[Character | None] = relationship()
+
+
+class Guest(Base):
+    """Someone from outside the group filling a spot."""
+
+    __tablename__ = "guests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    role: Mapped[Role] = mapped_column(enum_column(Role))
+
+
+class BossKill(Base):
+    """A boss killed in a raid. The composite primary key prevents duplicates."""
+
+    __tablename__ = "boss_kills"
+
+    raid_id: Mapped[int] = mapped_column(
+        ForeignKey("raids.id", ondelete="CASCADE"), primary_key=True
+    )
+    boss: Mapped[str] = mapped_column(String(60), primary_key=True)
+
+
+class LootAward(Base):
+    """An item given to someone, imported from the Gargul addon."""
+
+    __tablename__ = "loot_awards"
+    # Gargul gives every award an ID: importing the same export twice adds nothing
+    __table_args__ = (UniqueConstraint("raid_id", "checksum"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"))
+    checksum: Mapped[str] = mapped_column(String(64))
+    item_id: Mapped[int]
+    item_name: Mapped[str] = mapped_column(String(120))
+    awarded_to: Mapped[str | None] = mapped_column(String(80))  # empty when disenchanted
+    is_offspec: Mapped[bool] = mapped_column(default=False)
+    awarded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ManualSave(Base):
+    """A save from a raid done outside the group, marked by hand."""
+
+    __tablename__ = "manual_saves"
+
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True
+    )
+    instance: Mapped[Instance] = mapped_column(enum_column(Instance), primary_key=True)
+    week: Mapped[date] = mapped_column(primary_key=True)
+    bosses: Mapped[int]

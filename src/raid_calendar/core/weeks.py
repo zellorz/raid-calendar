@@ -1,0 +1,25 @@
+"""Raid weeks: from one weekly reset to the next.
+
+Blizzard gives the European reset as Wednesday 05:00 CET, which is 04:00 UTC. It has not said
+what happens with daylight saving time, so the reset is kept fixed in UTC.
+A week is identified by the date of the Wednesday it starts on.
+"""
+
+from datetime import UTC, date, datetime, time, timedelta
+
+RESET_WEEKDAY = 2  # Monday is 0, so Wednesday is 2
+RESET_TIME = time(4, 0, tzinfo=UTC)
+WEEK = timedelta(days=7)
+
+
+def week_start_of(moment: datetime) -> date:
+    """Return the Wednesday whose reset opened the raid week that contains `moment`."""
+    # Shifting by the reset hour turns "before 04:00" into the previous day
+    shifted = moment.astimezone(UTC) - timedelta(hours=RESET_TIME.hour)
+    return shifted.date() - timedelta(days=(shifted.weekday() - RESET_WEEKDAY) % 7)
+
+
+def week_bounds(week: date) -> tuple[datetime, datetime]:
+    """Return the first moment of the week and the first moment of the next one."""
+    start = datetime.combine(week, RESET_TIME)
+    return start, start + WEEK

@@ -1,0 +1,87 @@
+// Same shapes as the Pydantic schemas of the API
+
+export type Role = 'tank' | 'healer' | 'dps'
+export type Status = 'yes' | 'maybe' | 'no'
+export type InstanceSlug = 'barrow_deeps' | 'hyjal_summit'
+export type WowClass =
+  | 'druid'
+  | 'hunter'
+  | 'mage'
+  | 'paladin'
+  | 'priest'
+  | 'rogue'
+  | 'shaman'
+  | 'warlock'
+  | 'warrior'
+
+export type Instance = {
+  slug: InstanceSlug
+  name: string
+  size: number
+  tanks: number
+  healers: number
+  dps: number
+  bosses: string[]
+}
+
+export type Meta = { timezone: string; instances: Instance[] }
+
+export type CharacterInput = { name: string; wow_class: WowClass; role: Role }
+
+export type Character = CharacterInput & {
+  id: number
+  player_id: number
+  is_archived: boolean
+}
+
+export type Player = { id: number; name: string; characters: Character[] }
+
+export type Signup = {
+  player_id: number
+  character_id: number | null
+  role: Role | null
+  status: Status
+}
+
+export type Guest = { id: number; name: string; role: Role }
+
+export type Loot = {
+  id: number
+  item_id: number
+  item_name: string
+  awarded_to: string | null
+  is_offspec: boolean
+  awarded_at: string
+}
+
+export type Raid = {
+  id: number
+  instance: InstanceSlug
+  starts_at: string
+  week: string
+  notes: string
+  log_url: string | null
+  signups: Signup[]
+  guests: Guest[]
+  kills: string[]
+  loot: Loot[]
+}
+
+export type Save = {
+  character_id: number
+  instance: InstanceSlug
+  bosses: number
+  source: 'raid' | 'manual'
+}
+
+export type Week = {
+  week: string
+  starts_at: string
+  ends_at: string
+  is_current: boolean
+  raids: Raid[]
+  saves: Save[]
+  previous_saves: Save[]
+}
+
+export type LootImportResult = { added: number; already_there: number; outside_raid: number }

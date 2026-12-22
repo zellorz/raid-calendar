@@ -1,0 +1,56 @@
+import mimetypes
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import FileResponse
+
+from raid_calendar.api.deps import require_invite
+from raid_calendar.api.routes import players, raids, weeks
+from raid_calendar.core.config import settings
+
+mimetypes.add_type("font/woff2", ".woff2")
+
+app = FastAPI(
+    title=settings.app_name,
+    version="0.1.0",
+    docs_url="/api/docs",
+    redoc_url=None,
+    openapi_url="/api/openapi.json",
+)
+
+
+@app.middleware("http")
+async def private_headers(request: Request, call_next) -> Response:
+    response = await call_next(request)
+    response.headers["X-Robots-Tag"] = "noindex"  # keep the site out of search engines
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.get("/api/health", tags=["health"])
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+api = APIRouter(prefix="/api", dependencies=[Depends(require_invite)])
+api.include_router(players.router)
+api.include_router(raids.router)
+api.include_router(weeks.router)
+app.include_router(api)
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def frontend(path: str) -> FileResponse:
+    """Serve the built front end. Unknown paths get index.html: React decides what to show."""
+    root = Path(settings.frontend_dir).resolve()
+    if path == "api" or path.startswith("api/"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    file = (root / path).resolve()
+    if path and file.is_relative_to(root) and file.is_file():
+        # Built assets have a hash in their name, so browsers can keep them forever
+        cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "no-cache"
+        return FileResponse(file, headers={"Cache-Control": cache})
+    if path.startswith("assets/") or not (root / "index.html").is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
