@@ -5,10 +5,12 @@ official documentation, so everything here comes from looking at real answers, a
 except the profile and the gear can be missing.
 """
 
+import logging
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -23,13 +25,15 @@ from raid_calendar.schemas.sheet import (
     TalentTree,
 )
 
+logger = logging.getLogger("uvicorn.error")
+
 TOKEN_URL = "https://oauth.battle.net/token"
 API = "https://eu.api.blizzard.com"
 PROFILE = "profile-forever-eu"  # characters
 STATIC = "static-forever-eu"  # items: the same for everyone
 
 PORTRAITS = ("main-raw", "main-sd-raw")  # whole body, without background
-NOT_COUNTED = {"SHIRT", "TABARD"}  # worn for looks, so they don't count for the item level
+NOT_COUNTED = {"SHIRT", "TABARD", "AMMO"}  # they don't count for the item level
 
 # Written like in the addresses of Warcraft Logs
 RULESETS = {1: "pvp", 2: "normal", 3: "roleplay", 15: "roleplay-pvp"}
@@ -152,8 +156,13 @@ def fetch_character(name: str) -> CharacterAnswer:
                 avatar_url=find_asset(media, "avatar", "avatar-sd"),
                 portrait_url=find_asset(media, *PORTRAITS),
             )
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except httpx.HTTPError as error:
+        logger.warning("Blizzard failed for %s: %r", name, error)
         raise BlizzardError("Blizzard is not answering") from error
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        # It answered, but not what we expected: that one is for us to fix
+        logger.exception("Could not understand the character %s", name)
+        raise BlizzardError("Blizzard sent something unexpected") from error
 
 
 def fetch_portrait(name: str) -> str | None:
@@ -186,94 +195,115 @@ def fetch_items(item_ids: list[int]) -> dict[int, tuple[str | None, int | None]]
         return {item_id: info for item_id, info in found if info is not None}
 
 
+def dig(data: object, *keys: str) -> Any:
+    """data["a"]["b"], but None if anything is missing on the way."""
+    for key in keys:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data
+
+
+def dig_list(data: object, *keys: str) -> list:
+    found = dig(data, *keys)
+    return found if isinstance(found, list) else []
+
+
+def texts(data: object, name: str, *keys: str) -> list[str]:
+    """The same text of each thing in a list, without the ones that don't have it."""
+    found = (dig(thing, *keys) for thing in dig_list(data, name))
+    return [text for text in found if text]
+
+
 def find_asset(media: dict, *keys: str) -> str | None:
     """The first of these pictures that exists."""
-    assets = {asset["key"]: asset["value"] for asset in media.get("assets") or []}
-    return next((assets[key] for key in keys if key in assets), None)
+    assets = {dig(asset, "key"): dig(asset, "value") for asset in dig_list(media, "assets")}
+    return next((assets[key] for key in keys if assets.get(key)), None)
 
 
 def parse_character(profile: dict, equipment: dict, talents: dict, statistics: dict) -> SheetData:
+    """Keep what we show. Blizzard leaves out fields without warning: a sheet with something
+    missing is better than no sheet, so only the name and the level are required."""
     return SheetData(
         name=" ".join(filter(None, [profile["name"], profile.get("surname")])),
         level=profile["level"],
-        race=profile["race"]["name"],
-        guild=(profile.get("guild") or {}).get("name"),
-        ruleset=RULESETS.get((profile.get("ruleset") or {}).get("id")),
+        race=dig(profile, "race", "name") or "",
+        guild=dig(profile, "guild", "name"),
+        ruleset=RULESETS.get(dig(profile, "ruleset", "id")),
         item_level=None,
-        items=[parse_item(item) for item in equipment.get("equipped_items") or []],
+        items=[
+            parse_item(item)
+            for item in dig_list(equipment, "equipped_items")
+            if dig(item, "slot", "type") and dig(item, "item", "id")
+        ],
         sets=[
             SheetSet(
                 name=item_set["display_string"],
                 active_effects=[
                     effect["display_string"]
-                    for effect in item_set.get("effects") or []
-                    if effect.get("is_active")
+                    for effect in dig_list(item_set, "effects")
+                    if dig(effect, "is_active") and dig(effect, "display_string")
                 ],
             )
-            for item_set in equipment.get("equipped_item_sets") or []
+            for item_set in dig_list(equipment, "equipped_item_sets")
+            if dig(item_set, "display_string")
         ],
-        builds=[parse_build(group) for group in talents.get("specialization_groups") or []],
-        power_name=(statistics.get("power_type") or {}).get("name", ""),
+        builds=[parse_build(group) for group in dig_list(talents, "specialization_groups")],
+        power_name=dig(statistics, "power_type", "name") or "",
         stats=parse_stats(statistics),
     )
 
 
 def parse_item(item: dict) -> SheetItem:
-    stats = [stat["display"]["display_string"] for stat in item.get("stats") or []]
-    if "weapon" in item:
-        weapon = item["weapon"]
-        stats = [
-            f"{weapon['damage']['display_string']}, {weapon['attack_speed']['display_string']}",
-            weapon["dps"]["display_string"],
-            *stats,
-        ]
-    if "armor" in item:
-        stats = [item["armor"]["display"]["display_string"], *stats]
+    damage = [
+        dig(item, "weapon", "damage", "display_string"),
+        dig(item, "weapon", "attack_speed", "display_string"),
+    ]
+    stats = [
+        dig(item, "armor", "display", "display_string"),
+        ", ".join(filter(None, damage)),
+        dig(item, "weapon", "dps", "display_string"),
+        *texts(item, "stats", "display", "display_string"),
+    ]
     # Cloaks say "Cloth" and rings "Miscellaneous": the game hides it, and so do we
-    is_hidden = item.get("is_subclass_hidden", False)
+    kind = "inventory_type" if item.get("is_subclass_hidden") else "item_subclass"
+    enchants = [
+        dig(enchant, "display_string")
+        for enchant in dig_list(item, "enchantments")
+        if dig(enchant, "enchantment_slot", "type") != "TEMPORARY"  # oils and sharpening stones
+    ]
     return SheetItem(
         slot=item["slot"]["type"],
         item_id=item["item"]["id"],
-        name=item["name"],
-        quality=item["quality"]["type"],
-        kind=(item["inventory_type"] if is_hidden else item["item_subclass"])["name"],
-        stats=stats,
-        effects=[spell["description"] for spell in item.get("spells") or []],
-        enchants=[
-            enchant["display_string"].removeprefix("Enchanted: ")
-            for enchant in item.get("enchantments") or []
-        ],
+        name=item.get("name") or f"Item {item['item']['id']}",
+        quality=dig(item, "quality", "type") or "COMMON",
+        kind=dig(item, kind, "name") or "",
+        stats=[stat for stat in stats if stat],
+        effects=texts(item, "spells", "description"),
+        enchants=[enchant.removeprefix("Enchanted: ") for enchant in enchants if enchant],
     )
 
 
 def parse_build(group: dict) -> TalentBuild:
-    return TalentBuild(
-        is_active=group.get("is_active", False),
-        trees=[
-            TalentTree(
-                name=tree["specialization_name"],
-                points=tree.get("spent_points", 0),
-                talents=[
-                    Talent(
-                        id=talent["talent"]["id"],
-                        name=talent["talent"]["name"],
-                        rank=talent["talent_rank"],
-                        description=(talent.get("spell_tooltip") or {}).get("description") or "",
-                    )
-                    for talent in tree.get("talents") or []
-                ],
+    trees = []
+    for tree in dig_list(group, "specializations"):
+        talents = [
+            Talent(
+                id=talent["talent"]["id"],
+                name=dig(talent, "talent", "name")
+                or dig(talent, "spell_tooltip", "spell", "name")
+                or "",
+                rank=dig(talent, "talent_rank") or 1,
+                description=dig(talent, "spell_tooltip", "description") or "",
             )
-            for tree in group.get("specializations") or []
-        ],
-    )
+            for talent in dig_list(tree, "talents")
+            if dig(talent, "talent", "id")
+        ]
+        name = dig(tree, "specialization_name") or dig(tree, "specialization", "name")
+        if name:
+            points = dig(tree, "spent_points") or sum(talent.rank for talent in talents)
+            trees.append(TalentTree(name=name, points=points, talents=talents))
+    return TalentBuild(is_active=bool(dig(group, "is_active")), trees=trees)
 
 
 def parse_stats(statistics: dict) -> dict[str, float]:
-    stats = {}
-    for name, path in STATS.items():
-        value = statistics
-        for key in path:
-            value = value.get(key) if isinstance(value, dict) else None
-        if isinstance(value, int | float):
-            stats[name] = value
-    return stats
+    found = {name: dig(statistics, *path) for name, path in STATS.items()}
+    return {name: value for name, value in found.items() if isinstance(value, int | float)}

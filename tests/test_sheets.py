@@ -259,3 +259,43 @@ def test_future_raids_are_not_frozen(client, db, server, character, make_raid):
     client.post(f"/api/raids/{raid['id']}/guests", json={"name": "Primo Lejano", "role": "dps"})
     freeze_photos(db)
     assert client.get(f"/api/raids/{raid['id']}").json()["looks"] == []
+
+
+def without_each_field(data):
+    """Copies of the data, each one with a single field missing, at any depth."""
+    if isinstance(data, dict):
+        for key, value in data.items():
+            yield {name: other for name, other in data.items() if name != key}
+            yield data | {key: None}
+            for smaller in without_each_field(value):
+                yield data | {key: smaller}
+    elif isinstance(data, list) and data:
+        for smaller in without_each_field(data[0]):
+            yield [smaller, *data[1:]]
+
+
+@pytest.mark.parametrize("part", ["/equipment", "/specializations", "/statistics"])
+def test_any_field_can_be_missing(part):
+    parts = ["/equipment", "/specializations", "/statistics"]
+    for broken in without_each_field(ANSWERS[part]):
+        answers = [broken if name == part else ANSWERS[name] for name in parts]
+        assert blizzard.parse_character(ANSWERS["/profile"], *answers).level == 60
+
+
+def test_strange_enchants_and_ammo():
+    chest = next(
+        item for item in ANSWERS["/equipment"]["equipped_items"] if item["slot"]["type"] == "CHEST"
+    )
+    enchants = [
+        *chest["enchantments"],
+        {"enchantment_id": 1666, "enchantment_slot": {"id": 8}},  # seen for real, without a text
+        {"display_string": "Wizard Oil", "enchantment_slot": {"id": 1, "type": "TEMPORARY"}},
+    ]
+    assert blizzard.parse_item(chest | {"enchantments": enchants}).enchants == ["Intellect +6"]
+    assert "AMMO" in blizzard.NOT_COUNTED
+
+
+def test_unexpected_answer_is_not_an_outage(client, server, character, monkeypatch):
+    monkeypatch.setitem(ANSWERS, "/profile", {"name": "Nerissa"})
+    sheet = client.get(f"/api/characters/{character['id']}/sheet").json()
+    assert sheet["error"] == "Blizzard sent something unexpected"

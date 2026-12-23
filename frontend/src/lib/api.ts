@@ -54,6 +54,8 @@ const MESSAGES: Record<string, string> = {
   'Warcraft Logs rejected our credentials':
     'Warcraft Logs no acepta nuestras claves. Avisa al admin.',
   'Blizzard is not answering': 'Blizzard no responde. Prueba dentro de un rato.',
+  'Blizzard sent something unexpected':
+    'Blizzard ha contestado algo que la web no entiende. Avisa al admin: el motivo está en los logs.',
   'Blizzard rejected our credentials': 'Blizzard no acepta nuestras claves. Avisa al admin.',
   'Blizzard does not have this character':
     'Blizzard no encuentra este personaje. Revisa el nombre y el apellido. Si es nuevo, sale después de desconectar del juego.',

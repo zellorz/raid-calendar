@@ -90,6 +90,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 
 - **REST en vez de GraphQL:** cada parte del personaje tiene su dirección (perfil, equipo, retrato, talentos, stats). El token se pide igual que en Warcraft Logs.
 - **WoW Forever no está en la documentación oficial.** Todo sale de mirar respuestas reales (`tests/data/blizzard_character.json` es una, recortada y con otro nombre). Si falta el retrato, los talentos o las stats, la ficha sale sin ellos.
+- **Blizzard omite campos sin avisar** (por ejemplo, encantamientos sin texto). El lector solo exige nombre y nivel; lo demás, si falta, se salta. Si aun así no entiende algo, el motivo queda en `docker compose logs`.
 - **Caché en la base de datos** (`character_sheets`): una columna `JSONB` con la ficha entera. No se reparte en tablas porque es una copia que nunca se busca por dentro. Si Blizzard falla, se enseña la última copia y se avisa.
 - **`game_items`:** icono y nivel de cada objeto. Casi nunca cambian y mucha gente comparte objetos, así que se guardan para siempre.
 - **Al abrir Personajes** se responde enseguida con lo guardado y, después de responder, se actualizan las fichas viejas (`BackgroundTasks` de FastAPI).

@@ -254,7 +254,7 @@ function Item({ item, hasLevel, isOpen, onToggle }: ItemProps) {
         <div className="mb-2 ml-14 text-soft">
           <p className="text-muted">
             {SLOT_LABEL[item.slot] ?? item.slot}
-            {item.kind !== SLOT_LABEL[item.slot] && `, ${item.kind}`}
+            {item.kind && item.kind !== SLOT_LABEL[item.slot] && `, ${item.kind}`}
           </p>
           {item.stats.map((stat) => (
             <p key={stat}>{stat}</p>
