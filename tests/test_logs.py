@@ -333,6 +333,9 @@ def test_two_logs_are_added_up(client, answer, group):
     }
     assert raid["log_seconds"] == 45 * 60
     assert len(raid["log_urls"]) == 2
+    # The save of whoever came shows both, because each one has a boss
+    save, *_ = client.get(f"/api/weeks/{raid['week']}").json()["saves"]
+    assert (save["bosses"], len(save["reports"])) == (2, 2)
 
     # Importing the first one again changes nothing
     answer["fights"] = [

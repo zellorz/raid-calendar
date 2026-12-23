@@ -110,6 +110,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **«Sin encantar»** solo sale en espalda, pecho, muñecas, manos, pies y arma.
 - **El transmog del retrato** es el del primer outfit guardado en el juego, no el que se lleva puesto. Es un fallo de Blizzard, y la API solo da esa imagen.
 - **De los saves, Blizzard solo sabe el de Onyxia:** en `achievements/statistics` está la fecha del último kill. `encounters/raids` viene vacío, y de Barrow Deeps y Hyjal solo hay logros, que dicen si un boss ha muerto alguna vez pero no cuándo fue la última.
+- **Logs junto a cada save:** los mínimos que enseñan todos sus bosses (`needed_logs` en `services/saves.py`). Una raid partida en dos logs enseña los dos; si varios grabaron lo mismo, solo uno. Lo que solo dice Blizzard o se marcó a mano no tiene log.
 - **El resto sale de Warcraft Logs** (`services/kills.py`): para cada personaje se piden sus últimos 20 logs, los suba quien los suba, y se guarda en `character_kills` qué bosses mató en la semana actual y en la anterior. Se mira cada 30 minutos mientras alguien tenga la web abierta. Un mismo log puede traer peleas en las que el personaje no estaba, así que se comprueba en cada una.
 - **La ficha se refresca sola:** al abrirla se enseña lo guardado y se pregunta si hay algo más nuevo, como mucho cada 10 minutos. Por eso no hay botón de actualizar.
 

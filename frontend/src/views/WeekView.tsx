@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ClassName from '../components/ClassName'
 import RaidForm from '../components/RaidForm'
+import RaidScene from '../components/RaidScene'
 import SignupPanel from '../components/SignupPanel'
 import WeekHeader from '../components/WeekHeader'
 import { Button, Link } from '../components/ui'
@@ -138,6 +139,9 @@ function DayRaid({ raid, date, data }: { raid: Raid; date: string; data: AppData
   )
 }
 
+const rosterRow = 'flex gap-x-4 py-2 first:pt-0 last:pb-0 max-sm:flex-col'
+const rosterTitle = 'w-24 shrink-0 py-1 font-display text-xl leading-6 font-semibold'
+
 function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
   const { meta, players, me, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
@@ -145,29 +149,35 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
   const over = isOver(raid.starts_at)
 
   return (
-    <article className="flex flex-col gap-5 rounded bg-panel p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
+    <article className="flex flex-col gap-5 overflow-hidden rounded bg-panel p-5 sm:p-6">
+      <div className="relative -mx-5 -mt-5 flex min-h-40 items-end justify-between gap-4 px-5 pb-4 sm:-mx-6 sm:-mt-6 sm:px-6">
+        <RaidScene instance={raid.instance} isBand />
+        {/* Dark at the bottom, where the text is, to melt into the card */}
+        <div className="absolute inset-0 bg-linear-to-t from-panel via-panel/60 to-transparent" />
+        <div className="relative">
           <h2 className="font-display text-3xl leading-none font-semibold">
             <Link to={`/raid/${raid.id}`} className={`hover:underline ${INSTANCE_TEXT[raid.instance]}`}>
               {raidTitle(raid, instance)}
             </Link>
           </h2>
-          <p className="mt-1.5 text-soft first-letter:uppercase">
+          <p className="mt-1.5 text-ink first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
         </div>
-        <strong className="font-display text-3xl leading-none whitespace-nowrap">
+        <strong className="relative font-display text-3xl leading-none whitespace-nowrap">
           {roster.count} / {instance.size}
         </strong>
       </div>
       {raid.notes && <p className="wrap-anywhere whitespace-pre-line text-soft">{raid.notes}</p>}
       {roster.count + roster.maybe.length > 0 && (
-        <dl className="flex flex-col gap-2.5">
+        <dl className="flex flex-col divide-y divide-line">
           {roster.groups.filter((group) => group.members.length > 0).map((group) => (
-            <div key={group.role} className="flex items-baseline gap-3">
-              <dt className="w-18 shrink-0 text-muted">{groupLabel(group.role)}</dt>
-              <dd className="flex min-w-0 grow flex-wrap gap-x-4 gap-y-1">
+            <div key={group.role} className={rosterRow}>
+              <dt className={rosterTitle}>
+                {groupLabel(group.role)}{' '}
+                <span className="text-muted">{group.members.length}</span>
+              </dt>
+              <dd className="grid min-w-0 grow grid-cols-2 gap-x-4 *:min-h-8 max-sm:text-[0.9375rem]">
                 {group.members.map((member) => (
                   <ClassName
                     key={member.key}
@@ -180,9 +190,11 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
             </div>
           ))}
           {roster.maybe.length > 0 && (
-            <div className="flex items-baseline gap-3">
-              <dt className="w-18 shrink-0 text-muted">Quizá</dt>
-              <dd className="wrap-anywhere text-soft">{roster.maybe.join(', ')}</dd>
+            <div className={rosterRow}>
+              <dt className={rosterTitle}>
+                Quizá <span className="text-muted">{roster.maybe.length}</span>
+              </dt>
+              <dd className="py-1 wrap-anywhere text-soft">{roster.maybe.join(', ')}</dd>
             </div>
           )}
         </dl>

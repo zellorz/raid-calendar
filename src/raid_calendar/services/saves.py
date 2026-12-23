@@ -15,6 +15,7 @@ from raid_calendar.core.instances import Instance
 from raid_calendar.core.weeks import week_bounds
 from raid_calendar.models import CharacterKill, ManualSave, Raid, SignupStatus
 from raid_calendar.schemas.raid import SaveRead
+from raid_calendar.services.warcraft_logs import REPORT_CODE
 
 
 def get_saves(db: Session, week: date) -> list[SaveRead]:
@@ -22,18 +23,27 @@ def get_saves(db: Session, week: date) -> list[SaveRead]:
     raids = db.scalars(
         select(Raid)
         .where(Raid.starts_at >= start, Raid.starts_at < end)
-        .options(selectinload(Raid.signups), selectinload(Raid.kills))
+        .options(selectinload(Raid.signups), selectinload(Raid.kills), selectinload(Raid.pulls))
     )
     # A set, because the same boss only counts once per week
     killed: dict[tuple[int, Instance], set[str]] = defaultdict(set)
+    # Which bosses can be seen dying in each log
+    logs: dict[tuple[int, Instance], dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for raid in raids:
         if not raid.kills:
             continue
         # Joining the second day gives the save of the whole raid, with what died before
-        bosses = {kill.boss for part in [raid, *raid.earlier_parts()] for kill in part.kills}
+        parts = [raid, *raid.earlier_parts()]
+        bosses = {kill.boss for part in parts for kill in part.kills}
+        seen_in = [(pull.report, pull.boss) for p in parts for pull in p.pulls if pull.is_kill]
+        for part in parts:  # imported before we kept every pull
+            if not part.pulls and part.log_url and (code := REPORT_CODE.search(part.log_url)):
+                seen_in += [(code[1], kill.boss) for kill in part.kills]
         for signup in raid.signups:
             if signup.status == SignupStatus.YES and signup.character_id is not None:
                 killed[signup.character_id, raid.instance] |= bosses
+                for report, boss in seen_in:
+                    logs[signup.character_id, raid.instance][report].add(boss)
 
     saves = {
         key: SaveRead(character_id=key[0], instance=key[1], bosses=len(bosses), source="raid")
@@ -52,12 +62,28 @@ def get_saves(db: Session, week: date) -> list[SaveRead]:
                 instance=key[1],
                 bosses=len(killed[key]) + len(others),
                 source="log",
-                report=next((kill.report for kill in others if kill.report), None),
             )
+            for kill in others:
+                if kill.report:
+                    logs[key][kill.report].add(kill.boss)
     for manual in db.scalars(select(ManualSave).where(ManualSave.week == week)):
         key = (manual.character_id, manual.instance)
         if key not in saves or manual.bosses > saves[key].bosses:
             saves[key] = SaveRead(
                 character_id=key[0], instance=key[1], bosses=manual.bosses, source="manual"
             )
+    for key, save in saves.items():
+        save.reports = needed_logs(logs[key])
     return sorted(saves.values(), key=lambda save: (save.character_id, save.instance))
+
+
+def needed_logs(logs: dict[str, set[str]]) -> list[str]:
+    """The fewest logs with all the bosses. Several people often record the same fights."""
+    needed, seen = [], set()
+    while logs:
+        best = max(logs, key=lambda report: len(logs[report] - seen))
+        if not logs[best] - seen:
+            break
+        needed.append(best)
+        seen |= logs[best]
+    return needed

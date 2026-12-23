@@ -27,15 +27,16 @@ export default function ProgressView({ data }: { data: AppData }) {
 
   return (
     <>
-      <header>
-        <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Progreso</h1>
-        <p className="mt-2 text-soft">Lo que hemos matado y la fecha de la primera vez.</p>
-      </header>
+      <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Progreso</h1>
       <ErrorText>{error}</ErrorText>
       {!progress && !error && <p className="text-muted">Cargando…</p>}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      {/* Hyjal is the longest: Onyxia goes under Barrow, next to it */}
+      <div className="grid items-start gap-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         {progress?.map(({ instance, bosses }) => (
-          <section key={instance} className="rounded bg-panel p-5 sm:p-6">
+          <section
+            key={instance}
+            className={`rounded bg-panel p-5 sm:p-6 ${instance === 'hyjal_summit' ? 'lg:row-span-2' : ''}`}
+          >
             <div className="mb-3 flex items-baseline justify-between gap-4">
               <h2
                 className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[instance]}`}

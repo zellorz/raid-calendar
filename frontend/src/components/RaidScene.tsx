@@ -2,12 +2,13 @@ import { useId } from 'react'
 import type { InstanceSlug } from '../lib/types'
 
 /** The place where the group picture is taken. Drawn here, not taken from the game. */
-export default function RaidScene({ instance }: { instance: InstanceSlug }) {
+export default function RaidScene({ instance, isBand }: { instance: InstanceSlug; isBand?: boolean }) {
   const Scene = { barrow_deeps: Barrow, hyjal_summit: Hyjal, onyxias_lair: Lair }[instance]
   return (
     <svg
       viewBox="0 0 1200 480"
-      preserveAspectRatio="xMidYMax slice"
+      // The group stands on the ground, but in a narrow band the view is what matters
+      preserveAspectRatio={isBand ? 'xMidYMid slice' : 'xMidYMax slice'}
       className="absolute inset-0 size-full"
       aria-hidden="true"
     >

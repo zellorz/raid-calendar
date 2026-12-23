@@ -273,9 +273,9 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
       <div className="flex flex-col gap-4">
         {roster.groups.filter((group) => group.members.length > 0).map((group) => (
           <div key={group.role ?? 'none'}>
-            <h3 className="flex justify-between text-muted">
+            <h3 className="flex justify-between border-b border-line pb-1 font-display text-xl leading-6 font-semibold">
               {groupLabel(group.role)}
-              <span>{group.members.length}</span>
+              <span className="text-muted">{group.members.length}</span>
             </h3>
             <ul>
               {group.members.map((member) => (

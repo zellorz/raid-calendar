@@ -57,7 +57,7 @@ function BossPage({ name, info, data }: { name: string; info: BossInfo; data: Ap
           </div>
         </div>
         {guide && (
-          <SiteLink label="WoWF| Guides" url={guide} logo="/logos/wowfguides.png" color="#f2c53d" />
+          <SiteLink label="WoWF| Guides" url={guide} logo="/logos/wowfguides.svg" color="#f2c53d" />
         )}
       </header>
       <ErrorText>{error}</ErrorText>

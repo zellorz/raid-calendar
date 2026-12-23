@@ -61,7 +61,7 @@ def test_kills_create_saves_for_those_who_went(client, make_player, make_raid):
         "instance": "barrow_deeps",
         "bosses": 2,
         "source": "raid",
-        "report": None,
+        "reports": [],
     }
     assert client.get("/api/weeks/2026-12-23").json()["saves"] == [save]
     following = client.get("/api/weeks/2026-12-30").json()

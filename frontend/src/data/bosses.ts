@@ -30,6 +30,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Rime Slam', 'Cada golpe pega más fuerte al tank. Cooldowns con muchos stacks, o cambio de tank.'],
       ['Snowdrift', 'Deja hielo en el suelo. El tank lo va moviendo por el borde de la sala.'],
     ],
+    guide: 'barrow-deeps/chillhowl/',
   },
   'Khalith the Dreadspinner': {
     id: 3489,
@@ -44,6 +45,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Ruinous Blight', 'Veneno a toda la raid. Se limpia empezando por quien tenga menos vida.'],
       ['Life Mate', 'La que sobrevive se vuelve loca. Bajadlas igualadas para que caigan seguidas.'],
     ],
+    guide: 'barrow-deeps/khalith/',
   },
   Amethrax: {
     id: 3484,
@@ -57,6 +59,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Geode Pulse', 'Daño a todos, dos veces seguidas. Healers: la raid arriba entre una y otra.'],
       ['Espacio', 'No soltéis cristales por el medio. Quedarse sin suelo es wipe.'],
     ],
+    guide: 'barrow-deeps/amethrax/',
   },
   'Ravus and Darlissa': {
     id: 3485,
@@ -85,6 +88,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Chain Lightning', 'Rango y healers bien separados, para que no salte.'],
       ['Al 30 %', 'Saca los cuatro tótems a la vez y cura los que queden. Guardad los cooldowns para esto.'],
     ],
+    guide: 'barrow-deeps/tangleclaw/',
   },
   'Well of Sorrow': {
     id: 3483,
@@ -99,6 +103,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Merciless Flood', 'Golpe fuerte de frío a todos. La raid, con la vida alta antes.'],
       ['Violent Swell', 'Si no tiene a nadie en melee, revienta a la raid. Que siempre haya alguien pegado.'],
     ],
+    guide: 'barrow-deeps/well/',
   },
   "Del'lynar Songwood": {
     id: 3487,
@@ -298,6 +303,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Burning Blade', 'Solo el tank delante; melee, detrás.'],
       ['Loot útil', 'Suelta el Tome of Tranquilizing Shot. Que lo aprenda un hunter antes del Council.'],
     ],
+    guide: 'hyjal-summit/stillwind/',
   },
   'Council of Thorns': {
     id: 3347,
@@ -343,6 +349,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Convoke the Spirits', 'Desde el 65 %, espíritus que persiguen a alguien. Llévalo hasta el boss para que melee le pegue.'],
       ['Assimilation', 'Desde el 45 %, charcos que dañan y lo curan. Boss en el centro y nadie dentro.'],
     ],
+    guide: 'hyjal-summit/wildking/',
   },
 
   // Onyxia
@@ -360,6 +367,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Lair Guards', 'Dos guardias, un tank para cada uno y separados. Que mueran antes de que ella aterrice.'],
       ['Bellowing Roar', 'Al final, fear cada poco. Fear Ward al tank, Tremor Totem, y lejos de las grietas de lava.'],
     ],
+    guide: 'onyxias-lair/',
   },
 }
 

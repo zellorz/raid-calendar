@@ -80,6 +80,7 @@ export default function SavesView({ data }: { data: AppData }) {
                     (save?.source === 'log' && save.bosses === instance.bosses.length)
                   return (
                     <td key={instance.slug} className={cell}>
+                      <div className="flex items-center gap-1 max-sm:flex-col max-sm:items-start">
                       {save && isFixed ? (
                         <span
                           className={`inline-flex h-10 items-center rounded-sm px-2 font-semibold sm:px-3 text-ground ${INSTANCE_BG[instance.slug]}`}
@@ -111,16 +112,20 @@ export default function SavesView({ data }: { data: AppData }) {
                           )}
                         </select>
                       )}
-                      {save?.report && (
-                        <a
-                          href={`https://forever.warcraftlogs.com/reports/${save.report}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-0.5 block w-fit py-1 text-sm text-soft underline hover:text-ink sm:ml-2 sm:inline-block"
-                        >
-                          Log
-                        </a>
-                      )}
+                        <span className="flex">
+                          {save?.reports.map((report, index) => (
+                            <LogButton
+                              key={report}
+                              report={report}
+                              label={
+                                save.reports.length > 1
+                                  ? `Abrir el log ${index + 1} de ${save.reports.length}`
+                                  : 'Abrir el log'
+                              }
+                            />
+                          ))}
+                        </span>
+                      </div>
                     </td>
                   )
                 })}
@@ -142,5 +147,21 @@ export default function SavesView({ data }: { data: AppData }) {
         llevas.
       </p>
     </>
+  )
+}
+
+/** The emblem of Warcraft Logs, which is the left end of its logo. */
+function LogButton({ report, label }: { report: string; label: string }) {
+  return (
+    <a
+      href={`https://forever.warcraftlogs.com/reports/${report}`}
+      target="_blank"
+      rel="noreferrer"
+      title={label}
+      aria-label={label}
+      className="flex h-10 w-7 items-center justify-center sm:w-9 rounded-sm transition-colors hover:bg-raised"
+    >
+      <img src="/logos/warcraftlogs.png" alt="" className="size-6 shrink-0 object-cover object-left" />
+    </a>
   )
 }

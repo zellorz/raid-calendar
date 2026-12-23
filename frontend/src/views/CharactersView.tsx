@@ -2,7 +2,6 @@ import { useContext } from 'react'
 import ClassName from '../components/ClassName'
 import { CharacterList, NickForm } from '../components/PlayerEditor'
 import { Button } from '../components/ui'
-import { pictureUrl } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { activeCharacters } from '../lib/roster'
 import { formatItemLevel } from '../lib/sheet'
@@ -64,19 +63,13 @@ function GroupCharacter({ character }: { character: Character }) {
   const itemLevel = sheet?.item_level ? `ilvl ${formatItemLevel(sheet.item_level)}` : null
   const details = [level, sheet?.spec, itemLevel].filter(Boolean).join(', ')
   return (
-    <div className="flex items-center gap-3">
-      {sheet?.avatar_id && (
-        <img src={pictureUrl(sheet.avatar_id)} alt="" loading="lazy" className="size-11 rounded" />
-      )}
-      <div className="min-w-0">
-        <ClassName
-          name={character.name}
-          wowClass={character.wow_class}
-          characterId={character.id}
-          hasFace={false}
-        />
-        {details && <p className="text-sm text-muted">{details}</p>}
-      </div>
+    <div className="min-w-0">
+      <ClassName
+        name={character.name}
+        wowClass={character.wow_class}
+        characterId={character.id}
+      />
+      {details && <p className="text-sm text-muted">{details}</p>}
     </div>
   )
 }

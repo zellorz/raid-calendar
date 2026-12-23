@@ -79,7 +79,7 @@ def test_kills_with_other_people(client, db, logs, character):
             "instance": "hyjal_summit",
             "bosses": 1,
             "source": "log",
-            "report": "pug1",
+            "reports": ["pug1"],
         }
     }
     assert list(read_saves(client, character, THIS_WEEK - WEEK)) == ["onyxias_lair"]
@@ -130,10 +130,10 @@ def test_a_new_name_starts_again(client, db, logs, character):
 def test_the_log_arrives_after_blizzard(client, db, character):
     args = (db, character["id"], Instance.ONYXIAS_LAIR, "Onyxia", START)
     kills.add_kill(*args)
-    assert read_saves(client, character)["onyxias_lair"]["report"] is None
+    assert read_saves(client, character)["onyxias_lair"]["reports"] == []
     kills.add_kill(*args, "abc")
     kills.add_kill(*args)
-    assert read_saves(client, character)["onyxias_lair"]["report"] == "abc"
+    assert read_saves(client, character)["onyxias_lair"]["reports"] == ["abc"]
 
 
 def test_raids_of_a_character(client, db, make_raid, character):

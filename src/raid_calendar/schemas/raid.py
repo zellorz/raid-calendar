@@ -209,7 +209,7 @@ class SaveRead(BaseModel):
     instance: Instance
     bosses: int
     source: Literal["raid", "log", "manual"]
-    report: str | None = None  # code in Warcraft Logs, when it comes from there
+    reports: list[str] = []  # codes in Warcraft Logs. A raid can be split in several
 
 
 class SaveWrite(BaseModel):
