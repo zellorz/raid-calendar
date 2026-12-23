@@ -93,7 +93,7 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
           </Block>
         )}
         {absent.length > 0 && (
-          <Block title="Apuntados que no salen en el log">
+          <Block title="Asistentes que no salen en el log">
             <People people={absent} />
             <Check checked={removeAbsent} onChange={setRemoveAbsent}>
               Quitarlos de la raid

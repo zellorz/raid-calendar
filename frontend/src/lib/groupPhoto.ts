@@ -59,41 +59,57 @@ export function getPeople(
 
 export type Placed = Person & {
   x: number // where they stand, in % of the width
-  bottom: number // in % of the height, like the next one
-  scale: number // height of one pixel of the original picture
+  bottom: number // where their feet are, in % of the height
+  size: number // how tall they are, in % of the height
 }
+
+export const SILHOUETTE = { width: 260, height: 560, center: 0.5 }
 
 const HUMAN = 600 // more or less how tall a normal character is in Blizzard's pictures
 
+/** The big ones are still bigger, but only half as much: otherwise they hide everyone else. */
+const relativeSize = ({ picture }: Person) =>
+  Math.min(1.25, Math.max(0.75, Math.sqrt((picture ?? SILHOUETTE).height / HUMAN)))
+
 /** Share the people out in rows, like in a school photo. The result starts with the back row. */
 export function placePeople(people: Person[]): Placed[] {
-  const count = people.length
-  const rowCount = count <= 5 ? 1 : count <= 13 ? 2 : count <= 26 ? 3 : 4
-  const height = [66, 56, 46, 40][rowCount - 1]
-  const step = [0, 17, 13, 11][rowCount - 1]
+  const rowCount = people.length <= 4 ? 1 : people.length <= 13 ? 2 : people.length <= 25 ? 3 : 4
+  const height = [66, 53, 45, 38][rowCount - 1]
+  const step = [0, 21, 15, 12][rowCount - 1]
 
-  const placed: Placed[] = []
+  // The rows behind take the ones left over, so they are never shorter than the front one
+  const rows: Person[][] = []
   let next = 0
   for (let row = 0; row < rowCount; row++) {
-    // The rows behind take the ones left over, so they are never shorter than the front one
-    const size = Math.floor((count - next) / (rowCount - row))
-    const members = people.slice(next, next + size)
+    const size = Math.floor((people.length - next) / (rowCount - row))
+    rows.push(people.slice(next, next + size))
     next += size
-    const gap = Math.min(15, 88 / size)
-    // Nobody right behind someone else
-    const shift = row % 2 === 1 && size % 2 === Math.floor(count / rowCount) % 2 ? gap / 2.5 : 0
-    const line = members.map((person, index) => {
-      // First one in the middle, then one to each side
-      const side = Math.ceil(index / 2) * (index % 2 === 1 ? -1 : 1)
-      const even = size % 2 === 0 ? gap / 2 : 0
-      return {
-        ...person,
-        x: 50 + side * gap + even + shift,
-        bottom: 5 + row * step,
-        scale: (height * 0.94 ** row) / HUMAN,
-      }
-    })
-    placed.unshift(...line.reverse()) // the ones in the middle cover the ones at the sides
   }
-  return placed
+
+  const longest = Math.max(...rows.map((row) => row.length))
+  const gap = Math.min(16, 80 / (longest - 0.5))
+  // Everyone looks out between two of the row in front, so rows take turns: half a step to the side
+  const shifts = rows.map((row, index) => ((row.length + index + rows[0].length) % 2 === 0 ? 0 : gap / 2))
+  const middle = (Math.min(...shifts) + Math.max(...shifts)) / 2
+
+  return rows
+    .flatMap((row, index) =>
+      arrange(row, index === rowCount - 1 && rowCount > 1).map((person, position) => ({
+        ...person,
+        x: 50 + (position - (row.length - 1) / 2) * gap + shifts[index] - middle,
+        bottom: 5 + index * step,
+        size: height * 0.96 ** index * relativeSize(person),
+      })),
+    )
+    .reverse()
+}
+
+/** From left to right. In front, the tall ones go to the sides; in the last row, to the middle. */
+function arrange(row: Person[], tallInMiddle: boolean): Person[] {
+  const bySize = [...row].sort((a, b) => relativeSize(b) - relativeSize(a))
+  if (tallInMiddle) bySize.reverse()
+  const left: Person[] = []
+  const right: Person[] = []
+  bySize.forEach((person, index) => (index % 2 === 0 ? left.push(person) : right.unshift(person)))
+  return [...left, ...right]
 }

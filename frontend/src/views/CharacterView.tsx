@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import ClassName from '../components/ClassName'
+import TalentTrees from '../components/TalentTrees'
 import { Button, ErrorText, Link } from '../components/ui'
 import { api, explain, pictureUrl } from '../lib/api'
 import type { AppData } from '../lib/context'
@@ -16,6 +17,7 @@ import {
   isCosmetic,
   lacksEnchant,
   mainTree,
+  profileLinks,
   statGroups,
 } from '../lib/sheet'
 import type { Picture, Sheet, SheetData, SheetItem } from '../lib/types'
@@ -80,6 +82,21 @@ export default function CharacterView({ characterId, data }: { characterId: numb
             {info?.guild && `, <${info.guild}>`}
           </p>
           {owner && <p className="text-muted">Lo lleva {owner.name}</p>}
+          {info && (
+            <p className="mt-1 flex flex-wrap gap-x-5">
+              {profileLinks(info).map(({ label, url }) => (
+                <a
+                  key={label}
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="py-2 text-accent underline"
+                >
+                  {label}
+                </a>
+              ))}
+            </p>
+          )}
         </div>
         {sheet && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -108,13 +125,14 @@ export default function CharacterView({ characterId, data }: { characterId: numb
       {info && (
         <>
           <Gear data={info} portrait={sheet.portrait} />
-          <div className="grid items-start gap-6 lg:grid-cols-2">
-            <section className={panel}>
-              <h2 className={`${heading} mb-4`}>Stats</h2>
-              <Stats data={info} wowClass={character.wow_class} />
-            </section>
-            <Talents data={info} />
-          </div>
+          <section className={panel}>
+            <h2 className={`${heading} mb-4`}>Stats</h2>
+            <Stats data={info} wowClass={character.wow_class} />
+          </section>
+          <section className={panel}>
+            <h2 className={`${heading} mb-4`}>Talentos</h2>
+            <TalentTrees data={info} />
+          </section>
           <p className="text-muted">
             Blizzard actualiza estos datos cuando el personaje se desconecta del juego.
           </p>
@@ -135,6 +153,7 @@ function Gear({ data, portrait }: { data: SheetData; portrait: Picture | null })
           <Item
             key={slot}
             item={item}
+            hasLevel={data.item_level !== null}
             isOpen={open === slot}
             onToggle={() => setOpen(open === slot ? null : slot)}
           />
@@ -164,7 +183,8 @@ function Gear({ data, portrait }: { data: SheetData; portrait: Picture | null })
       </div>
       <div className="grid gap-x-8 gap-y-1 md:grid-cols-2 xl:grid-cols-[1fr_29rem_1fr]">
         {portrait && (
-          <div className="flex items-center justify-center py-4 md:max-xl:col-span-2 xl:order-2">
+          // As tall as the closed columns, so that opening an item doesn't move the character
+          <div className="flex items-center justify-center self-start py-4 md:max-xl:col-span-2 xl:order-2 xl:h-104">
             <img
               src={pictureUrl(portrait.id)}
               width={portrait.width}
@@ -196,9 +216,9 @@ function Gear({ data, portrait }: { data: SheetData; portrait: Picture | null })
   )
 }
 
-type ItemProps = { item: SheetItem; isOpen: boolean; onToggle: () => void }
+type ItemProps = { item: SheetItem; hasLevel: boolean; isOpen: boolean; onToggle: () => void }
 
-function Item({ item, isOpen, onToggle }: ItemProps) {
+function Item({ item, hasLevel, isOpen, onToggle }: ItemProps) {
   const color = QUALITY_COLOR[item.quality] ?? QUALITY_COLOR.COMMON
   return (
     <li>
@@ -225,7 +245,8 @@ function Item({ item, isOpen, onToggle }: ItemProps) {
           ))}
           {lacksEnchant(item) && <span className="block text-sm text-danger">Sin encantar</span>}
         </span>
-        {item.level !== null && !isCosmetic(item.slot) && (
+        {/* All of them or none */}
+        {hasLevel && !isCosmetic(item.slot) && (
           <span className="shrink-0 pr-2 text-soft tabular-nums">{item.level}</span>
         )}
       </button>
@@ -265,9 +286,9 @@ function Stats({ data, wowClass }: { data: SheetData; wowClass: Parameters<typeo
           </div>
         ))}
       </dl>
-      <div className="gap-x-8 sm:columns-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-x-10 gap-y-6 rounded border border-edge p-5">
         {statGroups(data, wowClass).map((group) => (
-          <div key={group.title} className="mb-5 break-inside-avoid">
+          <div key={group.title}>
             <h3 className="mb-1 font-semibold">{group.title}</h3>
             <dl>
               {group.rows.map((row) => (
@@ -281,43 +302,5 @@ function Stats({ data, wowClass }: { data: SheetData; wowClass: Parameters<typeo
         ))}
       </div>
     </>
-  )
-}
-
-function Talents({ data }: { data: SheetData }) {
-  // The build in use goes first
-  const builds = data.builds
-    .filter((build) => build.trees.length > 0)
-    .sort((a, b) => Number(b.is_active) - Number(a.is_active))
-  return (
-    <section className={panel}>
-      <h2 className={`${heading} mb-4`}>Talentos</h2>
-      {builds.length === 0 && <p className="text-soft">Blizzard no los ha dado.</p>}
-      {builds.map((build, index) => (
-        <div key={index} className="mb-5 last:mb-0">
-          <h3 className="mb-1 flex justify-between gap-4 text-muted">
-            {build.is_active ? 'En uso' : 'La otra spec'}
-          </h3>
-          {build.trees.map((tree) => (
-            <details key={tree.name} className="border-b border-line last:border-b-0">
-              <summary className="min-h-11 cursor-pointer content-center">
-                <span className={tree === mainTree(build.trees) ? 'font-semibold' : 'text-soft'}>
-                  {tree.name}
-                </span>{' '}
-                <strong className="tabular-nums">{tree.points}</strong>
-              </summary>
-              <ul className="flex flex-col gap-3 pb-4 pl-4">
-                {tree.talents.map((talent) => (
-                  <li key={talent.name}>
-                    {talent.name} <span className="text-muted">{talent.rank}</span>
-                    <p className="max-w-prose text-soft">{talent.description}</p>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
-        </div>
-      ))}
-    </section>
   )
 }

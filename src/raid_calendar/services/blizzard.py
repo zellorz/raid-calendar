@@ -31,6 +31,9 @@ STATIC = "static-forever-eu"  # items: the same for everyone
 PORTRAITS = ("main-raw", "main-sd-raw")  # whole body, without background
 NOT_COUNTED = {"SHIRT", "TABARD"}  # worn for looks, so they don't count for the item level
 
+# Written like in the addresses of Warcraft Logs
+RULESETS = {1: "pvp", 2: "normal", 3: "roleplay", 15: "roleplay-pvp"}
+
 # Our name for each stat, and where it is in the answer
 STATS = {
     "health": ("health",),
@@ -195,6 +198,7 @@ def parse_character(profile: dict, equipment: dict, talents: dict, statistics: d
         level=profile["level"],
         race=profile["race"]["name"],
         guild=(profile.get("guild") or {}).get("name"),
+        ruleset=RULESETS.get((profile.get("ruleset") or {}).get("id")),
         item_level=None,
         items=[parse_item(item) for item in equipment.get("equipped_items") or []],
         sets=[
@@ -251,6 +255,7 @@ def parse_build(group: dict) -> TalentBuild:
                 points=tree.get("spent_points", 0),
                 talents=[
                     Talent(
+                        id=talent["talent"]["id"],
                         name=talent["talent"]["name"],
                         rank=talent["talent_rank"],
                         description=(talent.get("spell_tooltip") or {}).get("description") or "",

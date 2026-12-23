@@ -8,7 +8,7 @@ which characters are still free this week, what died and who got the loot.
 - **Raids over several days:** an unfinished raid continues in a second part that keeps the bosses
   already dead.
 - **Saves**, worked out from the bosses killed in each raid. Raids done elsewhere are marked by hand.
-- **Character sheets:** gear, enchants, item level, talents and stats from the Blizzard API.
+- **Character sheets:** gear, enchants, item level, talent trees and stats from the Blizzard API.
 - **Group picture** of every raid, frozen with the clothes of that day once it is over.
 - **Warcraft Logs import:** paste a report link to fill in the bosses killed, wipes, kill times
   and who came, after checking a preview.
@@ -85,3 +85,5 @@ Database backup:
 docker compose -f compose.prod.yaml exec -T db \
   sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > backup.sql.gz
 ```
+
+Data and pictures from other projects are listed in [THIRD_PARTY.md](THIRD_PARTY.md).

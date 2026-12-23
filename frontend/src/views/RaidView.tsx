@@ -39,7 +39,7 @@ export default function RaidView({ raid, data }: Props) {
   const { busy, error, run } = useAction()
 
   async function remove() {
-    if (!window.confirm('¿Borrar esta raid, con sus apuntados y su loot? No se puede deshacer.')) return
+    if (!window.confirm('¿Borrar esta raid, con sus asistentes y su loot? No se puede deshacer.')) return
     if (await run(() => api.deleteRaid(raid.id))) navigate(`/?semana=${raid.week}`)
   }
 
@@ -243,7 +243,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   return (
     <section className={panel}>
       <div className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 className={heading}>Apuntados</h2>
+        <h2 className={heading}>Asistentes</h2>
         <span className="text-soft">
           {roster.count} de {instance.size}
         </span>

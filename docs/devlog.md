@@ -93,6 +93,10 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Caché en la base de datos** (`character_sheets`): una columna `JSONB` con la ficha entera. No se reparte en tablas porque es una copia que nunca se busca por dentro. Si Blizzard falla, se enseña la última copia y se avisa.
 - **`game_items`:** icono y nivel de cada objeto. Casi nunca cambian y mucha gente comparte objetos, así que se guardan para siempre.
 - **Al abrir Personajes** se responde enseguida con lo guardado y, después de responder, se actualizan las fichas viejas (`BackgroundTasks` de FastAPI).
+- **Item level:** desde finales de noviembre la API no lo da en el equipo, y la mitad de los objetos responden 404. Sale de `data/item_levels.json`, sacado de los archivos del juego por [wowsims/forever](https://github.com/wowsims/forever). La API solo se usa para objetos nuevos. Si falta alguno, no se enseña ninguno.
+- **Árbol de talentos:** la API dice qué talentos tienes, pero no dónde van. La posición sale de `frontend/src/data/talents.json`, del mismo proyecto, y se une por el ID del talento, que es el mismo.
+- **Tras un parche del juego:** `scripts/update_game_data.py` rehace los dos archivos.
+- **Enlaces:** en Warcraft Logs, el *ruleset* (pvp, normal, roleplay) va donde antes iba el reino.
 - **«Sin encantar»** solo sale en espalda, pecho, muñecas, manos, pies y arma.
 - **El transmog del retrato** es el del primer outfit guardado en el juego, no el que se lleva puesto. Es un fallo de Blizzard, y la API solo da esa imagen.
 - **Los saves no salen de aquí:** Blizzard no dice nada de Barrow Deeps ni de Hyjal.
@@ -102,7 +106,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Imágenes propias** (tabla `pictures`): Blizzard usa siempre la misma dirección y cambia la imagen de dentro. Se recortan con Pillow, se guardan en WebP (unos 20-40 KB) y su ID es el *hash* del contenido, así que la misma ropa en diez raids ocupa lo de una. `GET /api/pictures/{id}` va sin invitación: una etiqueta `<img>` no puede mandar cabeceras.
 - **Congelada:** a las 5 horas de empezar la raid, `services/raid_photo.py` guarda en `raid_looks` qué imagen llevaba cada uno. Lo ya guardado no cambia. Se hace la próxima vez que alguien abre la web, y se sigue intentando 14 días por si el log llega tarde.
 - **Invitados:** se busca su imagen por nombre y apellido, una sola vez.
-- **Colocación** (`lib/groupPhoto.ts`): tanks delante, casters y healers detrás, de 1 a 4 filas. Los fondos son SVG dibujados aquí (`RaidScene.tsx`).
+- **Colocación** (`lib/groupPhoto.ts`): tanks delante, casters y healers detrás, de 1 a 4 filas. Cada fila mira entre los huecos de la de delante, los altos van a los lados, y las diferencias de tamaño se reducen a la mitad para que los grandes no tapen. Los fondos son SVG dibujados aquí (`RaidScene.tsx`).
 - **Espacio:** las imágenes viejas no se borran. Si la base de datos crece demasiado, se pueden limpiar las que no use nadie.
 
 ## Progreso

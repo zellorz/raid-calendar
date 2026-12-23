@@ -1,7 +1,9 @@
 """Keep a copy of each character sheet, and ask Blizzard again when it gets old."""
 
+import json
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Lock
 
 from pydantic import ValidationError
@@ -22,6 +24,15 @@ logger = logging.getLogger("uvicorn.error")
 OLD_AFTER = timedelta(hours=6)
 RETRY_AFTER = timedelta(hours=1)  # when the last try failed
 REFRESH_BUTTON_EVERY = timedelta(minutes=1)
+
+# Blizzard's API forgot half of the items. These come from the files of the game, and the API is
+# only needed for the ones added later. See scripts/update_game_data.py
+ITEM_LEVELS: dict[int, int] = {
+    int(item_id): level
+    for item_id, level in json.loads(
+        (Path(__file__).parent.parent / "data" / "item_levels.json").read_text()
+    ).items()
+}
 
 _refreshing = Lock()
 
@@ -84,9 +95,13 @@ def update_sheet(db: Session, character: Character, sheet: CharacterSheet | None
 def add_item_details(db: Session, data: SheetData) -> None:
     """Fill in the icon and level of each item, and the average level."""
     ids = {item.item_id for item in data.items}
-    # Without a level the answer was incomplete, so it is worth asking again
-    known = db.scalars(select(GameItem).where(GameItem.id.in_(ids), GameItem.level.is_not(None)))
-    details = {item.id: (item.icon, item.level) for item in known}
+    known = db.scalars(select(GameItem).where(GameItem.id.in_(ids)))
+    # If something was missing in the answer, it is worth asking again
+    details = {
+        item.id: (item.icon, item.level)
+        for item in known
+        if item.icon and (item.level or item.id in ITEM_LEVELS)
+    }
     new = blizzard.fetch_items(sorted(ids - details.keys()))
     if new:
         rows = [{"id": i, "icon": icon, "level": level} for i, (icon, level) in new.items()]
@@ -95,7 +110,8 @@ def add_item_details(db: Session, data: SheetData) -> None:
         db.execute(query.on_conflict_do_update(index_elements=["id"], set_=changes))
     details |= new
     for item in data.items:
-        item.icon, item.level = details.get(item.item_id, (None, None))
+        item.icon, level = details.get(item.item_id, (None, None))
+        item.level = ITEM_LEVELS.get(item.item_id, level)
 
     levels = [item.level for item in data.items if item.slot not in NOT_COUNTED]
     if levels and None not in levels:  # an average with holes would be misleading

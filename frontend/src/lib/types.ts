@@ -167,7 +167,7 @@ export type SheetItem = {
 export type TalentTree = {
   name: string
   points: number
-  talents: { name: string; rank: number; description: string }[]
+  talents: { id: number; name: string; rank: number; description: string }[]
 }
 
 export type SheetData = {
@@ -175,6 +175,7 @@ export type SheetData = {
   level: number
   race: string
   guild: string | null
+  ruleset: string | null
   item_level: number | null
   items: SheetItem[]
   sets: { name: string; active_effects: string[] }[]

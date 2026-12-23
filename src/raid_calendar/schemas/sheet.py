@@ -33,6 +33,7 @@ class SheetSet(BaseModel):
 
 
 class Talent(BaseModel):
+    id: int
     name: str
     rank: int
     description: str
@@ -56,6 +57,7 @@ class SheetData(BaseModel):
     level: int
     race: str
     guild: str | None
+    ruleset: str | None  # in Forever, this is what Warcraft Logs uses instead of a realm
     item_level: float | None
     items: list[SheetItem]
     sets: list[SheetSet]

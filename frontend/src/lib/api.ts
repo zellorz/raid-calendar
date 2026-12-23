@@ -124,6 +124,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const pictureUrl = (id: string) => `/api/pictures/${id}`
 
+/** Item and talent icons, by the name they have in the game. */
+export const iconUrl = (name: string) =>
+  `https://render.worldofwarcraft.com/forever-eu/icons/56/${name}.jpg`
+
 export const api = {
   getMeta: () => request<Meta>('GET', '/meta'),
   getPlayers: () => request<Player[]>('GET', '/players'),

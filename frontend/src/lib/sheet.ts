@@ -55,6 +55,18 @@ export const QUALITY_COLOR: Record<string, string> = {
   HEIRLOOM: '#4fd0ff',
 }
 
+/** The pages of a character in other places. They need the full name. */
+export function profileLinks(data: SheetData): { label: string; url: string }[] {
+  const slug = data.name.toLowerCase().replaceAll(' ', '-')
+  const armory = 'https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/character/'
+  const links = [{ label: 'Armory', url: armory + encodeURIComponent(slug) }]
+  if (data.ruleset) {
+    const logs = `https://forever.warcraftlogs.com/character/eu/${data.ruleset}/`
+    links.push({ label: 'Warcraft Logs', url: logs + encodeURIComponent(data.name) })
+  }
+  return links
+}
+
 type StatRow = { label: string; value: string }
 type StatGroup = { title: string; rows: StatRow[] }
 

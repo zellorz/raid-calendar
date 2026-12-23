@@ -89,7 +89,8 @@ def test_sheet(client, server, character):
     data = sheet["data"]
     assert (data["name"], data["level"], data["race"]) == ("Nerissa Vale", 60, "Undead")
     assert data["guild"] == "The Night Shift"
-    assert data["item_level"] == 60  # the shirt doesn't count
+    assert data["item_level"] == 63.4  # from our own list, and the shirt doesn't count
+    assert data["ruleset"] == "pvp"
     assert data["stats"]["spell_hit"] == 13.3 and data["stats"]["intellect"] == 302
 
     items = {item["slot"]: item for item in data["items"]}
@@ -139,11 +140,21 @@ def test_failure_keeps_the_old_copy(client, db, server, character):
 
 def test_optional_parts_can_be_missing(client, server, character):
     server["missing"] = {"/character-media", "/specializations", "/statistics"}
-    server["levels"] = False
     sheet = client.get(f"/api/characters/{character['id']}/sheet").json()
     data = sheet["data"]
-    assert data["items"] and sheet["portrait"] is None and data["item_level"] is None
+    assert data["items"] and sheet["portrait"] is None
     assert data["builds"] == [] and data["stats"] == {}
+
+
+def test_items_missing_from_our_list(client, db, server, character, monkeypatch):
+    monkeypatch.setattr(sheets, "ITEM_LEVELS", {})
+    url = f"/api/characters/{character['id']}/sheet"
+    server["levels"] = False
+    assert client.get(url).json()["data"]["item_level"] is None
+    # Asked again the next time, in case Blizzard has added them
+    server["levels"] = True
+    make_old(db, character, hours=7)
+    assert client.get(url).json()["data"]["item_level"] == 60
 
 
 def test_unknown_character_and_new_name(client, server, character):
@@ -172,7 +183,7 @@ def test_summaries(client, db, server, character, monkeypatch):
     assert client.get("/api/sheets").json() == []
     client.get(f"/api/characters/{character['id']}/sheet")
     [summary] = client.get("/api/sheets").json()
-    assert (summary["spec"], summary["level"], summary["item_level"]) == ("Arcane", 60, 60)
+    assert (summary["spec"], summary["level"], summary["item_level"]) == ("Arcane", 60, 63.4)
 
     # Saved by a version of the app with other fields: ignored, and asked again
     db.get(CharacterSheet, character["id"]).data = {"name": "Old"}

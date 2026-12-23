@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { pictureUrl } from '../lib/api'
 import { isOver } from '../lib/dates'
-import { getPeople, placePeople, type Placed } from '../lib/groupPhoto'
+import { SILHOUETTE, getPeople, placePeople, type Placed } from '../lib/groupPhoto'
 import { CLASSES } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Player, Raid } from '../lib/types'
@@ -35,45 +35,65 @@ export default function GroupPhoto({ raid, players }: { raid: Raid; players: Pla
 }
 
 function Figure({ person }: { person: Placed }) {
-  const { picture, characterId, name, scale } = person
+  const { picture, characterId, name, wowClass, isMaybe, size } = person
   const { width, height, center } = picture ?? SILHOUETTE
+  const color = wowClass ? CLASSES[wowClass].color : '#a9adb4'
   const style = {
     left: `${person.x}%`,
     bottom: `${person.bottom}%`,
-    height: `${Math.min(height * scale, 92 - person.bottom)}cqh`,
+    // On a phone the box is narrower, and what counts is the width
+    height: `min(${size}cqh, ${size * 0.58}cqw)`,
     aspectRatio: `${width} / ${height}`,
     translate: `${-center * 100}% 0`,
   }
-  const className = `absolute transition-[filter] duration-150 hover:brightness-130 ${person.isMaybe ? 'opacity-45' : ''}`
-  const label = person.isMaybe ? `${name} (quizá)` : name
-  const content = picture ? (
-    <img
-      src={pictureUrl(picture.id)}
-      alt={label}
-      className="size-full drop-shadow-[0_0.5cqh_0.8cqh_rgb(0_0_0/0.55)]"
-    />
-  ) : (
-    <Silhouette label={label} color={person.wowClass ? CLASSES[person.wowClass].color : '#a9adb4'} />
+  // The pointer only finds the body (see below): a staff can reach over the person next to it
+  const className = `group pointer-events-none absolute hover:z-10 focus-visible:z-10 ${isMaybe ? 'opacity-45 hover:opacity-100 focus-visible:opacity-100' : ''}`
+  const content = (
+    <>
+      <span className="block size-full transition-[filter] duration-150 group-hover:brightness-130 group-focus-visible:brightness-130">
+        {picture ? (
+          <img
+            src={pictureUrl(picture.id)}
+            alt=""
+            className="size-full drop-shadow-[0_0.5cqh_0.8cqh_rgb(0_0_0/0.55)]"
+          />
+        ) : (
+          <Silhouette color={color} />
+        )}
+      </span>
+      {/* The name over the head, like in the game */}
+      <span
+        className="absolute bottom-full mb-1 -translate-x-1/2 text-center text-lg leading-tight font-semibold whitespace-nowrap opacity-0 [text-shadow:0_0_3px_#000,0_1px_2px_#000,0_0_6px_#000] group-hover:opacity-100 group-focus-visible:opacity-100"
+        style={{ left: `${center * 100}%`, color }}
+      >
+        {name}
+        {isMaybe && <span className="block text-sm text-ink">Quizá</span>}
+      </span>
+      <span
+        className="pointer-events-auto absolute inset-y-0 aspect-2/5 -translate-x-1/2"
+        style={{ left: `${center * 100}%` }}
+      />
+    </>
   )
-  return characterId ? (
-    <Link to={`/personajes/${characterId}`} title={label} className={className} style={style}>
-      {content}
-    </Link>
-  ) : (
-    <span title={label} className={className} style={style}>
+  if (characterId)
+    return (
+      <Link to={`/personajes/${characterId}`} className={className} style={style}>
+        {content}
+      </Link>
+    )
+  return (
+    <span className={className} style={style}>
       {content}
     </span>
   )
 }
 
-const SILHOUETTE = { width: 260, height: 560, center: 0.5 }
-
 /** Someone without a picture yet: a figure in a hood, with the color of the class. */
-function Silhouette({ label, color }: { label: string; color: string }) {
+function Silhouette({ color }: { color: string }) {
   const cloak =
     'M130 8c-40 6-56 44-52 84 4 20 8 26 2 36-40 16-52 62-56 132-4 90-10 190-20 292h252c-10-102-16-202-20-292-4-70-16-116-56-132-6-10-2-16 2-36 4-40-12-78-52-84z'
   return (
-    <svg viewBox="0 0 260 560" role="img" aria-label={label} className="size-full">
+    <svg viewBox="0 0 260 560" aria-hidden="true" className="size-full">
       <path d={cloak} fill={color} />
       <path d={cloak} fill="#101114" opacity=".68" />
       <path
