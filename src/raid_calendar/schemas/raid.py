@@ -68,6 +68,15 @@ class SignupRead(BaseModel):
     status: SignupStatus
 
 
+class DiscordAnswer(BaseModel):
+    """Someone who only answered in Discord and we don't know who it is."""
+
+    name: str
+    status: SignupStatus
+    role: Role | None
+    wow_class: WowClass | None
+
+
 class GuestWrite(BaseModel):
     name: Name
     role: Role
@@ -189,6 +198,8 @@ class RaidRead(BaseModel):
     log_urls: list[str]  # all the logs added up in this raid
     signups: list[SignupRead]
     guests: list[GuestRead]
+    discord_answers: list[DiscordAnswer]
+    discord_url: str | None  # its event
     kills: list[str]
     boss_logs: list[BossLogItem]
     log_seconds: int | None
@@ -302,4 +313,5 @@ class MetaRead(BaseModel):
     invite_word: str | None
     can_read_logs: bool
     has_sheets: bool
+    has_discord: bool
     instances: list[InstanceRead]

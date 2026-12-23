@@ -1,11 +1,13 @@
+import { useContext } from 'react'
 import CharacterFace from '../components/CharacterFace'
 import WeekHeader from '../components/WeekHeader'
 import ClassName from '../components/ClassName'
 import { ErrorText } from '../components/ui'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { INSTANCE_BG, ROLE_LABEL, activeCharacters, findSave, saveLabel } from '../lib/roster'
+import { INSTANCE_BG, ROLE_LABEL, findSave, raidCharacters, saveLabel } from '../lib/roster'
 import type { Character, Instance } from '../lib/types'
+import { SheetsContext } from '../lib/sheetsContext'
 import { useAction } from '../lib/useAction'
 
 const cell = 'border-b border-line px-1.5 py-2.5 text-left group-last:border-b-0 sm:px-4'
@@ -14,8 +16,9 @@ const wide = 'hidden sm:table-cell' // on a phone, only the character and its sa
 export default function SavesView({ data }: { data: AppData }) {
   const { meta, players, me, week, refresh } = data
   const { busy, error, run } = useAction()
+  const sheets = useContext(SheetsContext)
   const rows = players.flatMap((player) =>
-    activeCharacters(player).map((character) => ({ player, character })),
+    raidCharacters(player, sheets.byId).map((character) => ({ player, character })),
   )
 
   function changeSave(character: Character, instance: Instance, bosses: number) {

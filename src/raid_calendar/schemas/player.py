@@ -33,10 +33,20 @@ class PlayerCreate(PlayerWrite):
     device_id: str = Field(min_length=16, max_length=64)
 
 
+class DiscordWrite(BaseModel):
+    discord_id: str | None = Field(pattern=r"^\d{15,22}$")  # null disconnects it
+
+
+class DiscordUser(BaseModel):
+    id: str
+    name: str
+
+
 class PlayerRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
     created_at: datetime
+    discord_id: str | None
     characters: list[CharacterRead]

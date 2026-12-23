@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { api } from '../lib/api'
-import { ROLES, ROLE_LABEL, activeCharacters, findSave } from '../lib/roster'
+import { ROLES, ROLE_LABEL, activeCharacters, findSave, raidCharacters } from '../lib/roster'
+import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Player, Raid, Role, Save, Status } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import CharacterFace from './CharacterFace'
@@ -16,14 +17,16 @@ type Props = {
   large?: boolean
 }
 
-/** The answer of the person using this browser. Before answering, one button for each of their
- * characters; afterwards only the answer, with the rest behind "Editar". */
+/** The answer of the person using this browser. Before answering, their characters, each one with its
+ * buttons; afterwards only the answer, with the rest behind "Editar". Whoever can't come says
+ * nothing. A "no" can still arrive from Discord, and here it is the same as not answering. */
 export default function SignupPanel({ raid, me, saves, onChange, large = false }: Props) {
   const { busy, error, run } = useAction()
   const [isEditing, setIsEditing] = useState(false)
-  const characters = activeCharacters(me)
-  const signup = raid.signups.find((s) => s.player_id === me.id)
-  const signed = characters.find((c) => c.id === signup?.character_id)
+  const sheets = useContext(SheetsContext)
+  const characters = raidCharacters(me, sheets.byId)
+  const signup = raid.signups.find((s) => s.player_id === me.id && s.status !== 'no')
+  const signed = activeCharacters(me).find((c) => c.id === signup?.character_id)
 
   // A save matters only when it comes from another raid, not from this one or its first part
   const hasSave = (character: Character) =>
@@ -32,6 +35,17 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
     findSave(saves, character.id, raid.instance) !== undefined
   const free = characters.find((c) => !hasSave(c))
 
+  if (characters.length === 0 && activeCharacters(me).length > 0) {
+    return (
+      <p className="text-soft">
+        A las raids van los de nivel 60. Si acabas de subir,{' '}
+        <Link to={`/personajes/${activeCharacters(me)[0].id}`} className="text-accent underline">
+          abre su ficha
+        </Link>{' '}
+        para que se actualice.
+      </p>
+    )
+  }
   if (characters.length === 0) {
     return (
       <p className="text-soft">
@@ -44,17 +58,15 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
     )
   }
 
-  function send(status: Status, character?: Character, role?: Role) {
+  const change = (action: () => Promise<unknown>) =>
     void run(async () => {
-      await api.setSignup(
-        raid.id,
-        me.id,
-        status === 'no' ? { status } : { status, character_id: character!.id, role },
-      )
+      await action()
       await onChange()
       setIsEditing(false)
     })
-  }
+
+  const send = (status: Status, character: Character, role?: Role) =>
+    change(() => api.setSignup(raid.id, me.id, { status, character_id: character.id, role }))
 
   const warning = signup?.status === 'yes' && signed && hasSave(signed) && (
     <p className="text-accent">
@@ -63,34 +75,31 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
     </p>
   )
 
-  if (signup && !isEditing && (signed || signup.status === 'no')) {
+  if (signup && signed && !isEditing) {
+    const answer = ANSWER[signup.status === 'yes' ? 'yes' : 'maybe']
     return (
       <div className="flex flex-col gap-3">
         <div
-          className={`flex items-center gap-3 rounded border-l-4 bg-raised py-2.5 pr-3 pl-3.5 ${ANSWER[signup.status].border}`}
+          className={`flex items-center gap-3 rounded border-l-4 bg-raised py-2.5 pr-3 pl-3.5 ${answer.border}`}
         >
-          {signed && signup.status !== 'no' && (
-            <CharacterFace
-              characterId={signed.id}
-              wowClass={signed.wow_class}
-              className={large ? 'size-14' : 'size-11'}
-            />
-          )}
+          <CharacterFace
+            characterId={signed.id}
+            wowClass={signed.wow_class}
+            className={large ? 'size-14' : 'size-11'}
+          />
           <div className="min-w-0 grow leading-tight">
-            <p className={`font-semibold ${ANSWER[signup.status].text}`}>
-              {ANSWER[signup.status].label}
+            <p className={`font-semibold ${answer.text}`}>
+              {answer.label}
             </p>
-            {signed && signup.status !== 'no' && (
-              <p className="flex flex-wrap items-center gap-x-3">
-                <ClassName
-                  name={signed.name}
-                  wowClass={signed.wow_class}
-                  hasLink={false}
-                  className="font-semibold"
-                />
-                <RoleName role={signup.role ?? signed.role} />
-              </p>
-            )}
+            <p className="flex flex-wrap items-center gap-x-3">
+              <ClassName
+                name={signed.name}
+                wowClass={signed.wow_class}
+                hasLink={false}
+                className="font-semibold"
+              />
+              <RoleName role={signup.role ?? signed.role} />
+            </p>
           </div>
           <Button onClick={() => setIsEditing(true)}>Editar</Button>
         </div>
@@ -101,96 +110,99 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Apúntate con un personaje">
+      <ul className="flex flex-col gap-2">
         {characters.map((character) => {
-          const isGoing = signup?.status === 'yes' && signed?.id === character.id
+          const answer = signed?.id === character.id ? signup : undefined
           return (
-            <button
+            <li
               key={character.id}
-              type="button"
-              disabled={busy}
-              aria-pressed={isGoing}
-              onClick={() => send('yes', character)}
-              className={`flex items-center gap-3 rounded py-1.5 pr-4 pl-1.5 text-left transition-colors disabled:opacity-50 ${
-                large ? 'w-full' : ''
-              } ${
-                isGoing
-                  ? 'bg-raised outline-2 -outline-offset-2 outline-accent'
-                  : 'border border-accent hover:bg-raised'
-              }`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded border border-line bg-ground p-2.5"
             >
               <CharacterFace
                 characterId={character.id}
                 wowClass={character.wow_class}
                 className={large ? 'size-14' : 'size-11'}
               />
-              <span className="leading-tight">
+              <div className="min-w-32 grow basis-0 leading-tight">
                 <ClassName
                   name={character.name}
                   wowClass={character.wow_class}
                   hasLink={false}
                   className="font-semibold"
                 />
-                <span className="flex items-center gap-x-1.5">
-                  <RoleName role={isGoing && signup.role ? signup.role : character.role} />
+                <p className="flex items-center gap-x-1.5">
+                  <RoleName role={answer?.role ?? character.role} />
                   {hasSave(character) && <span className="text-accent">, con save</span>}
-                </span>
-              </span>
-            </button>
+                </p>
+              </div>
+              <div className="flex gap-2 max-sm:w-full max-sm:*:grow">
+                {(['yes', 'maybe'] as const).map((status) => (
+                  <Button
+                    key={status}
+                    // Yellow is for what to do next, so once answered only the choice stands out
+                    variant={
+                      answer?.status === status
+                        ? 'selected'
+                        : status === 'yes' && !signup
+                          ? 'primary'
+                          : 'secondary'
+                    }
+                    aria-pressed={answer?.status === status}
+                    aria-label={`${status === 'yes' ? 'Voy' : 'Quizá'} con ${character.name}`}
+                    disabled={busy}
+                    onClick={() => send(status, character, answer?.role ?? undefined)}
+                  >
+                    {status === 'yes' ? 'Voy' : 'Quizá'}
+                  </Button>
+                ))}
+              </div>
+            </li>
           )
         })}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant={signup?.status === 'maybe' ? 'selected' : 'secondary'}
-          aria-pressed={signup?.status === 'maybe'}
-          disabled={busy}
-          onClick={() => send('maybe', signed ?? free ?? characters[0])}
-        >
-          Quizá
-        </Button>
-        <Button
-          variant={signup?.status === 'no' ? 'selected' : 'secondary'}
-          aria-pressed={signup?.status === 'no'}
-          disabled={busy}
-          onClick={() => send('no')}
-        >
-          No puedo
-        </Button>
-        {signup && signed && (
-          <label className="flex items-center gap-2 text-muted">
-            Rol
-            <select
-              aria-label="Tu rol"
-              className={`${fieldClass} w-auto!`}
-              value={signup.role ?? signed.role}
-              disabled={busy}
-              onChange={(event) => send(signup.status, signed, event.target.value as Role)}
-            >
-              {ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {ROLE_LABEL[role]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {isEditing && (
-          <Button className="ml-auto" onClick={() => setIsEditing(false)}>
-            Cerrar
+      </ul>
+      {signup && (
+        <div className="flex flex-wrap items-center gap-2">
+          {signed && (
+            <label className="flex items-center gap-2 text-muted">
+              Rol
+              <select
+                aria-label="Tu rol"
+                className={`${fieldClass} w-auto!`}
+                value={signup.role ?? signed.role}
+                disabled={busy}
+                onChange={(event) => send(signup.status, signed, event.target.value as Role)}
+              >
+                {ROLES.map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_LABEL[role]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() => change(() => api.deleteSignup(raid.id, me.id))}
+          >
+            Quitarme
           </Button>
-        )}
-      </div>
+          {isEditing && (
+            <Button className="ml-auto" onClick={() => setIsEditing(false)}>
+              Cerrar
+            </Button>
+          )}
+        </div>
+      )}
       {warning}
       <ErrorText>{error}</ErrorText>
     </div>
   )
 }
 
-const ANSWER: Record<Status, { label: string; text: string; border: string }> = {
+const ANSWER = {
   yes: { label: 'Apuntado', text: 'text-[#3ddc3d]', border: 'border-[#3ddc3d]' },
   maybe: { label: 'Quizá vengas', text: 'text-accent', border: 'border-accent' },
-  no: { label: 'No puedes venir', text: 'text-soft', border: 'border-edge' },
 }
 
 function RoleName({ role }: { role: Role }) {

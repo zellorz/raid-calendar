@@ -14,6 +14,7 @@ os.environ["ADMIN_KEY"] = ADMIN_KEY
 # No test may call the real Warcraft Logs or Blizzard
 os.environ["WCL_CLIENT_ID"] = "test-client"
 os.environ["WCL_CLIENT_SECRET"] = "test-secret"
+os.environ["RAID_HELPER_KEY"] = ""  # nor create events in a real Discord
 os.environ["BLIZZARD_CLIENT_ID"] = "test-client"
 os.environ["BLIZZARD_CLIENT_SECRET"] = "test-secret"
 
@@ -51,9 +52,10 @@ def db():
 @pytest.fixture(autouse=True)
 def no_background(monkeypatch):
     """What runs after answering uses its own database session, out of reach of the tests."""
-    from raid_calendar.services import kills
+    from raid_calendar.services import kills, raid_helper
 
     monkeypatch.setattr(kills, "refresh_kills", lambda: None)
+    monkeypatch.setattr(raid_helper, "refresh", lambda raid_id=None: None)
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 import { formatFight } from './dates'
-import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, WowClass } from './types'
+import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Status, WowClass } from './types'
 
 export const ROLES: Role[] = ['tank', 'healer', 'dps', 'flex']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -39,7 +39,13 @@ export const INSTANCE_TEXT: Record<InstanceSlug, string> = {
   onyxias_lair: 'text-onyxia',
 }
 
+const MAX_LEVEL = 60
+
 export const activeCharacters = (player: Player) => player.characters.filter((c) => !c.is_archived)
+
+/** The ones to bring to a raid: level 60. Without a sheet we don't know the level, so they count. */
+export const raidCharacters = (player: Player, sheets: Map<number, SheetSummary>) =>
+  activeCharacters(player).filter((c) => (sheets.get(c.id)?.level ?? MAX_LEVEL) >= MAX_LEVEL)
 
 export function allCharacters(players: Player[]): Map<number, Character> {
   return new Map(players.flatMap((player) => player.characters.map((c) => [c.id, c])))
@@ -51,7 +57,7 @@ export type Member = {
   wowClass?: WowClass | null
   playerId?: number
   characterId?: number
-  guestId?: number
+  guestId?: number // without any of the three, it is someone who only answered in Discord
 }
 
 export type RoleGroup = { role: Role | null; members: Member[] }
@@ -63,38 +69,44 @@ const MAIN_ROLES: (Role | null)[] = ['tank', 'healer', 'dps'] // these show even
 /** Group the people who said yes, plus the guests, by role. */
 export function getRoster(raid: Raid, players: Player[]) {
   const characters = allCharacters(players)
+  const membersOf = (
+    matches: (entry: { role: Role | null }) => boolean,
+    status: Status = 'yes',
+  ): Member[] => [
+    ...raid.signups
+      .filter((signup) => signup.status === status && matches(signup))
+      .map((signup) => {
+        const character = characters.get(signup.character_id ?? 0)
+        return {
+          key: `p${signup.player_id}`,
+          name: character?.name ?? '?',
+          wowClass: character?.wow_class,
+          playerId: signup.player_id,
+          characterId: signup.character_id ?? undefined,
+        }
+      }),
+    // A guest always comes: whoever adds one already knows
+    ...raid.guests
+      .filter((guest) => status === 'yes' && matches(guest))
+      .map((guest) => ({
+        key: `g${guest.id}`,
+        name: guest.name,
+        wowClass: guest.wow_class,
+        guestId: guest.id,
+      })),
+    ...raid.discord_answers
+      .filter((answer) => answer.status === status && matches(answer))
+      .map((answer) => ({ key: `d${answer.name}`, name: answer.name, wowClass: answer.wow_class })),
+  ]
   // The last group is for guests imported from a log that didn't say their role
   const groups: RoleGroup[] = [...ROLES, null].map((role) => {
-    const members: Member[] = [
-      ...raid.signups
-        .filter((signup) => signup.status === 'yes' && signup.role === role)
-        .map((signup) => {
-          const character = characters.get(signup.character_id ?? 0)
-          return {
-            key: `p${signup.player_id}`,
-            name: character?.name ?? '?',
-            wowClass: character?.wow_class,
-            playerId: signup.player_id,
-            characterId: signup.character_id ?? undefined,
-          }
-        }),
-      ...raid.guests
-        .filter((guest) => guest.role === role)
-        .map((guest) => ({ key: `g${guest.id}`, name: guest.name, wowClass: guest.wow_class, guestId: guest.id })),
-    ]
+    const members = membersOf((entry) => entry.role === role)
     return { role, members }
   })
-  const namesOf = (status: 'maybe' | 'no') =>
-    raid.signups
-      .filter((signup) => signup.status === status)
-      .map((signup) => players.find((player) => player.id === signup.player_id)?.name ?? '?')
-  const answered = new Set(raid.signups.map((signup) => signup.player_id))
   return {
     groups: groups.filter((group) => group.members.length > 0 || MAIN_ROLES.includes(group.role)),
     count: groups.reduce((total, group) => total + group.members.length, 0),
-    maybe: namesOf('maybe'),
-    no: namesOf('no'),
-    pending: players.filter((player) => !answered.has(player.id)).map((player) => player.name),
+    maybe: membersOf(() => true, 'maybe'),
   }
 }
 

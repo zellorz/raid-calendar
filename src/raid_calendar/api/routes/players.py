@@ -1,18 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
-from raid_calendar.models import Character, CharacterKill, Player
+from raid_calendar.models import Character, CharacterKill, DiscordSignup, Player
 from raid_calendar.schemas.player import (
     CharacterRead,
     CharacterWrite,
+    DiscordUser,
+    DiscordWrite,
     PlayerCreate,
     PlayerRead,
     PlayerWrite,
 )
-from raid_calendar.services import blizzard
+from raid_calendar.services import blizzard, raid_helper
 from raid_calendar.services.blizzard import BlizzardError
 
 router = APIRouter(tags=["players"])
@@ -80,6 +82,38 @@ def rename_player(player_id: int, data: PlayerWrite, db: DbSession) -> PlayerRea
     player = get_player(db, player_id)
     player.name = data.name
     commit_unique_name(db)
+    return PlayerRead.model_validate(player)
+
+
+@router.get("/discord/users", dependencies=[Depends(require_admin)])
+def list_discord_users(db: DbSession) -> list[DiscordUser]:
+    """Who has answered in Discord and is not connected with anyone here yet."""
+    connected = select(Player.discord_id).where(Player.discord_id.is_not(None))
+    query = (
+        select(DiscordSignup)
+        .where(DiscordSignup.user_id.is_not(None), DiscordSignup.user_id.not_in(connected))
+        .order_by(DiscordSignup.synced_at)
+    )
+    names = {row.user_id: row.name for row in db.scalars(query)}  # the latest name wins
+    users = [DiscordUser(id=user_id, name=name) for user_id, name in names.items()]
+    return sorted(users, key=lambda user: user.name.lower())
+
+
+@router.put("/players/{player_id}/discord", dependencies=[Depends(require_admin)])
+def connect_discord(
+    player_id: int, data: DiscordWrite, db: DbSession, background: BackgroundTasks
+) -> PlayerRead:
+    """Say who a player is in Discord."""
+    player = get_player(db, player_id)
+    player.discord_id = data.discord_id
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "That Discord user is already connected"
+        ) from error
+    background.add_task(raid_helper.refresh_all)
     return PlayerRead.model_validate(player)
 
 

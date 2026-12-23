@@ -19,8 +19,9 @@ export default function CharacterFace({ characterId, wowClass, className = 'size
   const color = wowClass ? CLASSES[wowClass].color : '#8b8f98'
   return (
     <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded ${className}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded border-2 ${className}`}
       style={{
+        borderColor: color, // like the quality of an item
         backgroundColor: '#15161a',
         backgroundImage: `radial-gradient(circle at 50% 30%, ${color}a0, ${color}1a 85%)`,
       }}

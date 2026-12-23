@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import BossGrid from '../components/BossGrid'
 import BossList from '../components/BossList'
 import CharacterFace from '../components/CharacterFace'
@@ -19,7 +19,7 @@ import {
   INSTANCE_TEXT,
   ROLES,
   ROLE_LABEL,
-  activeCharacters,
+  raidCharacters,
   allCharacters,
   deadBosses,
   getRoster,
@@ -29,6 +29,7 @@ import {
   type Member,
 } from '../lib/roster'
 import { navigate } from '../lib/router'
+import { SheetsContext } from '../lib/sheetsContext'
 import type { Instance, LogPreview, LootImportResult, Raid, Role, WowClass } from '../lib/types'
 import { useAction } from '../lib/useAction'
 
@@ -38,6 +39,7 @@ export default function RaidView({ raid, data }: Props) {
   const { meta, players, me, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
   const over = isOver(raid.starts_at)
+  const isClosed = raid.log_urls.length > 0 // with a log it is history: only the admin changes it
   const creator = players.find((player) => player.id === raid.created_by_id)
   const [isEditing, setIsEditing] = useState(false)
   const { busy, error, run } = useAction()
@@ -65,7 +67,19 @@ export default function RaidView({ raid, data }: Props) {
           {creator && <p className="text-muted">Creada por {creator.name}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setIsEditing(true)}>Editar</Button>
+          {raid.discord_url && !over && (
+            <a
+              href={raid.discord_url}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-11 items-center rounded border border-edge px-4 transition-colors hover:bg-raised"
+            >
+              Ver en Discord
+            </a>
+          )}
+          {(!isClosed || meta.is_admin) && (
+            <Button onClick={() => setIsEditing(true)}>Editar</Button>
+          )}
           {meta.is_admin && (
             <Button variant="danger" disabled={busy} onClick={() => void remove()}>
               Borrar
@@ -102,7 +116,7 @@ export default function RaidView({ raid, data }: Props) {
             <Bosses raid={raid} data={data} instance={instance} />
           </div>
           <div className="max-lg:order-5">
-            <Loot raid={raid} refresh={refresh} />
+            <Loot raid={raid} refresh={refresh} canClear={!isClosed || meta.is_admin} />
           </div>
         </div>
         <div className="flex flex-col gap-6 max-lg:contents">
@@ -226,6 +240,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
 
 function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   const { players, me, refresh } = data
+  const sheets = useContext(SheetsContext)
   const roster = getRoster(raid, players)
   const over = isOver(raid.starts_at)
   const [guestName, setGuestName] = useState('')
@@ -239,7 +254,10 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   )
   // Yourself you sign up with the big button, until the raid is over
   const available = players.filter(
-    (player) => !going.has(player.id) && (over || player.id !== me.id),
+    (player) =>
+      !going.has(player.id) &&
+      (over || player.id !== me.id) &&
+      raidCharacters(player, sheets.byId).length > 0,
   )
   const camePreviously = [...allCharacters(players).values()].filter((character) =>
     raid.earlier_character_ids.includes(character.id),
@@ -298,8 +316,11 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                       characterId={member.characterId}
                     />
                     {member.guestId && <span className="text-muted">(invitado)</span>}
+                    {!member.guestId && !member.playerId && (
+                      <span className="text-muted">(en Discord)</span>
+                    )}
                   </span>
-                  {canEdit && (
+                  {canEdit && (member.guestId || member.playerId) && (
                     <>
                       <select
                         aria-label={`Rol de ${member.name}`}
@@ -337,14 +358,20 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             </ul>
           </div>
         ))}
-        {(['maybe', 'no'] as const).map(
-          (status) =>
-            roster[status].length > 0 && (
-              <div key={status}>
-                <h3 className="text-muted">{status === 'maybe' ? 'Quizá' : 'No pueden'}</h3>
-                <p className="wrap-anywhere">{roster[status].join(', ')}</p>
-              </div>
-            ),
+        {roster.maybe.length > 0 && (
+          <div>
+            <h3 className="text-muted">Quizá</h3>
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              {roster.maybe.map((member) => (
+                <ClassName
+                  key={member.key}
+                  name={member.name}
+                  wowClass={member.wowClass}
+                  characterId={member.characterId}
+                />
+              ))}
+            </p>
+          </div>
         )}
         {camePreviously.length > 0 && (
           <div>
@@ -361,13 +388,6 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             </p>
           </div>
         )}
-        {!over && roster.pending.length > 0 && (
-          <div>
-            <h3 className="text-muted">Por contestar</h3>
-            <p className="wrap-anywhere">{roster.pending.join(', ')}</p>
-          </div>
-        )}
-
         {canEdit && (
           <div className="flex flex-col gap-3 border-t border-line pt-4">
             <Field label={over ? 'Añadir a alguien que vino' : 'Apuntar a otra persona del grupo'}>
@@ -387,7 +407,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                 <option value="">Elige personaje</option>
                 {available.map((player) => (
                   <optgroup key={player.id} label={player.name}>
-                    {activeCharacters(player).map((character) => (
+                    {raidCharacters(player, sheets.byId).map((character) => (
                       <option key={character.id} value={character.id}>
                         {character.name} ({ROLE_LABEL[character.role]})
                       </option>
@@ -538,7 +558,7 @@ function LogLink({ raid, data }: Props) {
   )
 }
 
-function Loot({ raid, refresh }: SectionProps) {
+function Loot({ raid, refresh, canClear }: SectionProps & { canClear: boolean }) {
   const [isImporting, setIsImporting] = useState(false)
   const [result, setResult] = useState<LootImportResult | null>(null)
   const { busy, error, run } = useAction()
@@ -548,7 +568,7 @@ function Loot({ raid, refresh }: SectionProps) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 className={heading}>Loot</h2>
         <div className="flex gap-2">
-          {raid.loot.length > 0 && (
+          {raid.loot.length > 0 && canClear && (
             <Button
               variant="danger"
               disabled={busy}

@@ -182,6 +182,19 @@ def test_unknown_character_and_new_name(client, server, character):
     assert rename("nerissa-vale")["data"]["name"] == "Nerissa Vale"
 
 
+def test_only_level_60_can_raid(client, db, server, character, make_raid):
+    client.get(f"/api/characters/{character['id']}/sheet")
+    url = f"/api/raids/{make_raid()['id']}/signups/{character['player_id']}"
+    body = {"status": "yes", "character_id": character["id"]}
+    assert client.put(url, json=body).status_code == 200
+
+    sheet = db.get(CharacterSheet, character["id"])
+    sheet.data = sheet.data | {"level": 59}
+    db.commit()
+    assert client.put(url, json=body).status_code == 422
+    assert client.put(url, json={"status": "no"}).status_code == 200
+
+
 def test_class_comes_from_blizzard(client, server, make_player):
     player, _ = make_player("Nerea")
     url = f"/api/players/{player['id']}/characters"

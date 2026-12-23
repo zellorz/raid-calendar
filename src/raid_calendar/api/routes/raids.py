@@ -1,13 +1,13 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from raid_calendar.api.deps import DbSession, require_admin
+from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
 from raid_calendar.api.routes.players import get_character, get_player
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
@@ -28,6 +28,7 @@ from raid_calendar.models import (
 )
 from raid_calendar.schemas.raid import (
     BossLogItem,
+    DiscordAnswer,
     GuestWrite,
     KillsWrite,
     LogApply,
@@ -44,8 +45,10 @@ from raid_calendar.schemas.raid import (
     RaidUpdate,
     SignupWrite,
 )
+from raid_calendar.services import raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
 from raid_calendar.services.log_import import add_pulls, match_log, summarize
+from raid_calendar.services.sheets import can_raid
 from raid_calendar.services.warcraft_logs import (
     LogError,
     fetch_fights,
@@ -70,6 +73,23 @@ def get_raid(db: Session, raid_id: int) -> Raid:
     return raid
 
 
+def tell_discord(raid_id: int, background: BackgroundTasks) -> None:
+    """For the routes that change something that also shows in Discord."""
+    background.add_task(raid_helper.refresh, raid_id)
+
+
+TellDiscord = Depends(tell_discord)
+
+
+def keep_history(raid_id: int, db: DbSession, admin: IsAdmin) -> None:
+    """For the routes that change what happened. With a log the raid is history: only the admin."""
+    if not admin and get_raid(db, raid_id).has_log:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This raid is closed")
+
+
+KeepHistory = Depends(keep_history)
+
+
 def to_aware(local: datetime) -> datetime:
     """Attach the group's time zone to a time typed in the form."""
     return local.replace(tzinfo=ZoneInfo(settings.timezone))
@@ -78,6 +98,30 @@ def to_aware(local: datetime) -> datetime:
 def read_raid(db: Session, raid: Raid) -> RaidRead:
     db.refresh(raid)  # reload it with the rows that were just changed
     return raid_to_read(raid)
+
+
+def discord_answers(raid: Raid) -> list[DiscordAnswer]:
+    """The answers given in Discord by people who are not in the raid here."""
+    if not raid.discord_signups:
+        return []
+    here = {signup.player.discord_id for signup in raid.signups}
+    found = [
+        (row.name, raid_helper.to_answer(row.class_name, row.spec_name))
+        for row in raid.discord_signups
+        if row.user_id is not None and row.user_id not in here
+    ]
+    return [
+        DiscordAnswer(name=name, status=answer.status, role=answer.role, wow_class=answer.wow_class)
+        for name, answer in found
+        if answer
+    ]
+
+
+def discord_url(raid: Raid) -> str | None:
+    if not raid.discord_event_id or not raid_helper.is_configured():
+        return None
+    server, channel = settings.discord_server_id, settings.discord_channel_id
+    return f"https://discord.com/channels/{server}/{channel}/{raid.discord_event_id}"
 
 
 def raid_to_read(raid: Raid) -> RaidRead:
@@ -95,6 +139,8 @@ def raid_to_read(raid: Raid) -> RaidRead:
         or [url for url in [raid.log_url] if url],
         signups=raid.signups,
         guests=raid.guests,
+        discord_answers=discord_answers(raid),
+        discord_url=discord_url(raid),
         kills=raid.kills,
         boss_logs=raid.boss_logs,
         log_seconds=raid.log_seconds,
@@ -137,7 +183,7 @@ def replace_kills(raid: Raid, bosses: set[str]) -> None:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_raid(data: RaidCreate, db: DbSession) -> RaidRead:
+def create_raid(data: RaidCreate, db: DbSession, background: BackgroundTasks) -> RaidRead:
     if data.player_id is not None:
         get_player(db, data.player_id)
     raid = Raid(
@@ -148,6 +194,7 @@ def create_raid(data: RaidCreate, db: DbSession) -> RaidRead:
     )
     db.add(raid)
     db.commit()
+    tell_discord(raid.id, background)
     return read_raid(db, raid)
 
 
@@ -156,7 +203,7 @@ def read_one(raid_id: int, db: DbSession) -> RaidRead:
     return raid_to_read(get_raid(db, raid_id))
 
 
-@router.patch("/{raid_id}")
+@router.patch("/{raid_id}", dependencies=[KeepHistory, TellDiscord])
 def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
     if data.starts_at is not None:
@@ -178,7 +225,9 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
 
 
 @router.post("/{raid_id}/continue", status_code=status.HTTP_201_CREATED)
-def continue_raid(raid_id: int, data: RaidContinue, db: DbSession) -> RaidRead:
+def continue_raid(
+    raid_id: int, data: RaidContinue, db: DbSession, background: BackgroundTasks
+) -> RaidRead:
     """Save what died so far and create the raid of the next day. People sign up again."""
     raid = get_raid(db, raid_id)
     if raid.continued_by:
@@ -187,7 +236,9 @@ def continue_raid(raid_id: int, data: RaidContinue, db: DbSession) -> RaidRead:
     check_order(raid.starts_at, starts_at)
     if data.player_id is not None:
         get_player(db, data.player_id)
-    replace_kills(raid, data.bosses)
+    # What the log saw stays, whatever the form says
+    seen = {kill.boss for kill in raid.kills} if raid.has_log else set()
+    replace_kills(raid, data.bosses | seen)
     following = Raid(
         instance=raid.instance,
         starts_at=starts_at,
@@ -197,6 +248,7 @@ def continue_raid(raid_id: int, data: RaidContinue, db: DbSession) -> RaidRead:
     )
     db.add(following)
     db.commit()
+    tell_discord(following.id, background)
     return read_raid(db, following)
 
 
@@ -205,12 +257,16 @@ def continue_raid(raid_id: int, data: RaidContinue, db: DbSession) -> RaidRead:
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_admin)],
 )
-def delete_raid(raid_id: int, db: DbSession) -> None:
-    db.delete(get_raid(db, raid_id))
+def delete_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> None:
+    raid = get_raid(db, raid_id)
+    if raid.discord_event_id:
+        background.add_task(raid_helper.delete_event, raid.discord_event_id)
+    db.delete(raid)
     db.commit()
 
 
 def save_answer(db: Session, raid_id: int, player_id: int, **answer) -> None:
+    answer["updated_at"] = datetime.now(UTC)
     # Upsert: a double tap on the button cannot create two answers
     db.execute(
         insert(Signup)
@@ -219,7 +275,7 @@ def save_answer(db: Session, raid_id: int, player_id: int, **answer) -> None:
     )
 
 
-@router.put("/{raid_id}/signups/{player_id}")
+@router.put("/{raid_id}/signups/{player_id}", dependencies=[KeepHistory, TellDiscord])
 def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -> RaidRead:
     """Create or change the answer of a player."""
     raid, player = get_raid(db, raid_id), get_player(db, player_id)
@@ -232,6 +288,8 @@ def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -
             raise HTTPException(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "That character belongs to someone else"
             )
+        if not can_raid(db, character):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Only level 60 can raid")
         character_id, role = character.id, data.role or character.role
 
     save_answer(db, raid.id, player.id, status=data.status, character_id=character_id, role=role)
@@ -239,7 +297,7 @@ def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -
     return read_raid(db, raid)
 
 
-@router.delete("/{raid_id}/signups/{player_id}")
+@router.delete("/{raid_id}/signups/{player_id}", dependencies=[KeepHistory, TellDiscord])
 def delete_signup(raid_id: int, player_id: int, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
     signup = db.scalar(
@@ -251,7 +309,11 @@ def delete_signup(raid_id: int, player_id: int, db: DbSession) -> RaidRead:
     return read_raid(db, raid)
 
 
-@router.post("/{raid_id}/guests", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{raid_id}/guests",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[KeepHistory, TellDiscord],
+)
 def add_guest(raid_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
     db.add(Guest(raid_id=raid.id, name=data.name, role=data.role, wow_class=data.wow_class))
@@ -259,7 +321,7 @@ def add_guest(raid_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
     return read_raid(db, raid)
 
 
-@router.put("/{raid_id}/guests/{guest_id}")
+@router.put("/{raid_id}/guests/{guest_id}", dependencies=[KeepHistory, TellDiscord])
 def update_guest(raid_id: int, guest_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
     guest = db.get(Guest, guest_id)
@@ -272,7 +334,7 @@ def update_guest(raid_id: int, guest_id: int, data: GuestWrite, db: DbSession) -
     return read_raid(db, raid)
 
 
-@router.delete("/{raid_id}/guests/{guest_id}")
+@router.delete("/{raid_id}/guests/{guest_id}", dependencies=[KeepHistory, TellDiscord])
 def delete_guest(raid_id: int, guest_id: int, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
     guest = db.get(Guest, guest_id)
@@ -282,7 +344,7 @@ def delete_guest(raid_id: int, guest_id: int, db: DbSession) -> RaidRead:
     return read_raid(db, raid)
 
 
-@router.put("/{raid_id}/kills")
+@router.put("/{raid_id}/kills", dependencies=[KeepHistory])
 def set_kills(raid_id: int, data: KillsWrite, db: DbSession) -> RaidRead:
     """Replace the list of bosses killed. The saves of the week follow from it."""
     raid = get_raid(db, raid_id)
@@ -334,9 +396,11 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
 
 
 @router.post("/{raid_id}/log/apply")
-def apply_log(raid_id: int, data: LogApply, db: DbSession) -> RaidRead:
+def apply_log(raid_id: int, data: LogApply, db: DbSession, admin: IsAdmin) -> RaidRead:
     """Save what was confirmed from the preview, all at once or nothing."""
     raid = get_raid(db, raid_id)
+    if raid.has_log and not admin:  # anyone can add another log, but not take people out
+        data.remove_character_ids = []
     if unknown := {pull.boss for pull in data.pulls} - set(INSTANCES[raid.instance].bosses):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown boss: {sorted(unknown)[0]}"
@@ -478,7 +542,7 @@ def import_loot(raid_id: int, data: LootImport, db: DbSession) -> LootImportResu
     )
 
 
-@router.delete("/{raid_id}/loot")
+@router.delete("/{raid_id}/loot", dependencies=[KeepHistory])
 def clear_loot(raid_id: int, db: DbSession) -> RaidRead:
     """Remove the imported loot, for example after importing the wrong export."""
     raid = get_raid(db, raid_id)

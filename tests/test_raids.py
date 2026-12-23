@@ -36,15 +36,25 @@ def test_guests(client, make_raid):
     assert client.delete(f"{url}/{guest['id']}").json()["guests"] == []
 
 
-def test_log_link_only_from_warcraft_logs(client, make_raid):
+def test_log_link_only_from_warcraft_logs(client, admin, make_raid):
     url = f"/api/raids/{make_raid()['id']}"
     good = "https://forever.warcraftlogs.com/reports/abc123"
     assert client.patch(url, json={"log_url": good}).json()["log_url"] == good
     # Changing something else keeps the link
-    assert client.patch(url, json={"notes": "Traed pociones"}).json()["log_url"] == good
-    assert client.patch(url, json={"log_url": "https://evil.example/x"}).status_code == 422
-    assert client.patch(url, json={"log_url": "https://notwarcraftlogs.com/x"}).status_code == 422
-    assert client.patch(url, json={"log_url": None}).json()["log_url"] is None
+    assert (
+        client.patch(url, json={"notes": "Traed pociones"}, headers=admin).json()["log_url"] == good
+    )
+    assert (
+        client.patch(url, json={"log_url": "https://evil.example/x"}, headers=admin).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            url, json={"log_url": "https://notwarcraftlogs.com/x"}, headers=admin
+        ).status_code
+        == 422
+    )
+    assert client.patch(url, json={"log_url": None}, headers=admin).json()["log_url"] is None
 
 
 def test_kills_create_saves_for_those_who_went(client, make_player, make_raid):

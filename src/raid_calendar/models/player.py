@@ -16,6 +16,8 @@ class Player(Base):
     name: Mapped[str] = mapped_column(String(40))
     # Random ID of the browser that created the player, to allow only one per device
     device_id: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Who they are in Discord, for those who have said it
+    discord_id: Mapped[str | None] = mapped_column(String(22), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     characters: Mapped[list["Character"]] = relationship(
         back_populates="player",

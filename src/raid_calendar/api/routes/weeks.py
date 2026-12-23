@@ -20,7 +20,7 @@ from raid_calendar.schemas.raid import (
     SaveWrite,
     WeekRead,
 )
-from raid_calendar.services import blizzard, kills
+from raid_calendar.services import blizzard, kills, raid_helper
 from raid_calendar.services.bosses import read_boss
 from raid_calendar.services.progress import get_character_raids, get_progress
 from raid_calendar.services.saves import get_saves
@@ -46,6 +46,7 @@ def read_meta(admin: IsAdmin) -> MetaRead:
         invite_word=settings.invite_word,
         can_read_logs=is_configured(),
         has_sheets=blizzard.is_configured(),
+        has_discord=raid_helper.is_configured(),
         instances=[
             InstanceRead(
                 slug=slug,
@@ -90,6 +91,7 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
     """Everything the front end needs to draw one week."""
     check_week(week)
     background.add_task(kills.refresh_kills)
+    background.add_task(raid_helper.refresh)
     start, end = week_bounds(week)
     raids = db.scalars(
         select(Raid)
@@ -104,6 +106,7 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
             selectinload(Raid.boss_logs),
             selectinload(Raid.pulls),
             selectinload(Raid.looks).joinedload(RaidLook.picture),
+            selectinload(Raid.discord_signups),
         )
     )
     return WeekRead(

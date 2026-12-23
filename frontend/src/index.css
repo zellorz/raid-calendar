@@ -23,6 +23,12 @@
   color-scheme: dark; /* native selects, date pickers and scrollbars match the page */
 }
 
+html {
+  background: var(--color-ground);
+  /* Some pages need a scroll bar and others don't: with its place always kept, nothing jumps */
+  scrollbar-gutter: stable;
+}
+
 body {
   background: var(--color-ground);
   color: var(--color-ink);

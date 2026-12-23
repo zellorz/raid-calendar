@@ -86,7 +86,7 @@ def group(client, make_raid):
     return f"/api/raids/{raid['id']}", {name: item["id"] for name, item in ids.items()}
 
 
-def test_preview_and_apply(client, answer, group):
+def test_preview_and_apply(client, admin, answer, group):
     url, ids = group
     answer["fights"] = [
         fight(3491, 40, [1, 3]),
@@ -141,7 +141,7 @@ def test_preview_and_apply(client, answer, group):
     assert len(again["boss_logs"]) == 3
     assert {log["boss"]: log["wipes"] for log in again["boss_logs"]}["Ravus and Darlissa"] == 2
     assert len(again["guests"]) == 1
-    raid = client.patch(url, json={"log_url": None}).json()
+    raid = client.patch(url, json={"log_url": None}, headers=admin).json()
     assert (raid["boss_logs"], raid["log_seconds"]) == ([], None)
     assert raid["kills"] == ["Amethrax", "Chillhowl"]
 
@@ -303,7 +303,7 @@ def test_update_guest(client, make_raid):
     assert raid["guests"][0]["role"] == "tank"
 
 
-def test_two_logs_are_added_up(client, answer, group):
+def test_two_logs_are_added_up(client, admin, answer, group):
     """One friend recorded the first bosses and some wipes, and another one the end."""
     url, _ = group
     second = URL.replace("aBcDeFgH", "zZzZzZzZ")
@@ -347,5 +347,34 @@ def test_two_logs_are_added_up(client, answer, group):
     assert apply(client, url, preview).json()["boss_logs"] == raid["boss_logs"]
 
     # Without the link, everything that came from the logs goes away
-    raid = client.patch(url, json={"log_url": None}).json()
+    raid = client.patch(url, json={"log_url": None}, headers=admin).json()
     assert (raid["log_urls"], raid["boss_logs"]) == ([], [])
+
+
+def test_a_raid_with_a_log_is_only_for_the_admin(client, admin, make_player, make_raid):
+    player, character = make_player("Pau")
+    raid = make_raid()
+    url, signup = f"/api/raids/{raid['id']}", f"/api/raids/{raid['id']}/signups/{player['id']}"
+    going = {"status": "yes", "character_id": character["id"]}
+    client.put(signup, json=going)
+    client.put(f"{url}/kills", json={"bosses": ["Chillhowl"]})
+    link = "https://forever.warcraftlogs.com/reports/abcdefgh12345678"
+    assert client.patch(url, json={"log_url": link}).status_code == 200  # it had none
+
+    guest = {"name": "Alguien", "role": "dps"}
+    attempts = [
+        lambda **extra: client.patch(url, json={"log_url": None}, **extra),
+        lambda **extra: client.put(f"{url}/kills", json={"bosses": []}, **extra),
+        lambda **extra: client.post(f"{url}/guests", json=guest, **extra),
+        lambda **extra: client.delete(f"{url}/loot", **extra),
+        lambda **extra: client.delete(signup, **extra),
+    ]
+    assert [attempt().status_code for attempt in attempts] == [403] * 5
+    # Going on another day is fine, but it doesn't remove what died
+    body = {"starts_at": "2026-12-27T21:30", "bosses": []}
+    assert client.post(f"{url}/continue", json=body).status_code == 201
+    result = client.get(url).json()
+    assert (len(result["signups"]), result["kills"]) == (1, ["Chillhowl"])
+
+    for attempt in reversed(attempts):
+        assert attempt(headers=admin).status_code in (200, 201)

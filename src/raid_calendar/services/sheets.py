@@ -39,6 +39,9 @@ ITEM_LEVELS: dict[int, int] = {
 _refreshing = Lock()
 
 
+MAX_LEVEL = 60
+
+
 def read_data(sheet: CharacterSheet | None) -> SheetData | None:
     """The stored copy, or nothing if it was saved by a version of the app with other fields."""
     if sheet is None or sheet.data is None:
@@ -47,6 +50,12 @@ def read_data(sheet: CharacterSheet | None) -> SheetData | None:
         return SheetData.model_validate(sheet.data)
     except ValidationError:
         return None
+
+
+def can_raid(db: Session, character: Character) -> bool:
+    """Raids are for level 60. Without a sheet we don't know the level, so we trust people."""
+    data = read_data(db.get(CharacterSheet, character.id))
+    return data is None or data.level >= MAX_LEVEL
 
 
 def is_old(sheet: CharacterSheet | None, character: Character, now: datetime) -> bool:

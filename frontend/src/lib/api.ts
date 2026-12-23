@@ -5,6 +5,7 @@ import type {
   CharacterRaids,
   Character,
   CharacterInput,
+  DiscordUser,
   GuestInput,
   InstanceProgress,
   InstanceSlug,
@@ -63,6 +64,9 @@ const MESSAGES: Record<string, string> = {
     'Blizzard no encuentra este personaje. Revisa el nombre y el apellido. Si es nuevo, sale después de desconectar del juego.',
   'The character needs its surname': 'Falta el apellido. Edita el personaje y pon el nombre completo.',
   'That save comes from a log or a raid': 'Ese save sale de un log o de una raid: no se cambia a mano',
+  'This raid is closed': 'Esta raid ya tiene log: solo la puede cambiar el admin',
+  'Only level 60 can raid': 'A las raids solo pueden ir personajes de nivel 60',
+  'That Discord user is already connected': 'Ese usuario de Discord ya está conectado con otra persona',
   'Character sheets are disabled': 'Las fichas no están activadas',
   'That invite does not exist': 'Esa invitación no existe',
   'Too many attempts': 'Demasiados intentos. Espera un minuto.',
@@ -147,6 +151,9 @@ export const api = {
   getRaid: (id: number) => request<Raid>('GET', `/raids/${id}`),
 
   createPlayer: (name: string) => request<Player>('POST', '/players', { name, device_id: getDeviceId() }),
+  getDiscordUsers: () => request<DiscordUser[]>('GET', '/discord/users'),
+  connectDiscord: (id: number, discordId: string | null) =>
+    request<Player>('PUT', `/players/${id}/discord`, { discord_id: discordId }),
   renamePlayer: (id: number, name: string) => request<Player>('PUT', `/players/${id}`, { name }),
   deletePlayer: (id: number) => request<void>('DELETE', `/players/${id}`),
   createCharacter: (playerId: number, data: CharacterInput) =>

@@ -143,6 +143,8 @@ function DayRaid({ raid, date, data }: { raid: Raid; date: string; data: AppData
 const rosterRow = 'flex gap-x-4 py-2 first:pt-0 last:pb-0 max-sm:flex-col'
 const rosterTitle =
   'flex w-28 shrink-0 items-center gap-1.5 self-start py-1 font-display text-xl leading-6 font-semibold'
+const rosterNames =
+  'grid min-w-0 grow grid-cols-2 gap-x-4 *:min-h-8 max-sm:text-[0.9375rem]'
 
 function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
   const { meta, players, me, week, instances, refresh } = data
@@ -179,7 +181,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
                 {groupLabel(group.role)}
                 <span className="text-muted">{group.members.length}</span>
               </dt>
-              <dd className="grid min-w-0 grow grid-cols-2 gap-x-4 *:min-h-8 max-sm:text-[0.9375rem]">
+              <dd className={rosterNames}>
                 {group.members.map((member) => (
                   <ClassName
                     key={member.key}
@@ -197,7 +199,16 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
                 Quizá
                 <span className="text-muted">{roster.maybe.length}</span>
               </dt>
-              <dd className="py-1 wrap-anywhere text-soft">{roster.maybe.join(', ')}</dd>
+              <dd className={rosterNames}>
+                {roster.maybe.map((member) => (
+                  <ClassName
+                    key={member.key}
+                    name={member.name}
+                    wowClass={member.wowClass}
+                    characterId={member.characterId}
+                  />
+                ))}
+              </dd>
             </div>
           )}
         </dl>
@@ -214,14 +225,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
         <span className="text-accent underline">Ver la raid</span>
       </Link>
       {!over && (
-        <>
-          <SignupPanel raid={raid} me={me} saves={week.saves} onChange={refresh} />
-          {roster.pending.length > 0 && (
-            <p className="wrap-anywhere text-muted">
-              Por contestar: {roster.pending.join(', ')}
-            </p>
-          )}
-        </>
+        <SignupPanel raid={raid} me={me} saves={week.saves} onChange={refresh} />
       )}
     </article>
   )

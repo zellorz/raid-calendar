@@ -71,6 +71,20 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
 - **Versión nueva:** cada respuesta de la API lleva `X-App-Version`. Si cambia, la pestaña abierta es vieja y sale un aviso para recargar.
 - **Un solo contenedor** para API y front, por la memoria del servidor (1 GB).
 
+## Discord (Raid-Helper)
+
+```
+cambio en la web ──► evento de Discord          al momento
+visita a la web  ──► leer los eventos ──► web   como mucho una vez por minuto
+```
+
+- **Las raids se crean en la web.** Cada una tiene su evento (`raids.discord_event_id`). Si alguien lo borra en Discord, no se vuelve a crear.
+- **Las respuestas van en los dos sentidos.** `discord_signups` guarda lo que decía Discord la última vez (*three-way merge*): comparando eso con lo que dice ahora se sabe qué lado ha cambiado. Si han cambiado los dos, gana lo más nuevo.
+- **Quién es quién:** `players.discord_id`, que pone el admin en su página. Quien no lo hace y los invitados salen en Discord solo por su nombre (`isFake`), y ahí manda la web.
+- **El pasado no se toca:** al empezar la raid, o si ya tiene log, Discord deja de contar. Y una raid con log solo la cambia el admin (`KeepHistory` en `routes/raids.py`); los demás solo pueden sumar logs y loot.
+- **Sin webhooks:** son de pago. Por eso se pregunta al visitar la web.
+- **Un error nunca borra a nadie:** si la respuesta no trae la lista de apuntados, no se toca nada.
+
 ## Warcraft Logs
 
 ```
@@ -151,7 +165,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Pendiente
 
 - **Enlace para visitantes:** otra palabra que deje mirar pero no cambiar nada. El servidor tiene que rechazar los cambios, no basta con esconder los botones.
-- Raid-Helper (Discord) y login opcional con Discord (OAuth2).
+- Login opcional con Discord (OAuth2), si elegirse de la lista se queda corto.
 - Histórico del grupo y asistencia, si la app se usa a largo plazo.
 - Bot de Telegram.
 - Specs: hablarlo antes con el grupo.

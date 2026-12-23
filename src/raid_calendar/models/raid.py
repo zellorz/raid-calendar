@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from raid_calendar.core.db import Base
@@ -25,6 +25,9 @@ class Raid(Base):
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("players.id", ondelete="SET NULL"), index=True
     )
+    # Its event in Discord: null, not created yet; empty, someone deleted it there
+    discord_event_id: Mapped[str | None] = mapped_column(String(22))
+    discord_details: Mapped[str | None] = mapped_column(Text)  # what the event says now
     # A raid left unfinished can go on another day. Unique: each raid has one continuation at most
     continues_id: Mapped[int | None] = mapped_column(
         ForeignKey("raids.id", ondelete="SET NULL"), unique=True
@@ -48,6 +51,13 @@ class Raid(Base):
     )
 
     looks: Mapped[list["RaidLook"]] = relationship(cascade="all, delete-orphan")
+    discord_signups: Mapped[list["DiscordSignup"]] = relationship(
+        order_by="DiscordSignup.id", cascade="all, delete-orphan"
+    )
+
+    @property
+    def has_log(self) -> bool:
+        return bool(self.log_url or self.pulls)
 
     def earlier_parts(self) -> list["Raid"]:
         """The raids this one continues, starting with the closest."""
@@ -73,9 +83,30 @@ class Signup(Base):
     )
     role: Mapped[Role | None] = mapped_column(enum_column(Role))
     status: Mapped[SignupStatus] = mapped_column(enum_column(SignupStatus))
+    # To know which answer is newer, this one or the one in Discord
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     player: Mapped[Player] = relationship()
     character: Mapped[Character | None] = relationship()
+
+
+class DiscordSignup(Base):
+    """A sign-up of the event in Discord, as it was the last time we looked."""
+
+    __tablename__ = "discord_signups"
+    __table_args__ = (UniqueConstraint("raid_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"))
+    signup_id: Mapped[str] = mapped_column(String(22))  # the ID that Raid-Helper gives it
+    user_id: Mapped[str | None] = mapped_column(String(22))  # empty: we added it, only by name
+    name: Mapped[str] = mapped_column(String(80))
+    class_name: Mapped[str] = mapped_column(String(40))  # Tank, Melee, Tentative...
+    spec_name: Mapped[str | None] = mapped_column(String(40))
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Whose answer it is here, when it is also here
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"))
+    guest_id: Mapped[int | None] = mapped_column(ForeignKey("guests.id", ondelete="SET NULL"))
 
 
 class Guest(Base):

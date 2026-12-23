@@ -28,6 +28,7 @@ export type Meta = {
   invite_word: string | null
   can_read_logs: boolean
   has_sheets: boolean
+  has_discord: boolean
   instances: Instance[]
 }
 
@@ -40,7 +41,23 @@ export type Character = Required<CharacterInput> & {
   is_archived: boolean
 }
 
-export type Player = { id: number; name: string; created_at: string; characters: Character[] }
+export type Player = {
+  id: number
+  name: string
+  created_at: string
+  discord_id: string | null
+  characters: Character[]
+}
+
+export type DiscordUser = { id: string; name: string }
+
+/** Someone who only answered in Discord and we don't know who it is. */
+export type DiscordAnswer = {
+  name: string
+  status: Status
+  role: Role | null
+  wow_class: WowClass | null
+}
 
 export type Signup = {
   player_id: number
@@ -73,6 +90,8 @@ export type Raid = {
   log_urls: string[]
   signups: Signup[]
   guests: Guest[]
+  discord_answers: DiscordAnswer[]
+  discord_url: string | null
   kills: string[]
   boss_logs: BossLog[]
   log_seconds: number | null

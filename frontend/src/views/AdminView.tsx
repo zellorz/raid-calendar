@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import DiscordLinks from '../components/DiscordLinks'
 import { CharacterList, NickForm } from '../components/PlayerEditor'
 import { Button, ErrorText, Field, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
@@ -69,6 +70,7 @@ export default function AdminView({ data, onLeave }: { data: AppData; onLeave: (
           Añadir
         </Button>
       </form>
+      {meta.has_discord && <DiscordLinks players={players} refresh={refresh} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {players.map((player) => (
           <section

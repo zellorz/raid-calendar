@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     # Blizzard API client. Empty: no character sheets
     blizzard_client_id: str | None = None
     blizzard_client_secret: str | None = None
+    # Raid-Helper, the calendar bot of Discord. Any of the four empty: no synchronization
+    raid_helper_key: str | None = None
+    discord_server_id: str | None = None
+    discord_channel_id: str | None = None  # where the events are created
+    discord_user_id: str | None = None  # leader of the events, when nobody else is
+    site_url: str | None = None  # to link each raid from Discord
     frontend_dir: str = "frontend/dist"
 
     postgres_user: str
@@ -46,11 +52,21 @@ class Settings(BaseSettings):
         "wcl_client_secret",
         "blizzard_client_id",
         "blizzard_client_secret",
+        "raid_helper_key",
+        "discord_server_id",
+        "discord_channel_id",
+        "discord_user_id",
+        "site_url",
         mode="before",
     )
     @classmethod
     def empty_means_disabled(cls, value: str | None) -> str | None:
         return value or None
+
+    @field_validator("site_url")
+    @classmethod
+    def without_slash(cls, value: str | None) -> str | None:
+        return value.rstrip("/") if value else None
 
     @field_validator("invite_word")
     @classmethod
