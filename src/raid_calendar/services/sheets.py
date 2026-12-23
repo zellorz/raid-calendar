@@ -12,10 +12,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from raid_calendar.core.db import SessionLocal
+from raid_calendar.core.instances import Instance
 from raid_calendar.models import Character, CharacterSheet, GameItem
 from raid_calendar.schemas.sheet import SheetData
 from raid_calendar.services import blizzard
 from raid_calendar.services.blizzard import NOT_COUNTED, BlizzardError
+from raid_calendar.services.kills import add_kill
 from raid_calendar.services.pictures import save_picture
 from raid_calendar.services.raid_photo import freeze_photos
 
@@ -23,7 +25,7 @@ logger = logging.getLogger("uvicorn.error")
 
 OLD_AFTER = timedelta(hours=6)
 RETRY_AFTER = timedelta(hours=1)  # when the last try failed
-REFRESH_BUTTON_EVERY = timedelta(minutes=1)
+REFRESH_EVERY = timedelta(minutes=10)  # when someone is looking at it
 
 # Blizzard's API forgot half of the items. These come from the files of the game, and the API is
 # only needed for the ones added later. See scripts/update_game_data.py
@@ -59,7 +61,7 @@ def get_sheet(db: Session, character: Character, force: bool = False) -> Charact
     """Return the sheet of a character, asking Blizzard only if ours is old."""
     sheet = db.get(CharacterSheet, character.id)
     now = datetime.now(UTC)
-    if force and sheet is not None and now - sheet.checked_at > REFRESH_BUTTON_EVERY:
+    if force and sheet is not None and now - sheet.checked_at > REFRESH_EVERY:
         return update_sheet(db, character, sheet)
     return update_sheet(db, character, sheet) if is_old(sheet, character, now) else sheet
 
@@ -72,6 +74,8 @@ def update_sheet(db: Session, character: Character, sheet: CharacterSheet | None
         answer = blizzard.fetch_character(character.name)
         add_item_details(db, answer.data)
         values |= {"data": answer.data.model_dump(), "updated_at": datetime.now(UTC)}
+        if answer.onyxia_killed_at:
+            add_kill(db, character.id, Instance.ONYXIAS_LAIR, "Onyxia", answer.onyxia_killed_at)
         pictures = {"avatar_id": answer.avatar_url, "portrait_id": answer.portrait_url}
         for column, url in pictures.items():
             # If a picture fails, the one we had stays, unless it was of someone else

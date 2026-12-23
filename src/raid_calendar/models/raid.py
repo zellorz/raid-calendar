@@ -178,3 +178,18 @@ class ManualSave(Base):
     instance: Mapped[Instance] = mapped_column(enum_column(Instance), primary_key=True)
     week: Mapped[date] = mapped_column(primary_key=True)
     bosses: Mapped[int]
+
+
+class CharacterKill(Base):
+    """A boss that a character killed in some week, with us or with anyone else. It comes from
+    public logs and from Blizzard, and completes the saves of our own raids."""
+
+    __tablename__ = "character_kills"
+
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True
+    )
+    week: Mapped[date] = mapped_column(primary_key=True)
+    instance: Mapped[Instance] = mapped_column(enum_column(Instance), primary_key=True)
+    boss: Mapped[str] = mapped_column(String(60), primary_key=True)
+    report: Mapped[str | None] = mapped_column(String(40))  # empty when Blizzard said it

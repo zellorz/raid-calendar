@@ -1,7 +1,8 @@
 """Work out which characters are saved in a given week.
 
 Saves are not stored for our own raids: they are derived from who went and which bosses died.
-That way, correcting a raid also corrects the saves. Only raids done elsewhere are marked by hand.
+That way, correcting a raid also corrects the saves. What each one killed elsewhere comes from
+public logs (see kills.py), and what is not there can be marked by hand.
 """
 
 from collections import defaultdict
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from raid_calendar.core.instances import Instance
 from raid_calendar.core.weeks import week_bounds
-from raid_calendar.models import ManualSave, Raid, SignupStatus
+from raid_calendar.models import CharacterKill, ManualSave, Raid, SignupStatus
 from raid_calendar.schemas.raid import SaveRead
 
 
@@ -38,6 +39,21 @@ def get_saves(db: Session, week: date) -> list[SaveRead]:
         key: SaveRead(character_id=key[0], instance=key[1], bosses=len(bosses), source="raid")
         for key, bosses in killed.items()
     }
+    seen: dict[tuple[int, Instance], list[CharacterKill]] = defaultdict(list)
+    for kill in db.scalars(
+        select(CharacterKill).where(CharacterKill.week == week).order_by(CharacterKill.boss)
+    ):
+        seen[kill.character_id, kill.instance].append(kill)
+    for key, kills in seen.items():
+        others = [kill for kill in kills if kill.boss not in killed[key]]
+        if others:  # something that our raids don't explain
+            saves[key] = SaveRead(
+                character_id=key[0],
+                instance=key[1],
+                bosses=len(killed[key]) + len(others),
+                source="log",
+                report=next((kill.report for kill in others if kill.report), None),
+            )
     for manual in db.scalars(select(ManualSave).where(ManualSave.week == week)):
         key = (manual.character_id, manual.instance)
         if key not in saves or manual.bosses > saves[key].bosses:

@@ -14,6 +14,9 @@ export const RIGHT_SLOTS = [
 ]
 export const WEAPON_SLOTS = ['MAIN_HAND', 'OFF_HAND', 'RANGED']
 
+// In one column, these are the last ones
+export const OPEN_UPWARDS = ['FINGER_2', 'TRINKET_1', 'TRINKET_2', ...WEAPON_SLOTS]
+
 export const SLOT_LABEL: Record<string, string> = {
   HEAD: 'Head',
   NECK: 'Neck',
@@ -55,14 +58,31 @@ export const QUALITY_COLOR: Record<string, string> = {
   HEIRLOOM: '#4fd0ff',
 }
 
+// We keep the names of Warcraft Logs, and Raider.IO has its own for these two
+const RAIDER_IO_RULESET: Record<string, string> = { roleplay: 'rp', 'roleplay-pvp': 'pvp-rp' }
+
+export type ProfilePage = { label: string; url: string; logo: string; color: string }
+
 /** The pages of a character in other places. They need the full name. */
-export function profileLinks(data: SheetData): { label: string; url: string }[] {
+export function profileLinks(data: SheetData): ProfilePage[] {
   const slug = data.name.toLowerCase().replaceAll(' ', '-')
   const armory = 'https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/character/'
-  const links = [{ label: 'Armory', url: armory + encodeURIComponent(slug) }]
+  const links = [
+    {
+      label: 'Armory',
+      url: armory + encodeURIComponent(slug),
+      logo: '/logos/armory.png',
+      color: '#6cc3dd',
+    },
+  ]
   if (data.ruleset) {
     const logs = `https://forever.warcraftlogs.com/character/eu/${data.ruleset}/`
-    links.push({ label: 'Warcraft Logs', url: logs + encodeURIComponent(data.name) })
+    const raiderIo = `https://forever.raiderio.com/characters/eu/${RAIDER_IO_RULESET[data.ruleset] ?? data.ruleset}/`
+    const name = encodeURIComponent(data.name)
+    links.push(
+      { label: 'Warcraft Logs', url: logs + name, logo: '/logos/warcraftlogs.png', color: '#3fb8ee' },
+      { label: 'Raider.IO', url: raiderIo + name, logo: '/logos/raiderio.png', color: '#ffb340' },
+    )
   }
   return links
 }
@@ -108,17 +128,25 @@ const DEFENSE: [string, string][] = [
   ['parry', 'Parry %'],
   ['block', 'Block %'],
 ]
-const RESISTANCES: [string, string][] = [
-  ['fire_resistance', 'Fire'],
-  ['frost_resistance', 'Frost'],
-  ['nature_resistance', 'Nature'],
-  ['shadow_resistance', 'Shadow'],
-  ['arcane_resistance', 'Arcane'],
+// With the color of each school of magic
+export const RESISTANCES = [
+  { key: 'fire_resistance', label: 'Fire', color: '#ff8b5c' },
+  { key: 'frost_resistance', label: 'Frost', color: '#7fd4ff' },
+  { key: 'nature_resistance', label: 'Nature', color: '#7fd87a' },
+  { key: 'shadow_resistance', label: 'Shadow', color: '#b79cff' },
+  { key: 'arcane_resistance', label: 'Arcane', color: '#f0a0e8' },
 ]
 
 // Nobody cares about the Attack Power of a mage
 const CASTERS: WowClass[] = ['mage', 'priest', 'warlock']
 const HYBRIDS: WowClass[] = ['druid', 'paladin', 'shaman']
+
+const isZero = (data: SheetData, key: string) => data.stats[key] === 0
+
+const toRow = (data: SheetData, [key, label]: [string, string]): StatRow =>
+  label.endsWith(' %')
+    ? { label: label.slice(0, -2), value: `${percent.format(data.stats[key])} %` }
+    : { label, value: number.format(data.stats[key]) }
 
 export function statGroups(data: SheetData, wowClass: WowClass): StatGroup[] {
   const group = (title: string, stats: [string, string][]): StatGroup => ({
@@ -126,12 +154,8 @@ export function statGroups(data: SheetData, wowClass: WowClass): StatGroup[] {
     rows: stats
       .filter(([key]) => key in data.stats)
       // Haste and the ways to avoid hits are zero for many classes
-      .filter(([key, label]) => data.stats[key] !== 0 || !/Haste|Dodge|Parry|Block/.test(label))
-      .map(([key, label]) =>
-        label.endsWith(' %')
-          ? { label: label.slice(0, -2), value: `${percent.format(data.stats[key])} %` }
-          : { label, value: number.format(data.stats[key]) },
-      ),
+      .filter(([key, label]) => !isZero(data, key) || !/Haste|Dodge|Parry|Block/.test(label))
+      .map((stat) => toRow(data, stat)),
   })
   const isCaster = CASTERS.includes(wowClass)
   return [
@@ -140,7 +164,6 @@ export function statGroups(data: SheetData, wowClass: WowClass): StatGroup[] {
     ...(isCaster ? [] : [group('Melee', MELEE)]),
     group('Attributes', ATTRIBUTES),
     group('Defense', DEFENSE),
-    group('Resistances', RESISTANCES),
   ].filter(({ rows }) => rows.length > 0)
 }
 
@@ -150,3 +173,25 @@ export const formatItemLevel = (level: number) => percent.format(level)
 /** The tree with most points gives the build its name. */
 export const mainTree = (trees: TalentTree[]) =>
   trees.reduce<TalentTree | undefined>((best, tree) => (best && best.points >= tree.points ? best : tree), undefined)
+
+export function mainSpec(data: SheetData): string | undefined {
+  const build = data.builds.find((candidate) => candidate.is_active)
+  return build && mainTree(build.trees)?.name
+}
+
+const HEALING_SPECS = ['Holy', 'Discipline', 'Restoration']
+const SPELL_SPECS = ['Balance', 'Elemental']
+
+/** The three numbers that each spec looks at first. */
+export function keyStats(data: SheetData, wowClass: WowClass): StatRow[] {
+  const spec = mainSpec(data) ?? ''
+  const pick = (stats: [string, string][], keys: string[]) =>
+    stats.filter(([key]) => keys.includes(key) && key in data.stats).map((stat) => toRow(data, stat))
+
+  if (spec === 'Protection') return pick(DEFENSE, ['armor', 'defense', 'dodge'])
+  if (HEALING_SPECS.includes(spec)) return pick(SPELL, ['spell_healing', 'spell_crit', 'mana_regen'])
+  if (CASTERS.includes(wowClass) || SPELL_SPECS.includes(spec))
+    return pick(SPELL, ['spell_power', 'spell_hit', 'spell_crit'])
+  if (wowClass === 'hunter') return pick(RANGED, ['ranged_attack_power', 'ranged_hit', 'ranged_crit'])
+  return pick(MELEE, ['attack_power', 'melee_hit', 'melee_crit'])
+}

@@ -7,14 +7,15 @@ which characters are still free this week, what died and who got the loot.
   (tank, healer, DPS or flex) and a countdown to the next reset.
 - **Raids over several days:** an unfinished raid continues in a second part that keeps the bosses
   already dead.
-- **Saves**, worked out from the bosses killed in each raid. Raids done elsewhere are marked by hand.
+- **Saves**, worked out from the bosses killed in each raid and from anyone's public logs, so raids
+  done elsewhere show up too.
 - **Character sheets:** gear, enchants, item level, talent trees and stats from the Blizzard API.
 - **Group picture** of every raid, frozen with the clothes of that day once it is over.
 - **Warcraft Logs import:** paste a report link to fill in the bosses killed, wipes, kill times
   and who came, after checking a preview.
 - **Progress:** first kill, number of kills and best time of every boss.
 - **Loot import** from the [Gargul](https://github.com/papa-smurf/Gargul) addon, safe to repeat.
-- **Invite link** instead of accounts, and a ready-to-paste summary for the Telegram group.
+- **Invite link** instead of accounts.
 
 **Stack:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL, React, TypeScript, Tailwind,
 Docker, GitHub Actions.
@@ -57,7 +58,7 @@ Character sheets need a client from the
 - **Logs are matched by encounter ID,** because boss names differ slightly between sites. Only the
   report code is taken from the pasted link, so the server never opens an arbitrary address.
 - **Saves are derived, not stored.** They come from joining signups and boss kills, so correcting a
-  raid corrects the saves. Only saves from outside the group have a table.
+  raid corrects the saves. Only kills from outside the group have a table.
 - **The reset is fixed in UTC** (04:00). A raid at 00:30 on Wednesday belongs to the previous week.
 - **Trust instead of accounts.** One shared key gives access, and anyone inside can edit anything.
   Deleting needs a second key, checked by the API. Each device can create one player, which stops

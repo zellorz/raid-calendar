@@ -208,7 +208,8 @@ class SaveRead(BaseModel):
     character_id: int
     instance: Instance
     bosses: int
-    source: Literal["raid", "manual"]
+    source: Literal["raid", "log", "manual"]
+    report: str | None = None  # code in Warcraft Logs, when it comes from there
 
 
 class SaveWrite(BaseModel):

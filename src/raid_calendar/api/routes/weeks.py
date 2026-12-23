@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -12,7 +12,7 @@ from raid_calendar.core.instances import INSTANCES
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
 from raid_calendar.models import ManualSave, Raid, RaidLook
 from raid_calendar.schemas.raid import InstanceProgress, InstanceRead, MetaRead, SaveWrite, WeekRead
-from raid_calendar.services import blizzard
+from raid_calendar.services import blizzard, kills
 from raid_calendar.services.progress import get_progress
 from raid_calendar.services.saves import get_saves
 from raid_calendar.services.warcraft_logs import is_configured
@@ -57,14 +57,15 @@ def read_progress(db: DbSession) -> list[InstanceProgress]:
 
 
 @router.get("/weeks/current")
-def read_current_week(db: DbSession) -> WeekRead:
-    return read_week(week_start_of(datetime.now(UTC)), db)
+def read_current_week(db: DbSession, background: BackgroundTasks) -> WeekRead:
+    return read_week(week_start_of(datetime.now(UTC)), db, background)
 
 
 @router.get("/weeks/{week}")
-def read_week(week: date, db: DbSession) -> WeekRead:
+def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRead:
     """Everything the front end needs to draw one week."""
     check_week(week)
+    background.add_task(kills.refresh_kills)
     start, end = week_bounds(week)
     raids = db.scalars(
         select(Raid)

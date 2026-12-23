@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import ClassName from '../components/ClassName'
 import TalentTrees from '../components/TalentTrees'
-import { Button, Collapse, ErrorText, Link } from '../components/ui'
+import { ErrorText, Link } from '../components/ui'
 import { api, explain, pictureUrl } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatWhen } from '../lib/dates'
 import { CLASSES, allCharacters } from '../lib/roster'
 import {
+  type ProfilePage,
   LEFT_SLOTS,
+  OPEN_UPWARDS,
   QUALITY_COLOR,
+  RESISTANCES,
   RIGHT_SLOTS,
   SLOT_LABEL,
   WEAPON_SLOTS,
@@ -16,12 +19,13 @@ import {
   formatNumber,
   isCosmetic,
   lacksEnchant,
-  mainTree,
+  keyStats,
+  mainSpec,
   profileLinks,
   statGroups,
 } from '../lib/sheet'
+import { tooltipBox, useTooltip } from '../lib/useTooltip'
 import type { Picture, Sheet, SheetData, SheetItem, WowClass } from '../lib/types'
-import { useAction } from '../lib/useAction'
 
 const panel = 'rounded bg-panel p-5 sm:p-6'
 const GREEN = 'text-[#3ddc3d]' // bonuses, like in the game
@@ -34,7 +38,6 @@ export default function CharacterView({ characterId, data }: { characterId: numb
   const owner = players.find((player) => player.id === character?.player_id)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
   // The name is part of the question: after correcting it, the sheet is asked again
   const name = character?.name
   const canLoad = meta.has_sheets && name !== undefined
@@ -42,10 +45,14 @@ export default function CharacterView({ characterId, data }: { characterId: numb
   useEffect(() => {
     if (!canLoad) return
     let isCurrent = true
-    api.getSheet(characterId).then(
-      (result) => isCurrent && setSheet(result),
-      (caught: Error) => isCurrent && setLoadError(caught.message),
-    )
+    async function load() {
+      const saved = await api.getSheet(characterId)
+      if (isCurrent) setSheet(saved)
+      // What we have is shown at once, and in the meantime we ask if there is something newer
+      const latest = await api.refreshSheet(characterId).catch(() => saved)
+      if (isCurrent && !latest.error) setSheet(latest)
+    }
+    load().catch((caught: Error) => isCurrent && setLoadError(caught.message))
     return () => {
       isCurrent = false
     }
@@ -60,11 +67,18 @@ export default function CharacterView({ characterId, data }: { characterId: numb
         <Link to="/personajes" className="text-accent underline">
           Personajes
         </Link>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div>
-            {/* With a sheet, the name goes over the character, like in the game */}
-            {!info && (
-              <h1 className="mb-2 font-display text-4xl leading-none font-bold sm:text-5xl">
+            {info ? (
+              // The name goes over the character, like in the game
+              <p className="font-display text-3xl leading-none font-semibold">
+                Level {[info.level, info.race, mainSpec(info)].filter(Boolean).join(' ')}{' '}
+                <span style={{ color: CLASSES[character.wow_class].color }}>
+                  {CLASSES[character.wow_class].label}
+                </span>
+              </p>
+            ) : (
+              <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">
                 <ClassName
                   name={character.name}
                   wowClass={character.wow_class}
@@ -73,33 +87,16 @@ export default function CharacterView({ characterId, data }: { characterId: numb
                 />
               </h1>
             )}
-            {owner && (
-              <p className="text-lg text-soft">
-                Personaje de <strong className="font-semibold text-ink">{owner.name}</strong>
-              </p>
-            )}
+            {owner && <p className="mt-2 text-soft">Personaje de {owner.name}</p>}
           </div>
-          {sheet && (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              {info &&
-                profileLinks(info).map(({ label, url }) => (
-                  <a
-                    key={label}
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="py-2 text-accent underline"
-                  >
-                    {label}
-                  </a>
-                ))}
-              <Button
-                disabled={busy}
-                onClick={() => void run(async () => setSheet(await api.refreshSheet(characterId)))}
-              >
-                {busy ? 'Actualizando…' : 'Actualizar'}
-              </Button>
-            </div>
+          {info && (
+            <ul className="flex flex-wrap gap-2">
+              {profileLinks(info).map((link) => (
+                <li key={link.label}>
+                  <ProfileLink {...link} />
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </header>
@@ -108,14 +105,18 @@ export default function CharacterView({ characterId, data }: { characterId: numb
       {canLoad && !sheet && !loadError && (
         <p className="text-muted">Preguntando a Blizzard. La primera vez tarda unos segundos…</p>
       )}
-      <ErrorText>{loadError ?? error ?? (sheet?.error ? explain(sheet.error) : null)}</ErrorText>
+      <ErrorText>{loadError ?? (sheet?.error ? explain(sheet.error) : null)}</ErrorText>
       {sheet?.error && info && <p className="text-soft">Esto es lo último que teníamos.</p>}
 
       {info && (
         <>
           <section className={panel}>
-            <Gear data={info} portrait={sheet.portrait} wowClass={character.wow_class} />
-            <Stats data={info} wowClass={character.wow_class} />
+            {/* On a wide screen the items go down the right side, next to all the rest */}
+            <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[1fr_23rem] lg:grid-rows-[auto_1fr]">
+              <Summary data={info} portrait={sheet.portrait} wowClass={character.wow_class} />
+              <Gear data={info} />
+              <Stats data={info} wowClass={character.wow_class} />
+            </div>
           </section>
           <section className={panel}>
             <h2 className={`${heading} mb-4`}>Talentos</h2>
@@ -131,10 +132,43 @@ export default function CharacterView({ characterId, data }: { characterId: numb
   )
 }
 
-type GearProps = { data: SheetData; portrait: Picture | null; wowClass: WowClass }
+/** A button to the page of the character in another place, with the logo that people know. */
+function ProfileLink({ label, url, logo, color }: ProfilePage) {
+  const [hasLogo, setHasLogo] = useState(true)
+  const [hasName, setHasName] = useState(false) // some logos are already the name
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="flex min-h-11 items-center gap-2.5 rounded border border-edge px-3.5 transition-colors hover:bg-raised"
+    >
+      {hasLogo && (
+        <img
+          src={logo}
+          alt=""
+          className="h-5.5 w-auto"
+          onLoad={({ currentTarget: image }) =>
+            setHasName(image.naturalWidth > image.naturalHeight * 2)
+          }
+          onError={() => setHasLogo(false)}
+        />
+      )}
+      <span
+        className={hasName ? 'sr-only' : 'text-[1.0625rem] tracking-wide uppercase'}
+        style={{ color }}
+      >
+        {/* The end in white, like the ones that bring their own name */}
+        {label.replace(/\..*$/, '')}
+        <span className="text-ink">{label.match(/\..*$/)}</span>
+      </span>
+    </a>
+  )
+}
 
-function Gear({ data, portrait, wowClass }: GearProps) {
-  const [open, setOpen] = useState<string | null>(null)
+/** The items. The text of each one opens over the page, so nothing moves around it. */
+function Gear({ data }: { data: SheetData }) {
+  const tooltip = useTooltip<string>()
   const items = new Map(data.items.map((item) => [item.slot, item]))
   const column = (slots: string[]) =>
     slots.map((slot) => {
@@ -145,57 +179,67 @@ function Gear({ data, portrait, wowClass }: GearProps) {
             key={slot}
             item={item}
             hasLevel={data.item_level !== null}
-            isOpen={open === slot}
-            onToggle={() => setOpen(open === slot ? null : slot)}
+            tooltip={tooltip}
           />
         )
       // With a two-hand weapon there is no off hand, and that is fine
       if (isCosmetic(slot) || slot === 'OFF_HAND') return null
       return (
-        <li key={slot} className="flex min-h-14 items-center gap-3 text-muted">
-          <span className="size-11 shrink-0 rounded border border-dashed border-edge" />
+        <li key={slot} className="flex min-h-13 items-center gap-3 px-2 text-muted">
+          <span className="size-10 shrink-0 rounded border border-dashed border-edge" />
           {SLOT_LABEL[slot]}, vacío
         </li>
       )
     })
 
   return (
-    <>
-      <div className="grid gap-x-6 gap-y-1 md:grid-cols-2 xl:grid-cols-[1fr_36rem_1fr]">
-        {/* On a phone the character goes first, and the boxes below in two rows of three */}
-        <div className="grid grid-cols-3 items-start gap-3 self-start pb-6 sm:flex sm:justify-between md:max-xl:col-span-2 xl:order-2">
-          <Facts data={data} wowClass={wowClass} />
-          <Figure data={data} portrait={portrait} wowClass={wowClass} />
-          <Vitals data={data} />
-        </div>
-        <ul className="xl:order-1">{column(LEFT_SLOTS)}</ul>
-        <ul className="xl:order-3">{column(RIGHT_SLOTS)}</ul>
+    <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <div className="grid gap-x-6 md:max-lg:grid-cols-2">
+        <ul>{column(LEFT_SLOTS)}</ul>
+        <ul>{column(RIGHT_SLOTS)}</ul>
       </div>
-      <ul className="mt-1 flex flex-wrap gap-x-6 border-t border-line pt-3 *:w-full sm:*:w-80">
+      <ul className="mt-2 border-t border-line pt-2 md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:gap-x-6">
         {column(WEAPON_SLOTS)}
       </ul>
-      {data.sets.some((set) => set.active_effects.length > 0) && (
-        <div className="mt-3 flex flex-wrap gap-x-10 gap-y-4 border-t border-line pt-4">
-          {data.sets
-            .filter((set) => set.active_effects.length > 0)
-            .map((set) => (
-              <div key={set.name}>
-                <p className="font-semibold text-accent">{set.name}</p>
-                <ul className={GREEN}>
-                  {set.active_effects.map((effect) => (
-                    <li key={effect}>{effect}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-        </div>
-      )}
-    </>
+    </div>
+  )
+}
+
+type SummaryProps = { data: SheetData; portrait: Picture | null; wowClass: WowClass }
+
+/** The character, with what matters most for its spec on one side and its vitals on the other. */
+function Summary({ data, portrait, wowClass }: SummaryProps) {
+  const { health, power } = data.stats
+  return (
+    // On a phone the character goes first, and the boxes below in two rows of three
+    <div className="grid grid-cols-3 items-start gap-3 sm:flex sm:justify-between">
+      <dl className={boxes}>
+        {keyStats(data, wowClass).map(({ label, value }) => (
+          <Box key={label} label={label} value={value} color={CLASSES[wowClass].color} />
+        ))}
+      </dl>
+      <Figure data={data} portrait={portrait} wowClass={wowClass} />
+      <dl className={boxes}>
+        {data.item_level != null && (
+          <Box label="Item level" value={formatItemLevel(data.item_level)} />
+        )}
+        {health != null && (
+          <Box label="Health" value={formatNumber(health)} color={BAR_COLOR.Health} />
+        )}
+        {power != null && data.power_name && (
+          <Box
+            label={data.power_name}
+            value={formatNumber(power)}
+            color={BAR_COLOR[data.power_name]}
+          />
+        )}
+      </dl>
+    </div>
   )
 }
 
 /** The character with its name over the head, as others see it in the game. */
-function Figure({ data, portrait, wowClass }: GearProps) {
+function Figure({ data, portrait, wowClass }: SummaryProps) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-3 max-sm:order-first max-sm:col-span-3">
       <div
@@ -217,7 +261,7 @@ function Figure({ data, portrait, wowClass }: GearProps) {
           width={portrait.width}
           height={portrait.height}
           alt={`${data.name} con su equipo`}
-          className="h-auto max-h-84 w-auto max-w-full"
+          className="h-auto max-h-84 w-auto max-w-full lg:max-h-116"
         />
       )}
     </div>
@@ -235,77 +279,46 @@ const BAR_COLOR: Record<string, string> = {
 type BoxProps = { label: string; value: string; color?: string }
 
 function Box({ label, value, color }: BoxProps) {
-  // Words are longer than numbers, and some specs are really long
-  const wordSize = value.length > 9 ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
-  const size = /^\d/.test(value) ? 'text-3xl' : wordSize
   return (
     <div
-      className="flex flex-col-reverse h-18.5 justify-center gap-1 rounded px-1.5 text-center"
+      className="flex h-18.5 flex-col-reverse justify-center gap-1 rounded px-1.5 text-center"
       style={{ backgroundColor: `${color ?? '#a9adb4'}24` }}
     >
       <dt className="text-sm text-soft">{label}</dt>
-      <dd className={`font-display leading-none font-semibold ${size}`} style={{ color }}>
+      <dd className="font-display text-3xl leading-none font-semibold" style={{ color }}>
         {value}
       </dd>
     </div>
   )
 }
 
-const boxes = 'contents sm:flex sm:w-30 sm:shrink-0 sm:flex-col sm:gap-3'
+const boxes = 'contents sm:flex sm:w-28 xl:w-32 sm:shrink-0 sm:flex-col sm:gap-3'
 
-/** Who it is: level, race, and class with its main spec. */
-function Facts({ data, wowClass }: { data: SheetData; wowClass: WowClass }) {
-  const { label, color } = CLASSES[wowClass]
-  const build = data.builds.find((candidate) => candidate.is_active)
-  const spec = build && mainTree(build.trees)?.name
-  return (
-    <dl className={boxes}>
-      <Box label="Level" value={String(data.level)} />
-      {data.race && <Box label="Race" value={data.race} />}
-      <Box label={spec ? label : 'Class'} value={spec ?? label} color={color} />
-    </dl>
-  )
+type ItemProps = {
+  item: SheetItem
+  hasLevel: boolean
+  tooltip: ReturnType<typeof useTooltip<string>>
 }
 
-/** The numbers that matter at a glance. */
-function Vitals({ data }: { data: SheetData }) {
-  const { health, power } = data.stats
-  return (
-    <dl className={boxes}>
-      {data.item_level != null && (
-        <Box label="Item level" value={formatItemLevel(data.item_level)} />
-      )}
-      {health != null && (
-        <Box label="Health" value={formatNumber(health)} color={BAR_COLOR.Health} />
-      )}
-      {power != null && data.power_name && (
-        <Box
-          label={data.power_name}
-          value={formatNumber(power)}
-          color={BAR_COLOR[data.power_name]}
-        />
-      )}
-    </dl>
-  )
-}
-
-type ItemProps = { item: SheetItem; hasLevel: boolean; isOpen: boolean; onToggle: () => void }
-
-function Item({ item, hasLevel, isOpen, onToggle }: ItemProps) {
+function Item({ item, hasLevel, tooltip }: ItemProps) {
+  const isOpen = tooltip.open === item.slot
   const color = QUALITY_COLOR[item.quality] ?? QUALITY_COLOR.COMMON
   return (
-    // Open, the item and its text are a single box, like the tooltip of the game
-    <li
-      className={`rounded border transition-colors duration-250 ${isOpen ? 'bg-ground' : 'border-transparent'}`}
-      style={isOpen ? { borderColor: color } : undefined}
-    >
+    <li className="relative">
       <button
         type="button"
-        aria-expanded={isOpen}
-        onClick={onToggle}
-        className={`flex min-h-14 w-full items-center gap-3 rounded px-2 py-1.5 text-left ${isOpen ? '' : 'hover:bg-raised'}`}
+        {...tooltip.trigger(item.slot)}
+        className={`flex min-h-13 w-full items-center gap-3 rounded border px-2 py-1 text-left ${isOpen ? 'bg-[#121419] max-lg:rounded-b-none lg:rounded-l-none' : 'border-transparent'}`}
+        style={
+          isOpen
+            ? {
+                borderColor: color,
+                backgroundImage: `linear-gradient(to right, ${color}30, transparent)`,
+              }
+            : undefined
+        }
       >
-        <span className="relative size-11 shrink-0">
+        <span className="relative size-10 shrink-0">
           <span
             className="block size-full overflow-hidden rounded border-2 bg-ground"
             style={{ borderColor: color }}
@@ -314,13 +327,13 @@ function Item({ item, hasLevel, isOpen, onToggle }: ItemProps) {
           </span>
           {/* All of them or none */}
           {hasLevel && !isCosmetic(item.slot) && (
-            <span className="absolute -right-1.5 -bottom-1.5 rounded bg-ground px-1 text-xs font-semibold tabular-nums">
+            <span className="absolute -right-1.5 -bottom-1 rounded bg-ground px-1 text-xs font-semibold tabular-nums">
               <span className="sr-only">Item level </span>
               {item.level}
             </span>
           )}
         </span>
-        <span className="min-w-0 grow leading-snug">
+        <span className="min-w-0 grow leading-tight">
           <span className="block font-semibold wrap-break-word" style={{ color }}>
             {item.name}
           </span>
@@ -332,47 +345,109 @@ function Item({ item, hasLevel, isOpen, onToggle }: ItemProps) {
           {lacksEnchant(item) && <span className="block text-sm text-danger">Not enchanted</span>}
         </span>
       </button>
-      <Collapse isOpen={isOpen}>
-        <div className="px-2 pt-1 pb-3">
-          <p className="flex flex-wrap justify-between gap-x-4 text-muted">
-            <span>{SLOT_LABEL[item.slot] ?? item.slot}</span>
-            {item.kind !== SLOT_LABEL[item.slot] && <span>{item.kind}</span>}
-          </p>
-          {item.stats.map((stat) => (
-            <p key={stat}>{stat}</p>
-          ))}
-          {item.bonuses.map((bonus) => (
-            <p key={bonus} className={GREEN}>
-              {bonus}
-            </p>
-          ))}
-          {item.effects.map((effect) => (
-            <p key={effect} className={`mt-1 ${GREEN}`}>
-              {effect}
-            </p>
-          ))}
-        </div>
-      </Collapse>
+      {isOpen && <ItemText item={item} color={color} onTap={tooltip.close} />}
     </li>
   )
 }
 
-function Stats({ data, wowClass }: { data: SheetData; wowClass: WowClass }) {
+type ItemTextProps = { item: SheetItem; color: string; onTap: () => void }
+
+/** It grows out of the item: to the left if there is room, or over the ones below. */
+function ItemText({ item, color, onTap }: ItemTextProps) {
+  // The last ones grow upwards, so they don't end up out of the screen
+  const side = OPEN_UPWARDS.includes(item.slot) ? 'lg:bottom-0' : 'lg:top-0'
   return (
-    <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-4">
-      {statGroups(data, wowClass).map((group) => (
-        <div key={group.title} className="rounded border border-edge p-4">
-          <h3 className="mb-2 font-semibold">{group.title}</h3>
-          <dl>
-            {group.rows.map((row) => (
-              <div key={row.label} className="flex justify-between gap-4 py-0.5">
-                <dt className="text-soft">{row.label}</dt>
-                <dd className="shrink-0 tabular-nums">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+    <div
+      data-tooltip
+      onClick={onTap}
+      className={`${tooltipBox} max-lg:inset-x-0 max-lg:top-full max-lg:-mt-px max-lg:rounded-t-none lg:right-full lg:-mr-px lg:min-h-full lg:w-76 lg:rounded-r-none max-lg:starting:-translate-y-1 lg:starting:translate-x-2 ${side}`}
+      // A touch of the color of the item, stronger next to it
+      style={{
+        borderColor: color,
+        backgroundImage: `radial-gradient(circle at top right, ${color}30, transparent 75%)`,
+      }}
+    >
+      <p className="flex flex-wrap justify-between gap-x-4 text-muted">
+        <span>{SLOT_LABEL[item.slot] ?? item.slot}</span>
+        {item.kind !== SLOT_LABEL[item.slot] && <span>{item.kind}</span>}
+      </p>
+      {item.stats.map((stat) => (
+        <p key={stat}>{stat}</p>
       ))}
+      {item.bonuses.map((bonus) => (
+        <p key={bonus} className={GREEN}>
+          {bonus}
+        </p>
+      ))}
+      {item.effects.map((effect) => (
+        <p key={effect} className={`mt-1 ${GREEN}`}>
+          {effect}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function Stats({ data, wowClass }: { data: SheetData; wowClass: WowClass }) {
+  const groups = statGroups(data, wowClass)
+  const sets = data.sets.filter((set) => set.active_effects.length > 0)
+  return (
+    <div className="space-y-4 self-start">
+      <div
+        className={`grid gap-4 sm:auto-rows-fr sm:grid-cols-2 ${groups.length === 3 ? 'xl:grid-cols-3' : ''}`}
+      >
+        {groups.map((group) => (
+          <section key={group.title} className="flex flex-col rounded bg-ground px-4 pt-3.5 pb-2">
+            <h3 className="mb-1.5 font-display text-xl leading-none font-semibold">
+              {group.title}
+            </h3>
+            <dl className="divide-y divide-line">
+              {group.rows.map((row) => (
+                <div key={row.label} className="flex items-baseline justify-between gap-3 py-1.5">
+                  <dt className="text-sm text-soft">{row.label}</dt>
+                  <dd className="shrink-0 font-semibold tabular-nums">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+            {group.title === 'Defense' && <Resistances data={data} />}
+          </section>
+        ))}
+      </div>
+      {sets.length > 0 && (
+        <section className="flex flex-wrap gap-x-10 gap-y-3 rounded bg-ground px-4 py-3.5">
+          {sets.map((set) => (
+            <div key={set.name}>
+              <h3 className="font-semibold text-accent">{set.name}</h3>
+              <ul className={GREEN}>
+                {set.active_effects.map((effect) => (
+                  <li key={effect}>{effect}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** They hardly matter these days, so they are small and at the end. */
+function Resistances({ data }: { data: SheetData }) {
+  const known = RESISTANCES.filter(({ key }) => key in data.stats)
+  if (known.length === 0) return null
+  return (
+    <div className="mt-auto border-t border-line pt-2 pb-1.5">
+      <h4 className="mb-1 text-sm text-soft">Resistances</h4>
+      <dl className="flex justify-between gap-1">
+        {known.map(({ key, label, color }) => (
+          <div key={key} className="flex flex-col-reverse text-center">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="leading-tight font-semibold tabular-nums" style={{ color }}>
+              {formatNumber(data.stats[key])}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

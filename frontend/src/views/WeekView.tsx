@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import ClassName from '../components/ClassName'
 import RaidForm from '../components/RaidForm'
-import ShareButton from '../components/ShareButton'
 import SignupPanel from '../components/SignupPanel'
 import WeekHeader from '../components/WeekHeader'
 import { Button, Link } from '../components/ui'
@@ -208,9 +207,6 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
               Por contestar: {roster.pending.join(', ')}
             </p>
           )}
-          <div>
-            <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} inviteWord={meta.invite_word} />
-          </div>
         </>
       )}
     </article>

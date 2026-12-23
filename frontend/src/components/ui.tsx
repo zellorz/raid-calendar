@@ -99,15 +99,3 @@ export function ErrorText({ children }: { children: string | null }) {
     </p>
   ) : null
 }
-
-/** Something that unfolds softly. What is inside is always there, so that it can also fold. */
-export function Collapse({ isOpen, children }: { isOpen: boolean; children: ReactNode }) {
-  return (
-    <div
-      inert={!isOpen}
-      className={`grid transition-[grid-template-rows,opacity] duration-250 ease-out motion-reduce:transition-none ${isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  )
-}

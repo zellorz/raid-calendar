@@ -1,0 +1,136 @@
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+
+from raid_calendar.core.instances import Instance
+from raid_calendar.core.weeks import WEEK, week_bounds, week_start_of
+from raid_calendar.services import kills, warcraft_logs
+
+THIS_WEEK = week_start_of(datetime.now(UTC))
+START, _ = week_bounds(THIS_WEEK)
+BANDALAR, DECAY, ONYXIA, DUNGEON = 3337, 3344, 251084, 10255
+
+
+def report(code: str, start: datetime, *fights: tuple[int, list[int]]) -> dict:
+    return {
+        "code": code,
+        "startTime": start.timestamp() * 1000,
+        "fights": [
+            {"encounterID": encounter, "endTime": 60_000 * n, "friendlyPlayers": players}
+            for n, (encounter, players) in enumerate(fights, 1)
+        ],
+        "masterData": {"actors": [{"id": 1, "name": "Tizona Vega"}, {"id": 2, "name": "Other"}]},
+    }
+
+
+@pytest.fixture
+def logs(monkeypatch):
+    state = {"reports": [], "status": 200, "asked": []}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/oauth/token":
+            return httpx.Response(200, json={"access_token": "t"})
+        state["asked"].append(request)
+        character = None
+        if b"Tizona Vega" in request.content:
+            character = {"recentReports": {"data": state["reports"]}}
+        return httpx.Response(
+            state["status"], json={"data": {"characterData": {"character": character}}}
+        )
+
+    original = httpx.Client
+    monkeypatch.setattr(
+        warcraft_logs.httpx,
+        "Client",
+        lambda **options: original(transport=httpx.MockTransport(handle), **options),
+    )
+    monkeypatch.setattr(warcraft_logs, "_token", None)
+    return state
+
+
+@pytest.fixture
+def character(client, make_player):
+    player, _ = make_player("Pau")
+    return client.post(
+        f"/api/players/{player['id']}/characters",
+        json={"name": "Tizona Vega", "wow_class": "druid", "role": "tank"},
+    ).json()
+
+
+def read_saves(client, character, week=THIS_WEEK) -> dict:
+    saves = client.get(f"/api/weeks/{week}").json()["saves"]
+    return {s["instance"]: s for s in saves if s["character_id"] == character["id"]}
+
+
+def test_kills_with_other_people(client, db, logs, character):
+    logs["reports"] = [
+        # In the dungeon and in Decay it was somebody else
+        report("pug1", START, (BANDALAR, [1, 2]), (DUNGEON, [1]), (DECAY, [2])),
+        report("copy", START, (BANDALAR, [1, 2])),
+        report("before", START - timedelta(hours=1), (ONYXIA, [1])),
+        report("ages", START - 2 * WEEK, (DECAY, [1])),
+    ]
+    kills.refresh_old(db)
+    saves = read_saves(client, character)
+    assert saves == {
+        "hyjal_summit": {
+            "character_id": character["id"],
+            "instance": "hyjal_summit",
+            "bosses": 1,
+            "source": "log",
+            "report": "pug1",
+        }
+    }
+    assert list(read_saves(client, character, THIS_WEEK - WEEK)) == ["onyxias_lair"]
+    assert read_saves(client, character, THIS_WEEK - 2 * WEEK) == {}
+
+
+def test_not_asked_all_the_time(db, logs, character):
+    kills.refresh_old(db)
+    asked = len(logs["asked"])
+    kills.refresh_old(db)
+    assert len(logs["asked"]) == asked
+
+
+def test_errors_are_not_repeated(client, db, logs, character):
+    logs["status"] = 429
+    kills.refresh_old(db)
+    asked = len(logs["asked"])
+    kills.refresh_old(db)
+    assert len(logs["asked"]) == asked
+    assert read_saves(client, character) == {}
+
+
+def test_by_hand_only_counts_if_it_is_more(client, db, logs, character):
+    logs["reports"] = [report("pug1", START, (BANDALAR, [1]), (DECAY, [1]))]
+    kills.refresh_old(db)
+    save = {
+        "character_id": character["id"],
+        "instance": "hyjal_summit",
+        "week": THIS_WEEK.isoformat(),
+    }
+    client.put("/api/saves", json=save | {"bosses": 1})
+    assert read_saves(client, character)["hyjal_summit"]["source"] == "log"
+    client.put("/api/saves", json=save | {"bosses": 5})
+    assert read_saves(client, character)["hyjal_summit"]["bosses"] == 5
+
+
+def test_a_new_name_starts_again(client, db, logs, character):
+    logs["reports"] = [report("pug1", START, (BANDALAR, [1]))]
+    kills.refresh_old(db)
+    client.put(
+        f"/api/characters/{character['id']}",
+        json={"name": "Lunara Fosc", "wow_class": "mage", "role": "dps"},
+    )
+    kills.refresh_old(db)
+    assert read_saves(client, character) == {}
+
+
+def test_the_log_arrives_after_blizzard(client, db, character):
+    args = (db, character["id"], Instance.ONYXIAS_LAIR, "Onyxia", START)
+    kills.add_kill(*args)
+    assert read_saves(client, character)["onyxias_lair"]["report"] is None
+    kills.add_kill(*args, "abc")
+    kills.add_kill(*args)
+    assert read_saves(client, character)["onyxias_lair"]["report"] == "abc"

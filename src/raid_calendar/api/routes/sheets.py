@@ -33,7 +33,7 @@ def read_sheet(character_id: int, db: DbSession) -> SheetRead:
 
 @router.post("/characters/{character_id}/sheet/refresh")
 def refresh_sheet(character_id: int, db: DbSession) -> SheetRead:
-    """Ask Blizzard now, at most once a minute."""
+    """Ask Blizzard for something newer, unless we have just done it."""
     return read(db, character_id, force=True)
 
 

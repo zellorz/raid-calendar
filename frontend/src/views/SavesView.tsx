@@ -78,9 +78,13 @@ export default function SavesView({ data }: { data: AppData }) {
                 <td className={`${cell} ${wide}`}>{ROLE_LABEL[character.role]}</td>
                 {meta.instances.map((instance) => {
                   const save = findSave(week.saves, character.id, instance.slug)
+                  // Nothing left to change by hand
+                  const isFixed =
+                    save?.source === 'raid' ||
+                    (save?.source === 'log' && save.bosses === instance.bosses.length)
                   return (
                     <td key={instance.slug} className={cell}>
-                      {save?.source === 'raid' ? (
+                      {save && isFixed ? (
                         <span
                           className={`inline-flex h-10 items-center rounded-sm px-2 font-semibold sm:px-3 text-ground ${INSTANCE_BG[instance.slug]}`}
                         >
@@ -100,13 +104,26 @@ export default function SavesView({ data }: { data: AppData }) {
                               : 'bg-transparent hover:bg-raised [&_option]:bg-panel'
                           }`}
                         >
-                          <option value={0}>Libre</option>
-                          {instance.bosses.map((boss, index) => (
-                            <option key={boss} value={index + 1}>
-                              {saveLabel(index + 1, instance)}
-                            </option>
-                          ))}
+                          {/* What a log says is a fact: by hand it can only go up */}
+                          {save?.source !== 'log' && <option value={0}>Libre</option>}
+                          {instance.bosses.map((boss, index) =>
+                            save?.source === 'log' && index + 1 < save.bosses ? null : (
+                              <option key={boss} value={index + 1}>
+                                {saveLabel(index + 1, instance)}
+                              </option>
+                            ),
+                          )}
                         </select>
+                      )}
+                      {save?.report && (
+                        <a
+                          href={`https://forever.warcraftlogs.com/reports/${save.report}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-0.5 block w-fit py-1 text-sm text-soft underline hover:text-ink sm:ml-2 sm:inline-block"
+                        >
+                          Log
+                        </a>
                       )}
                     </td>
                   )
@@ -124,8 +141,9 @@ export default function SavesView({ data }: { data: AppData }) {
         {rows.length === 0 && <p className="p-5 text-soft">Aún no hay personajes.</p>}
       </div>
       <p className="max-w-prose text-soft">
-        Los saves de nuestras raids salen solos al marcar los bosses. Si has ido con otra gente, cambia
-        «Libre» por los bosses que llevas.
+        Los saves salen de nuestras raids y de los logs públicos de cualquiera, así que un pug con log
+        aparece solo. Tarda hasta media hora. Si nadie subió el log, cambia «Libre» por los bosses que
+        llevas.
       </p>
     </>
   )

@@ -43,6 +43,23 @@ query ($code: String!, $fights: [Int]) {
 }
 """
 
+# The latest logs where a character appears, whoever recorded them
+KILLS_QUERY = """
+query ($name: String!, $ruleset: String!) {
+  characterData {
+    character(name: $name, serverSlug: $ruleset, serverRegion: "eu") {
+      recentReports(limit: 20) {
+        data {
+          code startTime
+          fights(killType: Kills) { encounterID endTime friendlyPlayers }
+          masterData { actors(type: "Player") { id name } }
+        }
+      }
+    }
+  }
+}
+"""
+
 
 class LogError(Exception):
     """The log cannot be read. The message explains why."""
@@ -66,6 +83,13 @@ class LogFight:
     is_kill: bool
     boss_percent: float | None  # health left at the end
     players: tuple[LogPlayer, ...]
+
+
+@dataclass(frozen=True)
+class SeenKill:
+    encounter_id: int
+    killed_at: datetime
+    report: str
 
 
 # The token lasts for a long time, so it is kept in memory and shared by all requests
@@ -93,15 +117,13 @@ def _get_token(client: httpx.Client) -> str:
     return _token
 
 
-def _ask(url: str, query: str, **variables) -> dict:
-    """Send a query about the report behind a Warcraft Logs link."""
+def _ask(query: str, **variables) -> dict:
     global _token
-    code = report_code(url)
     try:
         with httpx.Client(timeout=20) as client:
             response = client.post(
                 f"{HOST}/api/v2/client",
-                json={"query": query, "variables": {"code": code, **variables}},
+                json={"query": query, "variables": variables},
                 headers={"Authorization": f"Bearer {_get_token(client)}"},
             )
         if response.status_code == 401:
@@ -128,7 +150,7 @@ def report_url(code: str) -> str:
 def fetch_fights(url: str) -> list[LogFight]:
     """Return every boss attempt in the report behind a Warcraft Logs link."""
     try:
-        return parse_report(_ask(url, QUERY))
+        return parse_report(_ask(QUERY, code=report_code(url)))
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise LogError("Warcraft Logs is not answering") from error
 
@@ -136,10 +158,41 @@ def fetch_fights(url: str) -> list[LogFight]:
 def fetch_roles(url: str, fight_ids: list[int]) -> dict[int, Role]:
     """Return the role of each player in those fights, or nothing if the log doesn't say it."""
     try:
-        return parse_roles(_ask(url, ROLES_QUERY, fights=fight_ids))
+        return parse_roles(_ask(ROLES_QUERY, code=report_code(url), fights=fight_ids))
     except (LogError, ValueError, KeyError, TypeError, AttributeError) as error:
         logger.warning("Could not read the roles of a log: %r", error)
         return {}
+
+
+def fetch_kills(name: str, ruleset: str) -> list[SeenKill]:
+    """Return what a character has killed lately, in the logs of anyone."""
+    try:
+        return parse_kills(_ask(KILLS_QUERY, name=name, ruleset=ruleset), name)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise LogError("Warcraft Logs is not answering") from error
+
+
+def parse_kills(body: dict, name: str) -> list[SeenKill]:
+    character = ((body.get("data") or {}).get("characterData") or {}).get("character")
+    if character is None:
+        return []  # never seen in a log
+    kills = []
+    for report in (character["recentReports"] or {}).get("data") or []:
+        actors = (report["masterData"] or {}).get("actors") or []
+        ids = {a["id"] for a in actors if normalize_name(a["name"]) == normalize_name(name)}
+        kills += [
+            SeenKill(
+                encounter_id=fight["encounterID"],
+                killed_at=datetime.fromtimestamp(
+                    (report["startTime"] + fight["endTime"]) / 1000, UTC
+                ),
+                report=report["code"],
+            )
+            for fight in report["fights"] or []
+            # The same log can have fights where this character was not there
+            if ids.intersection(fight["friendlyPlayers"] or [])
+        ]
+    return kills
 
 
 def parse_roles(body: dict) -> dict[int, Role]:

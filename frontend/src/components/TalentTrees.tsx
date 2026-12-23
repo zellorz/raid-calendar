@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { iconUrl } from '../lib/api'
 import type { SheetData, TalentTree } from '../lib/types'
-import { Collapse } from './ui'
+import { tooltipBox, useTooltip } from '../lib/useTooltip'
 
 type TreeTalent = {
   id: number
@@ -11,13 +11,19 @@ type TreeTalent = {
   max: number
   icon: string
   needs: number[] | null // row and column of the talent it depends on
+  header: string[][] // cost and range, cast time and cooldown; empty when it is passive
+  texts: string[] // what it does at each rank, or a single one
 }
-type ClassTrees = { name: string; talents: TreeTalent[] }[]
+type ClassTrees = { wowClass: string; name: string; talents: TreeTalent[] }[]
 type Learned = Map<number, TalentTree['talents'][number]>
 
 // Blizzard only says which talents someone has. Their place in the tree comes from here
 const loadTrees = () =>
-  import('../data/talents.json').then((file) => Object.values(file.default) as ClassTrees[])
+  import('../data/talents.json').then((file) =>
+    Object.entries(file.default).map(
+      ([wowClass, trees]) => trees.map((tree) => ({ wowClass, ...tree })) as ClassTrees,
+    ),
+  )
 
 /** The three talent trees of a class, like in the game, with the points of each build. */
 export default function TalentTrees({ data }: { data: SheetData }) {
@@ -72,9 +78,9 @@ export default function TalentTrees({ data }: { data: SheetData }) {
           ))}
         </div>
       )}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         {trees?.map((tree) => (
-          <Tree key={`${selected}-${tree.name}`} name={tree.name} talents={tree.talents} learned={learned} />
+          <Tree key={tree.name} {...tree} learned={learned} />
         ))}
       </div>
       {unknown.length > 0 && (
@@ -87,20 +93,30 @@ export default function TalentTrees({ data }: { data: SheetData }) {
 }
 
 const CELL = 56 // px
+const GOLD = 'text-[#ffd34d]' // descriptions, like in the game
 
-function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[]; learned: Learned }) {
-  // The last one stays chosen after closing it: its text is still there while it folds
-  const [chosenId, setChosenId] = useState<number | null>(null)
-  const [isOpen, setIsOpen] = useState(false)
+/** Gold when it is complete and green when there are points left, as in the game. */
+const borderColor = (rank: number, max: number) =>
+  rank === max ? 'border-accent' : rank > 0 ? 'border-[#3ddc3d]' : 'border-edge'
+
+type TreeProps = ClassTrees[number] & { learned: Learned }
+
+function Tree({ wowClass, name, talents, learned }: TreeProps) {
+  const tooltip = useTooltip<number>()
   const rows = Math.max(...talents.map((talent) => talent.row)) + 1
   const points = talents.reduce((sum, talent) => sum + (learned.get(talent.id)?.rank ?? 0), 0)
-  const chosen = talents.find((talent) => talent.id === chosenId)
+  const chosen = talents.find((talent) => talent.id === tooltip.open)
   const middle = (position: number) => position * CELL + CELL / 2
 
   return (
-    <section className="rounded border border-edge bg-ground p-4">
-      <h3 className="mb-3 flex items-baseline justify-between gap-4">
-        <span className={points > 0 ? 'font-semibold' : 'text-muted'}>{name}</span>
+    <section
+      className="rounded border border-edge bg-ground bg-cover bg-center p-4"
+      style={{
+        backgroundImage: `url(/talents/${wowClass}-${name.split(' ')[0].toLowerCase()}.webp)`,
+      }}
+    >
+      <h3 className="mb-3 flex items-baseline justify-between gap-4 [text-shadow:0_0_4px_#000,0_1px_2px_#000]">
+        <span className={points > 0 ? 'font-semibold' : 'text-soft'}>{name}</span>
         <span className="font-display text-2xl leading-none font-semibold tabular-nums">{points}</span>
       </h3>
       <div className="relative mx-auto" style={{ width: CELL * 4, height: CELL * rows }}>
@@ -122,20 +138,14 @@ function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[];
         </svg>
         {talents.map((talent) => {
           const rank = learned.get(talent.id)?.rank ?? 0
-          const isChosen = isOpen && talent.id === chosenId
-          const border = rank === talent.max ? 'border-accent' : rank > 0 ? 'border-[#3ddc3d]' : 'border-edge'
+          const border = borderColor(rank, talent.max)
           return (
             <button
               key={talent.id}
               type="button"
-              title={talent.name}
               aria-label={`${talent.name}, ${rank} de ${talent.max}`}
-              aria-expanded={isChosen}
-              onClick={() => {
-                setIsOpen(!isChosen)
-                setChosenId(talent.id)
-              }}
-              className={`absolute size-11 rounded border-2 bg-panel ${border} ${isChosen ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+              {...tooltip.trigger(talent.id)}
+              className={`absolute size-11 rounded border-2 bg-panel ${border} ${tooltip.open === talent.id ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
               style={{ left: talent.column * CELL + 6, top: talent.row * CELL + 6 }}
             >
               <img
@@ -152,20 +162,54 @@ function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[];
             </button>
           )
         })}
-      </div>
-      <Collapse isOpen={isOpen}>
         {chosen && (
-          <div className="mt-4 rounded border border-edge bg-panel px-4 py-3">
-            <p className="flex justify-between gap-4 font-semibold">
-              {chosen.name}
-              <span className="font-normal text-muted tabular-nums">
-                {learned.get(chosen.id)?.rank ?? 0}/{chosen.max}
-              </span>
-            </p>
-            <p className="text-soft">{learned.get(chosen.id)?.description ?? 'Sin puntos.'}</p>
+          // Under the talent or over it, wherever there is more tree left to cover
+          <div
+            data-tooltip
+            onClick={tooltip.close}
+            className={`${tooltipBox} left-1/2 w-72 -translate-x-1/2 ${borderColor(learned.get(chosen.id)?.rank ?? 0, chosen.max)}`}
+            style={
+              chosen.row < (rows - 1) / 2
+                ? { top: (chosen.row + 1) * CELL + 2 }
+                : { bottom: (rows - chosen.row) * CELL + 2 }
+            }
+          >
+            <TalentText talent={chosen} learned={learned.get(chosen.id)} />
           </div>
         )}
-      </Collapse>
+      </div>
     </section>
+  )
+}
+
+type TalentTextProps = { talent: TreeTalent; learned?: TalentTree['talents'][number] }
+
+function TalentText({ talent, learned }: TalentTextProps) {
+  const rank = learned?.rank ?? 0
+  const at = (points: number) => talent.texts[points - 1] ?? talent.texts[0]
+  return (
+    <>
+      <p className="text-lg leading-tight font-semibold">{talent.name}</p>
+      <p className={rank > 0 ? '' : 'text-muted'}>
+        Rank {rank}/{talent.max}
+      </p>
+      {talent.header.length === 0 && <p className="text-muted">Passive</p>}
+      {talent.header.map(([left, right], index) => (
+        <p key={index} className="flex justify-between gap-4">
+          <span>{left}</span>
+          <span>{right}</span>
+        </p>
+      ))}
+      {/* Blizzard's text has the numbers of this character. Without points, it is what it would do */}
+      <p className={`mt-1.5 leading-snug whitespace-pre-line ${GOLD}`}>
+        {learned?.description ?? at(1)}
+      </p>
+      {rank > 0 && rank < talent.max && (
+        <>
+          <p className="mt-2">Next rank:</p>
+          <p className={`leading-snug whitespace-pre-line ${GOLD}`}>{at(rank + 1)}</p>
+        </>
+      )}
+    </>
   )
 }

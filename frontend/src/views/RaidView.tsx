@@ -5,7 +5,6 @@ import ContinueDialog from '../components/ContinueDialog'
 import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
 import RaidForm from '../components/RaidForm'
-import ShareButton from '../components/ShareButton'
 import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
@@ -60,7 +59,6 @@ export default function RaidView({ raid, data }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} inviteWord={meta.invite_word} />
           <Button onClick={() => setIsEditing(true)}>Editar</Button>
           {meta.is_admin && (
             <Button variant="danger" disabled={busy} onClick={() => void remove()}>

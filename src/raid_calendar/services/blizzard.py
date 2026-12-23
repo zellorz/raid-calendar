@@ -10,6 +10,7 @@ import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -32,6 +33,7 @@ API = "https://eu.api.blizzard.com"
 PROFILE = "profile-forever-eu"  # characters
 STATIC = "static-forever-eu"  # items: the same for everyone
 
+ONYXIA_KILLS = 1098  # the only raid boss of Forever with a statistic
 PORTRAITS = ("main-raw", "main-sd-raw")  # whole body, without background
 NOT_COUNTED = {"SHIRT", "TABARD", "AMMO"}  # they don't count for the item level
 
@@ -145,6 +147,7 @@ class CharacterAnswer:
     data: SheetData  # still without the icons and levels of the items
     avatar_url: str | None
     portrait_url: str | None
+    onyxia_killed_at: datetime | None  # last time
 
 
 def fetch_character(name: str) -> CharacterAnswer:
@@ -170,6 +173,7 @@ def fetch_character(name: str) -> CharacterAnswer:
                 data=data,
                 avatar_url=find_asset(media, "avatar", "avatar-sd"),
                 portrait_url=find_asset(media, *PORTRAITS),
+                onyxia_killed_at=fetch_onyxia_kill(client, path),
             )
     except httpx.HTTPError as error:
         logger.warning("Blizzard failed for %s: %r", name, error)
@@ -186,6 +190,15 @@ def fetch_title(client: httpx.Client, path: str, name: str) -> str | None:
         return parse_title(_get(client, f"{path}/titles", PROFILE) or {}, name)
     except (httpx.HTTPError, ValueError) as error:
         logger.warning("Could not read the title of %s: %r", name, error)
+        return None
+
+
+def fetch_onyxia_kill(client: httpx.Client, path: str) -> datetime | None:
+    """Also only a detail. It completes the saves when nobody uploaded a log."""
+    try:
+        return parse_onyxia_kill(_get(client, f"{path}/achievements/statistics", PROFILE) or {})
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Could not read the kills of %s: %r", path, error)
         return None
 
 
@@ -302,6 +315,16 @@ def stat_text(stat: dict, rates: dict[str, float]) -> str | None:
     if rate and name and isinstance(value, int | float):
         return f"{round(value / rate, 1):+g}% {name}"
     return dig(stat, "display", "display_string")
+
+
+def parse_onyxia_kill(statistics: dict) -> datetime | None:
+    for category in dig_list(statistics, "categories"):
+        for group in dig_list(category, "sub_categories"):
+            for stat in dig_list(group, "statistics"):
+                moment = dig(stat, "last_updated_timestamp")
+                if dig(stat, "id") == ONYXIA_KILLS and dig(stat, "quantity") and moment:
+                    return datetime.fromtimestamp(moment / 1000, UTC)
+    return None
 
 
 def parse_item(item: dict, rates: dict[str, float]) -> SheetItem:

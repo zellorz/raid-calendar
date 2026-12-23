@@ -5,6 +5,7 @@
 `src/raid_calendar/data/item_levels.json` and `frontend/src/data/talents.json` are extracted from the
 database of [wowsims/forever](https://github.com/wowsims/forever) with
 `scripts/update_game_data.py`.
+The descriptions of the talents are texts of the game, and belong to Blizzard Entertainment.
 
 MIT License
 
@@ -37,3 +38,8 @@ Class icons from [game-icons.net](https://game-icons.net), under
 
 Character pictures and item and talent icons belong to Blizzard Entertainment. They are read from
 their public API and servers.
+
+## Logos
+
+`frontend/public/logos` has the logos of World of Warcraft, Warcraft Logs and Raider.IO, unchanged.
+They belong to their owners and are only used in the buttons that link to them.

@@ -51,7 +51,10 @@ def server(monkeypatch):
         if path == GUEST:
             return httpx.Response(200, json=ANSWERS["/character-media"])
         part = path.removeprefix(CHARACTER) or "/profile"
-        if not path.startswith(CHARACTER) or part in state["missing"] | {"/titles"}:
+        if not path.startswith(CHARACTER) or part in state["missing"] | {
+            "/titles",
+            "/achievements/statistics",
+        }:
             return httpx.Response(404)
         return httpx.Response(200, json=ANSWERS[part])
 
@@ -119,15 +122,15 @@ def test_sheet_is_kept_for_a_while(client, db, server, character):
     client.post(f"{url}/refresh")  # too soon
     assert len(server["asked"]) == asked
 
-    make_old(db, character, minutes=2)
+    make_old(db, character, minutes=11)
     client.get(url)
     assert len(server["asked"]) == asked
     client.post(f"{url}/refresh")
-    assert len(server["asked"]) == asked + 6  # the items were already known
+    assert len(server["asked"]) == asked + 7  # the items were already known
 
     make_old(db, character, hours=7)
     client.get(url)
-    assert len(server["asked"]) == asked + 12
+    assert len(server["asked"]) == asked + 14
 
 
 def test_failure_keeps_the_old_copy(client, db, server, character):
@@ -322,3 +325,10 @@ def test_ratings_are_shown_as_percentages():
     # Without a rate, better the points than a wrong percentage
     parry = {"type": {"type": "PARRY_RATING"}, "display": {"display_string": "+20 Parry"}}
     assert blizzard.stat_text(parry, rates) == "+20 Parry"
+
+
+def test_last_onyxia_kill():
+    stat = {"id": 1098, "quantity": 2.0, "last_updated_timestamp": 1797545036000}
+    answer = {"categories": [{"sub_categories": [{"statistics": [{"id": 1}, stat]}]}, {}]}
+    assert blizzard.parse_onyxia_kill(answer) == datetime(2026, 12, 17, 22, 3, 56, tzinfo=UTC)
+    assert blizzard.parse_onyxia_kill({}) is None

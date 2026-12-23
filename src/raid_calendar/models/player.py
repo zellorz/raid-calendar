@@ -37,6 +37,8 @@ class Character(Base):
     role: Mapped[Role] = mapped_column(enum_column(Role))
     # Archived instead of deleted, so past raids keep who was there
     is_archived: Mapped[bool] = mapped_column(default=False)
+    # Last time we looked for its kills in Warcraft Logs
+    logs_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     player: Mapped[Player] = relationship(back_populates="characters")
 

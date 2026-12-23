@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
-from raid_calendar.models import Character, Player
+from raid_calendar.models import Character, CharacterKill, Player
 from raid_calendar.schemas.player import (
     CharacterRead,
     CharacterWrite,
@@ -101,6 +101,10 @@ def create_character(player_id: int, data: CharacterWrite, db: DbSession) -> Cha
 @router.put("/characters/{character_id}")
 def update_character(character_id: int, data: CharacterWrite, db: DbSession) -> CharacterRead:
     character = get_character(db, character_id)
+    if data.name != character.name:
+        # What we found belongs to the old name
+        db.execute(delete(CharacterKill).where(CharacterKill.character_id == character_id))
+        character.logs_checked_at = None
     character.name, character.wow_class, character.role = data.name, data.wow_class, data.role
     commit_unique_name(db)
     return CharacterRead.model_validate(character)

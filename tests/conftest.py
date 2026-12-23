@@ -48,6 +48,14 @@ def db():
     connection.close()
 
 
+@pytest.fixture(autouse=True)
+def no_background(monkeypatch):
+    """What runs after answering uses its own database session, out of reach of the tests."""
+    from raid_calendar.services import kills
+
+    monkeypatch.setattr(kills, "refresh_kills", lambda: None)
+
+
 @pytest.fixture
 def anonymous(db):
     """API client without the invite key."""

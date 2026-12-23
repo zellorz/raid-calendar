@@ -142,7 +142,8 @@ export type Save = {
   character_id: number
   instance: InstanceSlug
   bosses: number
-  source: 'raid' | 'manual'
+  source: 'raid' | 'log' | 'manual'
+  report: string | null
 }
 
 export type Week = {

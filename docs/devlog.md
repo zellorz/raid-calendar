@@ -20,6 +20,7 @@ src/raid_calendar/
 ├── core/instances.py      raids y jefes (datos fijos, no van en la base de datos)
 ├── models/                tablas
 ├── services/saves.py      calcula los saves
+├── services/kills.py      busca los kills de cada uno en Warcraft Logs
 ├── services/gargul.py     lee la exportación de loot
 ├── services/warcraft_logs.py  pregunta a Warcraft Logs (token + GraphQL)
 ├── services/log_import.py     compara el log con la raid
@@ -45,6 +46,7 @@ players 1──N characters
          raids 1──N guests, boss_kills, loot_awards
 
 manual_saves              saves de raids hechas con otra gente
+character_kills           bosses que ha matado cada personaje, con cualquiera (Warcraft Logs y Blizzard)
 ```
 
 - **`signups` es una tabla intermedia** (relación muchos a muchos): un jugador va a muchas raids y una raid tiene muchos jugadores. Además guarda datos propios: estado, personaje y rol.
@@ -96,13 +98,18 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Al abrir Personajes** se responde enseguida con lo guardado y, después de responder, se actualizan las fichas viejas (`BackgroundTasks` de FastAPI).
 - **Item level:** desde finales de noviembre la API no lo da en el equipo, y la mitad de los objetos responden 404. Sale de `data/item_levels.json`, sacado de los archivos del juego por [wowsims/forever](https://github.com/wowsims/forever). La API solo se usa para objetos nuevos. Si falta alguno, no se enseña ninguno.
 - **Hit y crítico en porcentaje:** la API da puntos de rating en los objetos (14 de crítico) y el juego enseña 1 %. En las stats del personaje vienen los puntos y su porcentaje, así que la equivalencia sale de ahí. Si alguien no tiene ninguno, a nivel 60 son 10 puntos de hit y 14 de crítico por cada 1 %.
+- **Textos de los talentos:** de los aprendidos se enseña el de Blizzard, que lleva los números del personaje. De los demás y del siguiente rango, el de wowsims, sin contar los stats (el daño sale en su valor base).
+- **Fondos de los talentos:** los dibuja `scripts/draw_talent_backgrounds.py` con capas de ruido. Los del juego tienen dueño; estos son nuestros. Solo hay que volver a pasarlo si se quieren cambiar.
+- **Tooltips** (`lib/useTooltip.ts`): flotan y no mueven la página. Con ratón se van al salir del item, y el ratón los atraviesa, para que no tapen a los demás. En el móvil se abren y cierran tocando.
 - **Árbol de talentos:** la API dice qué talentos tienes, pero no dónde van. La posición sale de `frontend/src/data/talents.json`, del mismo proyecto, y se une por el ID del talento, que es el mismo.
 - **Primaria y Secundaria:** la API no les pone nombre, pero vienen en el orden del juego (comprobado).
 - **Tras un parche del juego:** `scripts/update_game_data.py` rehace los dos archivos.
 - **Enlaces:** en Warcraft Logs, el *ruleset* (pvp, normal, roleplay) va donde antes iba el reino.
 - **«Sin encantar»** solo sale en espalda, pecho, muñecas, manos, pies y arma.
 - **El transmog del retrato** es el del primer outfit guardado en el juego, no el que se lleva puesto. Es un fallo de Blizzard, y la API solo da esa imagen.
-- **Los saves no salen de aquí:** Blizzard no dice nada de Barrow Deeps ni de Hyjal.
+- **De los saves, Blizzard solo sabe el de Onyxia:** en `achievements/statistics` está la fecha del último kill. `encounters/raids` viene vacío, y de Barrow Deeps y Hyjal solo hay logros, que dicen si un boss ha muerto alguna vez pero no cuándo fue la última.
+- **El resto sale de Warcraft Logs** (`services/kills.py`): para cada personaje se piden sus últimos 20 logs, los suba quien los suba, y se guarda en `character_kills` qué bosses mató en la semana actual y en la anterior. Se mira cada 30 minutos mientras alguien tenga la web abierta. Un mismo log puede traer peleas en las que el personaje no estaba, así que se comprueba en cada una.
+- **La ficha se refresca sola:** al abrirla se enseña lo guardado y se pregunta si hay algo más nuevo, como mucho cada 10 minutos. Por eso no hay botón de actualizar.
 
 ## Invitación corta y modo admin
 
@@ -136,7 +143,6 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Pendiente
 
 - **Enlace para visitantes:** otra palabra que deje mirar pero no cambiar nada. El servidor tiene que rechazar los cambios, no basta con esconder los botones.
-- **Saves automáticos:** mirar en Warcraft Logs los últimos logs de cada personaje, los suba quien los suba, y sacar de ahí los bosses de la semana.
 - **Bosses con cara:** cuadrados en vez de casillas, en blanco y negro y tachados al morir, con una ficha por boss (loot, táctica, enlace a la guía). Los bosses muertos salen del log.
 - Raid-Helper (Discord) y login opcional con Discord (OAuth2).
 - Histórico del grupo y asistencia, si la app se usa a largo plazo.
