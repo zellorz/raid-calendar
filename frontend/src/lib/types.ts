@@ -120,7 +120,12 @@ export type Boss = {
     quality: number
     level: number | null
     slot: string
+    kind: string
+    group: string
     icon: string | null
+    stats: string[]
+    bonuses: string[]
+    effects: string[]
     awards: { awarded_to: string | null; raid_id: number; starts_at: string }[]
   }[]
   tier: string[]

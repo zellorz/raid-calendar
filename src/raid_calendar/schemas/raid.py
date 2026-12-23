@@ -270,7 +270,12 @@ class BossItem(BaseModel):
     quality: int
     level: int | None
     slot: str
+    kind: str  # Cloth, Sword...
+    group: str
     icon: str | None
+    stats: list[str]
+    bonuses: list[str]  # in green
+    effects: list[str]
     awards: list[BossAward]  # who got it in our raids
 
 

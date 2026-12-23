@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import ClassName from '../components/ClassName'
+import ItemTooltip from '../components/ItemTooltip'
 import SiteLink from '../components/SiteLink'
 import TalentTrees from '../components/TalentTrees'
 import { ErrorText, Link } from '../components/ui'
@@ -25,7 +26,7 @@ import {
   profileLinks,
   statGroups,
 } from '../lib/sheet'
-import { tooltipBox, useTooltip } from '../lib/useTooltip'
+import { useTooltip } from '../lib/useTooltip'
 import type { CharacterRaids, Picture, Sheet, SheetData, SheetItem, WowClass } from '../lib/types'
 
 const panel = 'rounded bg-panel p-5 sm:p-6'
@@ -317,66 +318,16 @@ function Item({ item, hasLevel, tooltip }: ItemProps) {
           {lacksEnchant(item) && <span className="block text-sm text-danger">Not enchanted</span>}
         </span>
       </a>
-      {isOpen && <ItemText item={item} color={color} onTap={tooltip.close} />}
-    </li>
-  )
-}
-
-type ItemTextProps = { item: SheetItem; color: string; onTap: () => void }
-
-/** It grows out of the item: to the left if there is room, or over the ones below. */
-function ItemText({ item, color, onTap }: ItemTextProps) {
-  // The last ones grow upwards, so they don't end up out of the screen
-  const side = OPEN_UPWARDS.includes(item.slot) ? 'lg:bottom-0' : 'lg:top-0'
-  return (
-    <div
-      data-tooltip
-      onClick={onTap}
-      className={`${tooltipBox} max-lg:inset-x-0 max-lg:top-full max-lg:-mt-px max-lg:rounded-t-none lg:right-full lg:-mr-px lg:min-h-full lg:w-76 lg:rounded-r-none max-lg:starting:-translate-y-1 lg:starting:translate-x-2 ${side}`}
-      // A touch of the color of the item, stronger next to it
-      style={{
-        borderColor: color,
-        backgroundImage: `radial-gradient(circle at top right, ${color}30, transparent 75%)`,
-      }}
-    >
-      <p className="flex flex-wrap justify-between gap-x-4 text-muted">
-        <span>{SLOT_LABEL[item.slot] ?? item.slot}</span>
-        {item.kind !== SLOT_LABEL[item.slot] && <span>{item.kind}</span>}
-      </p>
-      {item.stats.map((stat) => (
-        <p key={stat}>{stat}</p>
-      ))}
-      {item.bonuses.map((bonus) => (
-        <p key={bonus} className={GREEN}>
-          {bonus}
-        </p>
-      ))}
-      {item.effects.map((effect) => (
-        <p key={effect} className={`mt-1 ${GREEN}`}>
-          {effect}
-        </p>
-      ))}
-      {item.item_set && (
-        <div className="mt-2">
-          <p className="text-accent">{item.item_set.name}</p>
-          {item.item_set.active_effects.map((effect) => (
-            <p key={effect} className={GREEN}>
-              {effect}
-            </p>
-          ))}
-        </div>
+      {isOpen && (
+        // The last ones grow upwards, so they don't end up out of the screen
+        <ItemTooltip
+          item={{ ...item, id: item.item_id, slot: SLOT_LABEL[item.slot] ?? item.slot }}
+          color={color}
+          onTap={tooltip.close}
+          className={`max-lg:inset-x-0 max-lg:top-full max-lg:-mt-px max-lg:rounded-t-none lg:right-full lg:-mr-px lg:min-h-full lg:w-76 lg:rounded-r-none max-lg:starting:-translate-y-1 lg:starting:translate-x-2 ${OPEN_UPWARDS.includes(item.slot) ? 'lg:bottom-0' : 'lg:top-0'}`}
+        />
       )}
-      <p className="mt-2 text-xs text-muted pointer-coarse:hidden">Clic para abrirlo en Wowhead</p>
-      {/* Without a mouse, a tap on the item is for this text, so the link goes here */}
-      <a
-        href={itemUrl(item.item_id)}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-1 -mb-2 flex min-h-11 w-fit items-center text-accent underline pointer-fine:hidden"
-      >
-        Ver en Wowhead
-      </a>
-    </div>
+    </li>
   )
 }
 

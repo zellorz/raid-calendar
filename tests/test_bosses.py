@@ -43,7 +43,10 @@ def test_loot_with_icons_asked_only_once(client, asked):
     items = {item["id"]: item for item in client.get(URL).json()["loot"]}
     assert len(items) == 10
     assert items[KNUCKLES]["icon"] == "x.jpg"
-    assert items[278611]["icon"].endswith(".jpg") and items[278611]["slot"].endswith("Legs")
+    assert items[278611]["icon"].endswith(".jpg") and items[278611]["slot"] == "Legs"
+    # The same words as in the sheet of a character, which come from Blizzard
+    assert items[278611]["stats"][0].endswith(" Armor")
+    assert "+1% Hit" in {bonus for item in items.values() for bonus in item["bonuses"]}
     count = len(asked)
     client.get(URL)
     assert len(asked) == count > 0

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import BossPortrait from '../components/BossPortrait'
+import ItemTooltip from '../components/ItemTooltip'
 import SiteLink from '../components/SiteLink'
 import { Button, ErrorText, Link } from '../components/ui'
 import { BOSSES, findBoss, guideUrl, type BossInfo } from '../data/bosses'
@@ -9,6 +10,7 @@ import { formatDate, formatFight, toLocalInput } from '../lib/dates'
 import { INSTANCE_TEXT, bossLogText } from '../lib/roster'
 import { QUALITY_COLOR, itemUrl } from '../lib/sheet'
 import type { Boss } from '../lib/types'
+import { useTooltip } from '../lib/useTooltip'
 
 const panel = 'rounded bg-panel p-5 sm:p-6'
 const heading = 'font-display text-3xl leading-none font-semibold'
@@ -172,7 +174,17 @@ function History({ boss, timezone }: { boss: Boss; timezone: string }) {
   )
 }
 
+const GROUPS = {
+  Cloth: 'Cloth',
+  Leather: 'Leather',
+  Mail: 'Mail',
+  Plate: 'Plate',
+  Weapons: 'Armas y manos',
+  Other: 'Capas, joyas y trinkets',
+}
+
 function LootTable({ boss }: { boss: Boss }) {
+  const tooltip = useTooltip<number>()
   return (
     <section className={panel}>
       <h2 className={heading}>Loot</h2>
@@ -182,45 +194,80 @@ function LootTable({ boss }: { boss: Boss }) {
           {boss.tier.join(', ')}.
         </p>
       )}
-      <ul className="mt-3 grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-        {boss.loot.map((item) => {
-          const color = QUALITY_COLOR[QUALITIES[item.quality]]
-          const winners = item.awards.map((award) => award.awarded_to).filter(Boolean)
+      {/* By kind of armor, so that each one goes straight to theirs */}
+      <div className="mt-5 grid gap-x-6 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
+        {Object.entries(GROUPS).map(([group, title]) => {
+          const items = boss.loot.filter((item) => item.group === group)
+          if (items.length === 0) return null
           return (
-            <li key={item.id}>
-              <a
-                href={itemUrl(item.id)}
-                target="_blank"
-                rel="noreferrer"
-                className="-mx-2 flex min-h-14 items-center gap-3 rounded px-2 py-1.5 transition-colors hover:bg-raised"
-              >
-                <span
-                  className="size-10 shrink-0 overflow-hidden rounded border-2 bg-ground"
-                  style={{ borderColor: color }}
-                >
-                  {item.icon && <img src={item.icon} alt="" loading="lazy" className="size-full" />}
-                </span>
-                <span className="min-w-0 leading-tight">
-                  <span className="block font-semibold" style={{ color }}>
-                    {item.name}
-                  </span>
-                  <span className="block text-sm text-soft">
-                    {item.slot}
-                    {item.level !== null && `, ${item.level}`}
-                  </span>
-                  {winners.length > 0 && (
-                    <span className="block text-sm text-[#3ddc3d]">{winners.join(', ')}</span>
-                  )}
-                </span>
-              </a>
-            </li>
+            <div key={group}>
+              <h3 className="border-b border-line pb-2 font-display text-xl leading-none font-semibold">
+                {title}
+              </h3>
+              <ul className="mt-1.5">
+                {items.map((item) => (
+                  <LootItem key={item.id} item={item} tooltip={tooltip} />
+                ))}
+              </ul>
+            </div>
           )
         })}
-      </ul>
-      <p className="mt-3 text-sm text-muted">
-        En verde, a quién le ha tocado en nuestras raids. La lista puede no estar completa. Cada item
-        abre su página de Wowhead.
+      </div>
+      <p className="mt-5 text-sm text-muted">
+        En verde, a quién le ha tocado en nuestras raids. La lista puede no estar completa.
       </p>
     </section>
+  )
+}
+
+type LootItemProps = {
+  item: Boss['loot'][number]
+  tooltip: ReturnType<typeof useTooltip<number>>
+}
+
+function LootItem({ item, tooltip }: LootItemProps) {
+  const isOpen = tooltip.open === item.id
+  const color = QUALITY_COLOR[QUALITIES[item.quality]]
+  const winners = item.awards.map((award) => award.awarded_to).filter(Boolean)
+  // Inside its group, "Cloth" says nothing new, but "Sword" does
+  const details = [
+    item.slot,
+    item.group === 'Weapons' && item.kind !== item.slot && item.kind,
+    item.level,
+  ]
+  return (
+    <li className="relative">
+      <a
+        href={itemUrl(item.id)}
+        target="_blank"
+        rel="noreferrer"
+        {...tooltip.link(item.id)}
+        className={`-mx-2 flex min-h-14 items-center gap-3 rounded px-2 py-1.5 transition-colors ${isOpen ? 'bg-raised' : ''}`}
+      >
+        <span
+          className="size-10 shrink-0 overflow-hidden rounded border-2 bg-ground"
+          style={{ borderColor: color }}
+        >
+          {item.icon && <img src={item.icon} alt="" loading="lazy" className="size-full" />}
+        </span>
+        <span className="min-w-0 leading-tight">
+          <span className="block font-semibold" style={{ color }}>
+            {item.name}
+          </span>
+          <span className="block text-sm text-soft">{details.filter(Boolean).join(', ')}</span>
+          {winners.length > 0 && (
+            <span className="block text-sm text-[#3ddc3d]">{winners.join(', ')}</span>
+          )}
+        </span>
+      </a>
+      {isOpen && (
+        <ItemTooltip
+          item={item}
+          color={color}
+          onTap={tooltip.close}
+          className="-inset-x-2 data-[side=bottom]:top-full data-[side=top]:bottom-full"
+        />
+      )}
+    </li>
   )
 }

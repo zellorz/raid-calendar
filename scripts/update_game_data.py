@@ -35,18 +35,47 @@ SLOTS = (
     " Head Neck Shoulder Back Chest Wrist Hands Waist Legs Feet Ring Trinket Weapon Ranged"
 ).split(" ")
 ARMOR = ["", "Cloth", "Leather", "Mail", "Plate"]
-WEAPON_NAMES = [
-    "",
-    "Axe",
-    "Dagger",
-    "Fist Weapon",
-    "Mace",
-    "Off Hand",
-    "Polearm",
-    "Shield",
-    "Staff",
-    "Sword",
-]
+HANDS = ["", "Main Hand", "One-Hand", "Off Hand", "Two-Hand"]
+WEAPONS = " Axe Dagger Fist_Weapon Mace Held Polearm Shield Staff Sword".split(" ")
+RANGED = " Bow Crossbow Gun Thrown Wand Idol Libram Totem Sigil".split(" ")
+CREATURES = " Beasts Demons Dragonkin Elementals Giants Humanoids Mechanicals Undead".split(" ")
+
+# Number of each stat in wowsims -> how the game writes it
+WHITE_STATS = {0: "Strength", 1: "Agility", 2: "Stamina", 3: "Intellect"}
+GREEN_STATS = {
+    13: "Spirit",
+    28: "Bonus Armor",
+    32: "Arcane Resistance",
+    33: "Fire Resistance",
+    34: "Frost Resistance",
+    35: "Nature Resistance",
+    36: "Shadow Resistance",
+    22: "Defense",
+    14: "Attack Power",
+    16: "Feral Attack Power",
+    6: "Arcane Damage",
+    7: "Fire Damage",
+    8: "Frost Damage",
+    9: "Holy Damage",
+    10: "Nature Damage",
+    11: "Shadow Damage",
+    12: "Spell Piercing",
+    20: "Armor Penetration",
+    29: "Health",
+    30: "Mana",
+    31: "Mana per 5 sec.",
+}
+# Points that make a 1% at level 60
+PERCENT_STATS = {
+    17: ("Hit", 10),
+    18: ("Critical Strike", 14),
+    19: ("Haste", 10),
+    21: ("Expertise", 10),
+    25: ("Dodge", 12),
+    26: ("Parry", 15),
+    23: ("Block", 5),
+}
+SHIELD = 7
 TIER_SETS = range(280450, 281004)
 
 
@@ -123,14 +152,84 @@ def text(parts: str | list | None) -> str:
     return written
 
 
-def slot(item: dict) -> str:
-    """ "Leather Chest", "Sword" or "Neck"."""
+def slot_and_kind(item: dict) -> tuple[str, str]:
+    """("Chest", "Cloth"), ("Two-Hand", "Sword") or ("Neck", "")."""
     if weapon := item.get("weaponType"):
-        return WEAPON_NAMES[weapon]
-    return f"{ARMOR[item.get('armorType', 0)]} {SLOTS[item['type']]}".strip()
+        return HANDS[item.get("handType", 0)], WEAPONS[weapon].replace("_", " ")
+    slot = SLOTS[item.get("type", 0)]
+    if slot == "Ranged":
+        return slot, RANGED[item.get("rangedWeaponType", 0)]
+    return slot, ARMOR[item.get("armorType", 0)] if slot != "Back" else ""
 
 
-def boss_loot(database: dict, levels: dict[int, int]) -> dict:
+def group(item: dict) -> str:
+    """Where to look for it in a long list."""
+    if item.get("weaponType") or item.get("type") == SLOTS.index("Ranged"):
+        return "Weapons"
+    return slot_and_kind(item)[1] or "Other"
+
+
+def item_text(item: dict, tooltip: dict, spells: dict) -> dict[str, list[str]]:
+    """What the game writes about an item, separated by color: white, green and its effects."""
+    numbers = item["scalingOptions"]["0"]
+    # What an effect already says is also in the stats: it goes only once
+    said = tooltip.get("w") or {}
+    stats = {
+        int(stat): value - said.get(stat, 0) for stat, value in numbers.get("stats", {}).items()
+    }
+    white, green = [], []
+    if armor := stats.get(27):
+        white.append(f"{armor:g} Armor")
+    if item.get("weaponType") == SHIELD and stats.get(24):
+        white.append(f"{stats.pop(24):g} Block")
+    if low := numbers.get("weaponDamageMin"):
+        high, speed = numbers["weaponDamageMax"], item["weaponSpeed"]
+        white.append(f"{low:.0f} - {high:.0f} Damage, Speed {speed:.2f}")
+        white.append(f"({(low + high) / 2 / speed:.1f} damage per second)")
+    white += [f"+{stats[stat]:g} {name}" for stat, name in WHITE_STATS.items() if stats.get(stat)]
+
+    for stat, (name, points) in PERCENT_STATS.items():
+        if stats.get(stat):
+            green.append(f"{round(stats[stat] / points, 1):+g}% {name}")
+    healing, damage = stats.get(4, 0), stats.get(5, 0)
+    if healing and healing == damage:
+        green.append(f"+{damage:g} Spell Power")
+    else:
+        green += [f"+{healing:g} Healing"] if healing else []
+        green += [f"+{damage:g} Spell Damage"] if damage else []
+    green += [f"{stats[stat]:+g} {name}" for stat, name in GREEN_STATS.items() if stats.get(stat)]
+    # Attack power counts for both, so the ranged one only matters when there is more
+    if (ranged := stats.get(15, 0) - stats.get(14, 0)) > 0:
+        green.append(f"+{ranged:g} Ranged Attack Power")
+    if stats.get(24):
+        green.append(f"+{stats[24]:g} Block Value")
+    for bonus in numbers.get("mobTypeStats", []):
+        against = " and ".join(CREATURES[creature] for creature in bonus["mobTypes"])
+        extra = dict(enumerate(bonus["unitStats"].get("stats", [])))
+        green += [
+            f"+{extra[stat]:g} {name} against {against}"
+            for stat, name in [(14, "Attack Power"), (5, "Spell Damage")]
+            if extra.get(stat)
+        ]
+
+    effects = []
+    for trigger, spell_id, cooldown, *_ in tooltip.get("e", []):
+        spell = spells.get(str(spell_id), {})
+        if written := text(spell.get("d")):
+            when = {0: "Use", 1: "Equip", 2: "Chance on hit"}.get(trigger, "Use")
+            wait = f" ({cooldown_text(cooldown)} Cooldown)" if cooldown else ""
+            effects.append(f"{when}: {written}{wait}")
+    return {"stats": white, "bonuses": green, "effects": effects}
+
+
+def cooldown_text(milliseconds: int) -> str:
+    seconds = milliseconds / 1000
+    if seconds >= 3600:
+        return f"{seconds / 3600:g} Hour"
+    return f"{seconds / 60:g} Min" if seconds >= 60 else f"{seconds:g} Sec"
+
+
+def boss_loot(database: dict, tooltips: dict, levels: dict[int, int]) -> dict:
     npcs = {npc["id"]: npc["name"] for npc in database["npcs"]}
     loot: dict = {}
     for item in database["items"]:
@@ -150,11 +249,20 @@ def boss_loot(database: dict, levels: dict[int, int]) -> dict:
                 "name": item["name"],
                 "quality": item["quality"],
                 "level": levels.get(item["id"]),
-                "slot": slot(item),
+                "slot": slot_and_kind(item)[0],
+                "kind": slot_and_kind(item)[1],
+                "group": group(item),
                 "icon": item.get("icon"),
+                **item_text(item, tooltips["items"].get(str(item["id"]), {}), tooltips["spells"]),
             }
     return {
-        boss: {"items": list(found["items"].values()), "tier": found["tier"]}
+        boss: {
+            "items": sorted(
+                found["items"].values(),
+                key=lambda item: SLOTS.index(item["slot"]) if item["slot"] in SLOTS else 99,
+            ),
+            "tier": found["tier"],
+        }
         for boss, found in sorted(loot.items())
     }
 
@@ -170,9 +278,10 @@ def main(source: Path) -> None:
         icons |= {spell["id"]: spell["icon"] for spell in database["spellIcons"]}
     write(ITEM_LEVELS, dict(sorted(levels.items())))
 
-    write(LOOT, boss_loot(read(source / "assets/database/db.json"), levels))
+    tooltips = read(source / "assets/database/tooltips.json")
+    write(LOOT, boss_loot(read(source / "assets/database/db.json"), tooltips, levels))
 
-    spells = read(source / "assets/database/tooltips.json")["spells"]
+    spells = tooltips["spells"]
     talents = {}
     for wow_class in CLASSES:
         trees = read(source / f"ui/sim/talents/trees/{wow_class}.json")
