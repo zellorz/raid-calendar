@@ -145,7 +145,6 @@ def slug(name: str) -> str:
 @dataclass(frozen=True)
 class CharacterAnswer:
     data: SheetData  # still without the icons and levels of the items
-    avatar_url: str | None
     portrait_url: str | None
     onyxia_killed_at: datetime | None  # last time
 
@@ -171,7 +170,6 @@ def fetch_character(name: str) -> CharacterAnswer:
             data.title = fetch_title(client, path, data.name)
             return CharacterAnswer(
                 data=data,
-                avatar_url=find_asset(media, "avatar", "avatar-sd"),
                 portrait_url=find_asset(media, *PORTRAITS),
                 onyxia_killed_at=fetch_onyxia_kill(client, path),
             )
@@ -264,6 +262,7 @@ def parse_character(profile: dict, equipment: dict, talents: dict, statistics: d
         name=" ".join(filter(None, [profile["name"], profile.get("surname")])),
         level=profile["level"],
         race=dig(profile, "race", "name") or "",
+        gender=dig(profile, "gender", "type") or "",
         guild=dig(profile, "guild", "name"),
         ruleset=RULESETS.get(dig(profile, "ruleset", "id")),
         item_level=None,

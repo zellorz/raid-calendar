@@ -34,7 +34,7 @@ class CharacterSheet(Base):
     # The last try can fail while the data is still good
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(String(200))
-    avatar_id: Mapped[str | None] = mapped_column(ForeignKey("pictures.id"))
+    avatar_id: Mapped[str | None] = mapped_column(ForeignKey("pictures.id"))  # only the head
     portrait_id: Mapped[str | None] = mapped_column(ForeignKey("pictures.id"))
 
     portrait: Mapped[Picture | None] = relationship(foreign_keys=portrait_id)

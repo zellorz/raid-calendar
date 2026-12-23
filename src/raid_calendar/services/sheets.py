@@ -18,7 +18,7 @@ from raid_calendar.schemas.sheet import SheetData
 from raid_calendar.services import blizzard
 from raid_calendar.services.blizzard import NOT_COUNTED, BlizzardError
 from raid_calendar.services.kills import add_kill
-from raid_calendar.services.pictures import save_picture
+from raid_calendar.services.pictures import save_character
 from raid_calendar.services.raid_photo import freeze_photos
 
 logger = logging.getLogger("uvicorn.error")
@@ -76,11 +76,10 @@ def update_sheet(db: Session, character: Character, sheet: CharacterSheet | None
         values |= {"data": answer.data.model_dump(), "updated_at": datetime.now(UTC)}
         if answer.onyxia_killed_at:
             add_kill(db, character.id, Instance.ONYXIAS_LAIR, "Onyxia", answer.onyxia_killed_at)
-        pictures = {"avatar_id": answer.avatar_url, "portrait_id": answer.portrait_url}
-        for column, url in pictures.items():
-            # If a picture fails, the one we had stays, unless it was of someone else
-            if (picture_id := save_picture(db, url)) or is_new_name:
-                values[column] = picture_id
+        body, head = save_character(db, answer.portrait_url, answer.data.race, answer.data.gender)
+        # If the picture fails, the ones we had stay, unless they were of someone else
+        if body or is_new_name:
+            values |= {"portrait_id": body, "avatar_id": head}
     except BlizzardError as error:
         values["error"] = str(error)
         if is_new_name:

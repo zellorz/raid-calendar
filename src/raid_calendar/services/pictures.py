@@ -6,6 +6,7 @@ of its content, so the same look in ten raids takes the space of one.
 """
 
 import logging
+from collections.abc import Callable
 from hashlib import sha256
 from io import BytesIO
 
@@ -23,22 +24,51 @@ MAX_BYTES = 8_000_000
 MAX_PIXELS = 4_000_000
 VISIBLE = 24  # out of 255. Fainter pixels are only the soft edge
 
+# Middle and side of the square with the head, in Blizzard's pictures of 1600 pixels. Everyone of
+# the same race and gender stands in the same pose, so clothes and weapons don't matter.
+# Measured on 29 real characters. Not seen yet: female trolls and taurens, and the Alliance
+HEADS: dict[tuple[str, str], tuple[int, int, int]] = {
+    ("Orc", "MALE"): (758, 464, 134),
+    ("Orc", "FEMALE"): (805, 452, 112),
+    ("Tauren", "MALE"): (748, 462, 176),
+    ("Troll", "MALE"): (781, 446, 140),
+    ("Undead", "MALE"): (744, 464, 116),
+    ("Undead", "FEMALE"): (776, 466, 112),
+}
+ANY_HEAD = (770, 455, 170)  # wider, to not miss it
+HEADS_WIDTH = 1600
+
 
 def save_picture(db: Session, url: str | None) -> str | None:
     """Download a picture and store it. Returns its ID, or None if something goes wrong."""
+    return save_pictures(db, url, cut_out)[0]
+
+
+def save_character(
+    db: Session, url: str | None, race: str, gender: str
+) -> tuple[str | None, str | None]:
+    """Store two pictures from the same one: the whole body and only the head."""
+    body, head = save_pictures(db, url, cut_out, lambda content: cut_head(content, race, gender))
+    return body, head
+
+
+def save_pictures(db: Session, url: str | None, *cuts: Callable[[bytes], dict]) -> list[str | None]:
+    """Download a picture once and store every cut of it."""
+    nothing: list[str | None] = [None] * len(cuts)
     if url is None or not url.startswith(HOST):
-        return None
+        return nothing
     try:
         with httpx.Client(timeout=20) as client:
             content = client.get(url).raise_for_status().content
         if len(content) > MAX_BYTES:
             raise ValueError("The picture is too big")
-        picture = cut_out(content)
+        pictures = [cut(content) for cut in cuts]
     except (httpx.HTTPError, OSError, ValueError, Image.DecompressionBombError) as error:
         logger.warning("Could not save a picture: %r", error)
-        return None
-    db.execute(insert(Picture).values(picture).on_conflict_do_nothing())
-    return picture["id"]
+        return nothing
+    for picture in pictures:
+        db.execute(insert(Picture).values(picture).on_conflict_do_nothing())
+    return [picture["id"] for picture in pictures]
 
 
 def cut_out(content: bytes) -> dict:
@@ -47,23 +77,41 @@ def cut_out(content: bytes) -> dict:
     The size is not changed: Blizzard draws everyone at the same distance, so in a group picture
     a tauren is still taller than a gnome.
     """
-    with Image.open(BytesIO(content)) as original:
-        if original.width * original.height > MAX_PIXELS:
-            raise ValueError("The picture is too big")
-        image = original.convert("RGBA")
+    image = read_image(content)
     box = image.getchannel("A").point(lambda alpha: 255 if alpha > VISIBLE else 0).getbbox()
     if box is None:
         raise ValueError("The picture is empty")
     left, _, right, _ = box
     # The character stands in the middle. A long weapon would move the middle of the cut out part
     center = (image.width / 2 - left) / (right - left)
+    return to_picture(image.crop(box), center=round(min(1, max(0, center)), 3))
+
+
+def cut_head(content: bytes, race: str, gender: str) -> dict:
+    """Our own close-up, without background. Blizzard's has a red one and a tiny head."""
+    image = read_image(content)
+    scale = image.width / HEADS_WIDTH
+    x, y, side = HEADS.get((race, gender), ANY_HEAD)
+    left, top = round((x - side / 2) * scale), round((y - side / 2) * scale)
+    size = round(side * scale)
+    return to_picture(image.crop((left, top, left + size, top + size)), center=0.5)
+
+
+def read_image(content: bytes) -> Image.Image:
+    with Image.open(BytesIO(content)) as original:
+        if original.width * original.height > MAX_PIXELS:
+            raise ValueError("The picture is too big")
+        return original.convert("RGBA")
+
+
+def to_picture(image: Image.Image, center: float) -> dict:
     result = BytesIO()
-    image.crop(box).save(result, "WEBP", quality=82, method=4)
+    image.save(result, "WEBP", quality=82, method=4)
     data = result.getvalue()
     return {
         "id": sha256(data).hexdigest(),
         "data": data,
-        "width": box[2] - box[0],
-        "height": box[3] - box[1],
-        "center": round(min(1, max(0, center)), 3),
+        "width": image.width,
+        "height": image.height,
+        "center": center,
     }

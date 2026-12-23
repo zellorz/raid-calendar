@@ -3,6 +3,7 @@ import { api } from '../lib/api'
 import { CLASSES, ROLE_LABEL, activeCharacters } from '../lib/roster'
 import type { Character, Player } from '../lib/types'
 import { useAction } from '../lib/useAction'
+import CharacterFace from './CharacterFace'
 import CharacterForm from './CharacterForm'
 import ClassName from './ClassName'
 import { Button, ErrorText, Field, fieldClass } from './ui'
@@ -79,7 +80,8 @@ export function CharacterList({ player, refresh }: Props) {
             />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="min-w-0 grow">
+              <CharacterFace characterId={character.id} wowClass={character.wow_class} />
+              <div className="ml-1 min-w-0 grow">
                 <ClassName
                   name={character.name}
                   wowClass={character.wow_class}
@@ -90,10 +92,12 @@ export function CharacterList({ player, refresh }: Props) {
                   {CLASSES[character.wow_class].label}, {ROLE_LABEL[character.role]}
                 </p>
               </div>
-              <Button onClick={() => setOpen(character.id)}>Editar</Button>
-              <Button variant="danger" disabled={busy} onClick={() => remove(character)}>
-                Quitar
-              </Button>
+              <div className="flex gap-2">
+                <Button onClick={() => setOpen(character.id)}>Editar</Button>
+                <Button variant="danger" disabled={busy} onClick={() => remove(character)}>
+                  Quitar
+                </Button>
+              </div>
             </div>
           )}
         </div>

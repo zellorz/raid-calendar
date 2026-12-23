@@ -58,6 +58,7 @@ class SheetData(BaseModel):
     name: str
     level: int
     race: str
+    gender: str  # MALE or FEMALE
     title: str | None = None  # with the name inside, like "Nerissa Vale the Explorer"
     guild: str | None
     ruleset: str | None  # in Forever, this is what Warcraft Logs uses instead of a realm
@@ -81,5 +82,5 @@ class SheetSummary(BaseModel):
     level: int
     spec: str | None
     item_level: float | None
-    avatar_id: str | None
+    avatar_id: str | None  # only the head
     portrait: PictureRead | None

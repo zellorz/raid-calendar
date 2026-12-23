@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from raid_calendar.models import CharacterSheet, Picture
 from raid_calendar.services import blizzard, sheets
-from raid_calendar.services.pictures import save_picture
+from raid_calendar.services.pictures import ANY_HEAD, HEADS, cut_head, save_picture
 from raid_calendar.services.raid_photo import freeze_photos
 
 # A real answer, shortened
@@ -219,6 +219,18 @@ def test_picture(anonymous, client, db, server, character):
     assert anonymous.get("/api/pictures/other").status_code == 404
 
 
+def test_close_up(client, db, server, character, monkeypatch):
+    monkeypatch.setattr(sheets, "refresh_old_sheets", lambda: None)
+    client.get(f"/api/characters/{character['id']}/sheet")
+    [summary] = client.get("/api/sheets").json()
+    head = Image.open(BytesIO(client.get(f"/api/pictures/{summary['avatar_id']}").content))
+    side = HEADS["Undead", "MALE"][2]
+    assert head.size == (side, side)
+    red, *_, alpha = head.convert("RGBA").getpixel((side // 2, side // 2))
+    assert red > 250 and alpha == 255
+    assert cut_head(portrait("red"), "Gnome", "MALE")["width"] == ANY_HEAD[2]
+
+
 def test_only_pictures_from_blizzard(db, server):
     assert save_picture(db, "http://localhost:5432/") is None
     assert save_picture(db, "https://render.worldofwarcraft.com.evil.example/a.png") is None
@@ -247,8 +259,8 @@ def test_group_picture_is_frozen(client, db, server, character, make_raid):
     first = looks()
     red = first[character["id"]]
     assert first == {character["id"]: red, guests[0]["id"]: red, guests[1]["id"]: None}
-    # The same picture is stored once (the avatar is equal in this test)
-    assert db.scalar(select(func.count()).select_from(Picture)) == 1
+    # The same look is stored once, next to the head of the one with a sheet
+    assert db.scalar(select(func.count()).select_from(Picture)) == 2
 
     # New clothes change the sheet, but not the picture of that raid
     server["color"] = "blue"

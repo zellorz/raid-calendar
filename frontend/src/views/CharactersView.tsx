@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import CharacterFace from '../components/CharacterFace'
 import ClassName from '../components/ClassName'
 import { CharacterList, NickForm } from '../components/PlayerEditor'
 import { Button } from '../components/ui'
@@ -34,7 +35,7 @@ export default function CharactersView({ data, onLeave }: { data: AppData; onLea
             <dl>
               {others.map((player) => (
                 <div key={player.id} className="flex gap-4 border-b border-line py-3 last:border-b-0">
-                  <dt className="w-24 shrink-0 py-1 wrap-anywhere text-soft sm:w-28">{player.name}</dt>
+                  <dt className="w-20 shrink-0 py-4 wrap-anywhere text-soft sm:w-28">{player.name}</dt>
                   <dd className="flex min-w-0 grow flex-col gap-3">
                     {activeCharacters(player).map((character) => (
                       <GroupCharacter key={character.id} character={character} />
@@ -63,13 +64,16 @@ function GroupCharacter({ character }: { character: Character }) {
   const itemLevel = sheet?.item_level ? `ilvl ${formatItemLevel(sheet.item_level)}` : null
   const details = [level, sheet?.spec, itemLevel].filter(Boolean).join(', ')
   return (
-    <div className="min-w-0">
-      <ClassName
-        name={character.name}
-        wowClass={character.wow_class}
-        characterId={character.id}
-      />
-      {details && <p className="text-sm text-muted">{details}</p>}
+    <div className="flex items-center gap-3">
+      <CharacterFace characterId={character.id} wowClass={character.wow_class} />
+      <div className="min-w-0">
+        <ClassName
+          name={character.name}
+          wowClass={character.wow_class}
+          characterId={character.id}
+        />
+        {details && <p className="text-sm text-muted">{details}</p>}
+      </div>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import BossGrid from '../components/BossGrid'
 import BossList from '../components/BossList'
+import CharacterFace from '../components/CharacterFace'
 import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
 import GroupPhoto from '../components/GroupPhoto'
@@ -279,7 +280,12 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             </h3>
             <ul>
               {group.members.map((member) => (
-                <li key={member.key} className="flex min-h-11 items-center justify-between gap-3">
+                <li key={member.key} className="flex min-h-13 items-center justify-between gap-3">
+                  <CharacterFace
+                    characterId={member.characterId}
+                    wowClass={member.wowClass}
+                    className="size-10"
+                  />
                   <span className="flex min-w-0 grow flex-wrap items-center gap-x-1.5">
                     <ClassName
                       name={member.name}

@@ -108,6 +108,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Tras un parche del juego:** `scripts/update_game_data.py` rehace los dos archivos.
 - **Enlaces:** en Warcraft Logs, el *ruleset* (pvp, normal, roleplay) va donde antes iba el reino.
 - **«Sin encantar»** solo sale en espalda, pecho, muñecas, manos, pies y arma.
+- **Close-ups:** se recortan del modelo entero (`HEADS` en `services/pictures.py`). Cada raza y género sale siempre en la misma pose, así que basta una tabla con el sitio de la cabeza. Se guardan sin fondo; el color de clase lo pone la web. Faltan por medir las trolls, las taurens y la Alianza, que salen con un recorte más ancho.
 - **El transmog del retrato** es el del primer outfit guardado en el juego, no el que se lleva puesto. Es un fallo de Blizzard, y la API solo da esa imagen.
 - **De los saves, Blizzard solo sabe el de Onyxia:** en `achievements/statistics` está la fecha del último kill. `encounters/raids` viene vacío, y de Barrow Deeps y Hyjal solo hay logros, que dicen si un boss ha muerto alguna vez pero no cuándo fue la última.
 - **Logs junto a cada save:** los mínimos que enseñan todos sus bosses (`needed_logs` en `services/saves.py`). Una raid partida en dos logs enseña los dos; si varios grabaron lo mismo, solo uno. Lo que solo dice Blizzard o se marcó a mano no tiene log.

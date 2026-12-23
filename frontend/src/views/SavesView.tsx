@@ -1,3 +1,4 @@
+import CharacterFace from '../components/CharacterFace'
 import WeekHeader from '../components/WeekHeader'
 import ClassName from '../components/ClassName'
 import { ErrorText } from '../components/ui'
@@ -63,12 +64,19 @@ export default function SavesView({ data }: { data: AppData }) {
                   scope="row"
                   className={`${cell} font-semibold`}
                 >
-                  <ClassName
-                    name={character.name}
-                    wowClass={character.wow_class}
-                    characterId={character.id}
-                    className="max-sm:text-sm"
-                  />
+                  <span className="flex items-center gap-3">
+                    <CharacterFace
+                      characterId={character.id}
+                      wowClass={character.wow_class}
+                      className="size-10 max-sm:hidden"
+                    />
+                    <ClassName
+                      name={character.name}
+                      wowClass={character.wow_class}
+                      characterId={character.id}
+                      className="max-sm:text-sm"
+                    />
+                  </span>
                 </th>
                 <td className={`${cell} ${wide}`}>{player.name}</td>
                 <td className={`${cell} ${wide}`}>{ROLE_LABEL[character.role]}</td>
