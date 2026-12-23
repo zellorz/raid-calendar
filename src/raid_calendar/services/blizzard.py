@@ -75,6 +75,20 @@ STATS = {
 }
 
 
+# Items give rating points, but the game shows percentages. The stats of the character have both,
+# so the exchange rate comes from there: any of these does
+RATINGS = {
+    "HIT_RATING": ("spell_hit", "melee_hit", "ranged_hit"),
+    "CRIT_RATING": ("spell_crit", "melee_crit", "ranged_crit"),
+    "HASTE_RATING": ("spell_haste", "melee_haste", "ranged_haste"),
+    "DODGE_RATING": ("dodge",),
+    "PARRY_RATING": ("parry",),
+    "BLOCK_RATING": ("block",),
+}
+# Points for a 1% at level 60, for when the character has none to compare
+RATES_AT_60 = {"HIT_RATING": 10.0, "CRIT_RATING": 14.0}
+
+
 class BlizzardError(Exception):
     """The character cannot be read. The message explains why."""
 
@@ -151,6 +165,7 @@ def fetch_character(name: str) -> CharacterAnswer:
                 talents=_get(client, f"{path}/specializations", PROFILE) or {},
                 statistics=_get(client, f"{path}/statistics", PROFILE) or {},
             )
+            data.title = fetch_title(client, path, data.name)
             return CharacterAnswer(
                 data=data,
                 avatar_url=find_asset(media, "avatar", "avatar-sd"),
@@ -163,6 +178,15 @@ def fetch_character(name: str) -> CharacterAnswer:
         # It answered, but not what we expected: that one is for us to fix
         logger.exception("Could not understand the character %s", name)
         raise BlizzardError("Blizzard sent something unexpected") from error
+
+
+def fetch_title(client: httpx.Client, path: str, name: str) -> str | None:
+    """Only a detail: a problem here must not spoil the rest."""
+    try:
+        return parse_title(_get(client, f"{path}/titles", PROFILE) or {}, name)
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Could not read the title of %s: %r", name, error)
+        return None
 
 
 def fetch_portrait(name: str) -> str | None:
@@ -222,6 +246,7 @@ def find_asset(media: dict, *keys: str) -> str | None:
 def parse_character(profile: dict, equipment: dict, talents: dict, statistics: dict) -> SheetData:
     """Keep what we show. Blizzard leaves out fields without warning: a sheet with something
     missing is better than no sheet, so only the name and the level are required."""
+    rates = parse_rates(statistics, profile["level"])
     return SheetData(
         name=" ".join(filter(None, [profile["name"], profile.get("surname")])),
         level=profile["level"],
@@ -230,7 +255,7 @@ def parse_character(profile: dict, equipment: dict, talents: dict, statistics: d
         ruleset=RULESETS.get(dig(profile, "ruleset", "id")),
         item_level=None,
         items=[
-            parse_item(item)
+            parse_item(item, rates)
             for item in dig_list(equipment, "equipped_items")
             if dig(item, "slot", "type") and dig(item, "item", "id")
         ],
@@ -252,7 +277,34 @@ def parse_character(profile: dict, equipment: dict, talents: dict, statistics: d
     )
 
 
-def parse_item(item: dict) -> SheetItem:
+def parse_title(titles: dict, name: str) -> str | None:
+    """The title in use, already with the name in its place."""
+    text = dig(titles, "active_title", "display_string")
+    return text.replace("{name}", name) if isinstance(text, str) and "{name}" in text else None
+
+
+def parse_rates(statistics: dict, level: int) -> dict[str, float]:
+    """How many points of each rating make a 1%."""
+    rates = dict(RATES_AT_60) if level == 60 else {}
+    for rating, stats in RATINGS.items():
+        for stat in stats:
+            points = dig(statistics, stat, "rating_normalized")
+            percent = dig(statistics, stat, "rating_bonus")
+            if points and percent:
+                rates[rating] = points / percent
+                break
+    return rates
+
+
+def stat_text(stat: dict, rates: dict[str, float]) -> str | None:
+    rate = rates.get(dig(stat, "type", "type"))
+    value, name = dig(stat, "value"), dig(stat, "type", "name")
+    if rate and name and isinstance(value, int | float):
+        return f"{round(value / rate, 1):+g}% {name}"
+    return dig(stat, "display", "display_string")
+
+
+def parse_item(item: dict, rates: dict[str, float]) -> SheetItem:
     damage = [
         dig(item, "weapon", "damage", "display_string"),
         dig(item, "weapon", "attack_speed", "display_string"),
@@ -261,8 +313,11 @@ def parse_item(item: dict) -> SheetItem:
         dig(item, "armor", "display", "display_string"),
         ", ".join(filter(None, damage)),
         dig(item, "weapon", "dps", "display_string"),
-        *texts(item, "stats", "display", "display_string"),
     ]
+    bonuses = []
+    for stat in dig_list(item, "stats"):
+        is_green = dig(stat, "is_equip_bonus") or dig(stat, "display", "color", "r") == 0
+        (bonuses if is_green else stats).append(stat_text(stat, rates))
     # Cloaks say "Cloth" and rings "Miscellaneous": the game hides it, and so do we
     kind = "inventory_type" if item.get("is_subclass_hidden") else "item_subclass"
     enchants = [
@@ -277,6 +332,7 @@ def parse_item(item: dict) -> SheetItem:
         quality=dig(item, "quality", "type") or "COMMON",
         kind=dig(item, kind, "name") or "",
         stats=[stat for stat in stats if stat],
+        bonuses=[bonus for bonus in bonuses if bonus],
         effects=texts(item, "spells", "description"),
         enchants=[enchant.removeprefix("Enchanted: ") for enchant in enchants if enchant],
     )

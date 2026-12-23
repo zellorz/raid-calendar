@@ -23,6 +23,7 @@ class SheetItem(BaseModel):
     icon: str | None = None
     level: int | None = None
     stats: list[str] = []
+    bonuses: list[str]  # the stats that the game writes in green
     effects: list[str] = []
     enchants: list[str] = []
 
@@ -56,6 +57,7 @@ class SheetData(BaseModel):
     name: str
     level: int
     race: str
+    title: str | None = None  # with the name inside, like "Nerissa Vale the Explorer"
     guild: str | None
     ruleset: str | None  # in Forever, this is what Warcraft Logs uses instead of a realm
     item_level: float | None

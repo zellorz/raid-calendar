@@ -36,6 +36,9 @@ class Raid(Base):
     guests: Mapped[list["Guest"]] = relationship(order_by="Guest.id", cascade="all, delete-orphan")
     kills: Mapped[list["BossKill"]] = relationship(cascade="all, delete-orphan")
     boss_logs: Mapped[list["BossLog"]] = relationship(cascade="all, delete-orphan")
+    pulls: Mapped[list["BossPull"]] = relationship(
+        order_by="BossPull.started_at", cascade="all, delete-orphan"
+    )
     loot: Mapped[list["LootAward"]] = relationship(
         order_by="LootAward.awarded_at", cascade="all, delete-orphan"
     )
@@ -106,6 +109,22 @@ class BossLog(Base):
     wipes: Mapped[int]
     kill_seconds: Mapped[int | None]  # empty when the boss did not die
     best_percent: Mapped[float | None]  # health left in the best attempt, when it did not die
+
+
+class BossPull(Base):
+    """One attempt at a boss, from a log. A raid can have several logs, one per person recording,
+    and with every pull we can add them up without counting the shared ones twice."""
+
+    __tablename__ = "boss_pulls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"), index=True)
+    report: Mapped[str] = mapped_column(String(40))  # code of the log in Warcraft Logs
+    boss: Mapped[str] = mapped_column(String(60))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    is_kill: Mapped[bool]
+    boss_percent: Mapped[float | None]
 
 
 class LootAward(Base):

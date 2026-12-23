@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -119,8 +119,7 @@ def test_preview_and_apply(client, answer, group):
 
     body = {
         "url": URL,
-        "bosses": preview["bosses"],
-        "seconds": preview["seconds"],
+        "pulls": preview["pulls"],
         "members": preview["members"],
         "remove_character_ids": preview["absent_character_ids"],
     }
@@ -140,6 +139,7 @@ def test_preview_and_apply(client, answer, group):
     # Applying it again changes nothing, and removing the link removes what came from it
     again = client.post(f"{url}/log/apply", json=body).json()
     assert len(again["boss_logs"]) == 3
+    assert {log["boss"]: log["wipes"] for log in again["boss_logs"]}["Ravus and Darlissa"] == 2
     assert len(again["guests"]) == 1
     raid = client.patch(url, json={"log_url": None}).json()
     assert (raid["boss_logs"], raid["log_seconds"]) == ([], None)
@@ -188,15 +188,24 @@ def test_not_configured(client, group, monkeypatch):
     assert client.post(f"{group[0]}/log/preview", json={"url": URL}).status_code == 503
 
 
+def pull(boss: str, seconds: int) -> dict:
+    end = REPORT_START + timedelta(seconds=seconds)
+    return {
+        "boss": boss,
+        "started_at": REPORT_START.isoformat(),
+        "ended_at": end.isoformat(),
+        "is_kill": True,
+    }
+
+
 def test_progress(client, make_raid):
     first, second = make_raid("2026-12-19T21:30"), make_raid("2026-12-26T21:30")
     client.put(f"/api/raids/{second['id']}/kills", json={"bosses": ["Chillhowl", "Amethrax"]})
     client.put(f"/api/raids/{first['id']}/kills", json={"bosses": ["Chillhowl"]})
     body = {
         "url": URL,
-        "seconds": 600,
         "members": [],
-        "bosses": [{"boss": "Chillhowl", "wipes": 0, "kill_seconds": 252}],
+        "pulls": [pull("Chillhowl", 252)],
     }
     assert client.post(f"/api/raids/{second['id']}/log/apply", json=body).status_code == 200
 
@@ -213,9 +222,8 @@ def test_progress(client, make_raid):
 def test_apply_rejects_bosses_from_another_raid(client, make_raid):
     body = {
         "url": URL,
-        "seconds": 1,
         "members": [],
-        "bosses": [{"boss": "Bandalar", "wipes": 3}],
+        "pulls": [pull("Bandalar", 60)],
     }
     url = f"/api/raids/{make_raid()['id']}/log/apply"
     assert client.post(url, json=body).status_code == 422
@@ -228,8 +236,8 @@ ROLES = {
 }
 
 
-def apply(client, url, preview):
-    body = {key: preview[key] for key in ("bosses", "seconds", "members")} | {"url": URL}
+def apply(client, url, preview, log=URL):
+    body = {key: preview[key] for key in ("pulls", "members")} | {"url": log}
     return client.post(f"{url}/log/apply", json=body)
 
 
@@ -293,3 +301,48 @@ def test_update_guest(client, make_raid):
     guest = client.post(url, json={"name": "Primo", "role": "dps"}).json()["guests"][0]
     raid = client.put(f"{url}/{guest['id']}", json={"name": "Primo", "role": "tank"}).json()
     assert raid["guests"][0]["role"] == "tank"
+
+
+def test_two_logs_are_added_up(client, answer, group):
+    """One friend recorded the first bosses and some wipes, and another one the end."""
+    url, _ = group
+    second = URL.replace("aBcDeFgH", "zZzZzZzZ")
+    answer["fights"] = [
+        fight(3491, 40, [1]),
+        fight(3484, 50, [1], left=60),
+        fight(3484, 60, [1], left=30),
+    ]
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    assert preview["is_addition"] is False
+    apply(client, url, preview)
+
+    # The wipe of minute 60 is in both, a bit shorter here: it only counts once
+    shared = fight(3484, 60, [1], left=30) | {"startTime": 60 * MINUTE + 40_000}
+    answer["fights"] = [shared, fight(3484, 70, [1], left=20), fight(3484, 80, [1])]
+    preview = client.post(f"{url}/log/preview", json={"url": second}).json()
+    assert preview["is_addition"] is True
+    assert [(boss["boss"], boss["wipes"]) for boss in preview["bosses"]] == [
+        ("Chillhowl", 0),
+        ("Amethrax", 3),
+    ]
+    raid = apply(client, url, preview, second).json()
+    assert sorted(raid["kills"]) == ["Amethrax", "Chillhowl"]
+    assert {log["boss"]: log["wipes"] for log in raid["boss_logs"]} == {
+        "Chillhowl": 0,
+        "Amethrax": 3,
+    }
+    assert raid["log_seconds"] == 45 * 60
+    assert len(raid["log_urls"]) == 2
+
+    # Importing the first one again changes nothing
+    answer["fights"] = [
+        fight(3491, 40, [1]),
+        fight(3484, 50, [1], left=60),
+        fight(3484, 60, [1], left=30),
+    ]
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    assert apply(client, url, preview).json()["boss_logs"] == raid["boss_logs"]
+
+    # Without the link, everything that came from the logs goes away
+    raid = client.patch(url, json={"log_url": None}).json()
+    assert (raid["log_urls"], raid["boss_logs"]) == ([], [])

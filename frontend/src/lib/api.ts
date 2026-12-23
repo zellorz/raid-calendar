@@ -61,6 +61,8 @@ const MESSAGES: Record<string, string> = {
     'Blizzard no encuentra este personaje. Revisa el nombre y el apellido. Si es nuevo, sale después de desconectar del juego.',
   'The character needs its surname': 'Falta el apellido. Edita el personaje y pon el nombre completo.',
   'Character sheets are disabled': 'Las fichas no están activadas',
+  'That invite does not exist': 'Esa invitación no existe',
+  'Too many attempts': 'Demasiados intentos. Espera un minuto.',
   'Character not found': 'Ese personaje ya no existe',
   'Two characters for the same person': 'Hay dos personajes asignados a la misma persona',
   'Raid not found': 'Esa raid ya no existe',
@@ -173,6 +175,9 @@ export const api = {
     request<Raid>('PUT', `/raids/${raidId}/guests/${guestId}`, data),
   deleteGuest: (raidId: number, guestId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/guests/${guestId}`),
+
+  openInvite: (word: string) =>
+    request<{ key: string }>('GET', `/invite/${encodeURIComponent(word)}`),
 
   previewLog: (raidId: number, url: string) =>
     request<LogPreview>('POST', `/raids/${raidId}/log/preview`, { url }),

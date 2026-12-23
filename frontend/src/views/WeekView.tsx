@@ -209,7 +209,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
             </p>
           )}
           <div>
-            <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} />
+            <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} inviteWord={meta.invite_word} />
           </div>
         </>
       )}

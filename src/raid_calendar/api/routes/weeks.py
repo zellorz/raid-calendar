@@ -34,6 +34,7 @@ def read_meta(admin: IsAdmin) -> MetaRead:
     return MetaRead(
         timezone=settings.timezone,
         is_admin=admin,
+        invite_word=settings.invite_word,
         can_read_logs=is_configured(),
         has_sheets=blizzard.is_configured(),
         instances=[
@@ -76,6 +77,7 @@ def read_week(week: date, db: DbSession) -> WeekRead:
             selectinload(Raid.kills),
             selectinload(Raid.loot),
             selectinload(Raid.boss_logs),
+            selectinload(Raid.pulls),
             selectinload(Raid.looks).joinedload(RaidLook.picture),
         )
     )

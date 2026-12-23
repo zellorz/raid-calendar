@@ -60,7 +60,7 @@ export default function RaidView({ raid, data }: Props) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} />
+          <ShareButton raid={raid} instance={instance} players={players} timezone={meta.timezone} inviteWord={meta.invite_word} />
           <Button onClick={() => setIsEditing(true)}>Editar</Button>
           {meta.is_admin && (
             <Button variant="danger" disabled={busy} onClick={() => void remove()}>
@@ -112,7 +112,7 @@ export default function RaidView({ raid, data }: Props) {
             <Roster raid={raid} data={data} instance={instance} />
           </div>
           <div className="max-lg:order-4">
-            <LogLink key={raid.log_url} raid={raid} data={data} />
+            <LogLink key={raid.log_urls.join()} raid={raid} data={data} />
           </div>
         </div>
       </div>
@@ -148,7 +148,10 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
   const { meta, refresh } = data
   const [isContinuing, setIsContinuing] = useState(false)
   const { busy, error, run } = useAction()
+  const over = isOver(raid.starts_at)
   const dead = deadBosses(raid).size
+  // The log says it. By hand, only the admin, for the day nobody records
+  const canEdit = meta.is_admin || !meta.can_read_logs
   const totalWipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const canContinue =
     instance.bosses.length > 1 && !raid.continued_by_id && dead < instance.bosses.length
@@ -166,18 +169,28 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
           {formatDuration(raid.log_seconds * 1000)}, {wipesText(totalWipes)}
         </p>
       )}
-      <p className="mb-1 text-muted">Marca los que caigan: quienes vinieron quedan con ese save.</p>
+      {canEdit ? (
+        <p className="mb-1 text-muted">
+          Marca los que caigan: quienes vinieron quedan con ese save.
+        </p>
+      ) : (
+        over &&
+        dead === 0 && <p className="mb-1 text-muted">Los que cayeron saldrán al añadir el log.</p>
+      )}
       <BossList
         instance={instance}
         kills={raid.kills}
         earlier={raid.earlier_kills}
         logs={raid.boss_logs}
         disabled={busy}
-        onChange={(kills) =>
-          void run(async () => {
-            await api.setKills(raid.id, kills)
-            await refresh()
-          })
+        onChange={
+          canEdit
+            ? (kills) =>
+                void run(async () => {
+                  await api.setKills(raid.id, kills)
+                  await refresh()
+                })
+            : undefined
         }
       />
       <ErrorText>{error}</ErrorText>
@@ -207,6 +220,8 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   const [guestRole, setGuestRole] = useState<Role>('dps')
   const [guestClass, setGuestClass] = useState<WowClass | ''>('')
   const { busy, error, run } = useAction()
+  // Once it is over, the log says who came
+  const canEdit = !over || data.meta.is_admin || !data.meta.can_read_logs
   const going = new Set(
     raid.signups.filter((signup) => signup.status === 'yes').map((signup) => signup.player_id),
   )
@@ -257,44 +272,48 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             </h3>
             <ul>
               {group.members.map((member) => (
-                <li key={member.key} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 grow">
+                <li key={member.key} className="flex min-h-11 items-center justify-between gap-3">
+                  <span className="flex min-w-0 grow flex-wrap items-center gap-x-1.5">
                     <ClassName
                       name={member.name}
                       wowClass={member.wowClass}
                       characterId={member.characterId}
                     />
-                    {member.guestId && <span className="text-muted"> (invitado)</span>}
+                    {member.guestId && <span className="text-muted">(invitado)</span>}
                   </span>
-                  <select
-                    aria-label={`Rol de ${member.name}`}
-                    className="min-h-11 rounded bg-transparent text-muted hover:text-ink [&_option]:bg-panel"
-                    value={group.role ?? ''}
-                    disabled={busy}
-                    onChange={(event) => changeRole(member, event.target.value as Role)}
-                  >
-                    {group.role === null && <option value="">Sin rol</option>}
-                    {ROLES.map((role) => (
-                      <option key={role} value={role}>
-                        {ROLE_LABEL[role]}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={`Quitar a ${member.name}`}
-                    className="min-h-11 px-2 text-muted hover:text-ink"
-                    onClick={() =>
-                      void change(() =>
-                        member.guestId
-                          ? api.deleteGuest(raid.id, member.guestId)
-                          : api.deleteSignup(raid.id, member.playerId!),
-                      )
-                    }
-                  >
-                    Quitar
-                  </button>
+                  {canEdit && (
+                    <>
+                      <select
+                        aria-label={`Rol de ${member.name}`}
+                        className="min-h-11 rounded bg-transparent text-muted hover:text-ink [&_option]:bg-panel"
+                        value={group.role ?? ''}
+                        disabled={busy}
+                        onChange={(event) => changeRole(member, event.target.value as Role)}
+                      >
+                        {group.role === null && <option value="">Sin rol</option>}
+                        {ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {ROLE_LABEL[role]}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`Quitar a ${member.name}`}
+                        className="min-h-11 px-2 text-muted hover:text-ink"
+                        onClick={() =>
+                          void change(() =>
+                            member.guestId
+                              ? api.deleteGuest(raid.id, member.guestId)
+                              : api.deleteSignup(raid.id, member.playerId!),
+                          )
+                        }
+                      >
+                        Quitar
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -331,92 +350,94 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
           </div>
         )}
 
-        <div className="flex flex-col gap-3 border-t border-line pt-4">
-          <Field label={over ? 'Añadir a alguien que vino' : 'Apuntar a otra persona del grupo'}>
-            <select
-              className={fieldClass}
-              value=""
-              disabled={busy}
-              onChange={(event) => {
-                const id = Number(event.target.value)
-                const player = available.find((p) => p.characters.some((c) => c.id === id))
-                if (player)
-                  void change(() =>
-                    api.setSignup(raid.id, player.id, { status: 'yes', character_id: id }),
-                  )
-              }}
-            >
-              <option value="">Elige personaje</option>
-              {available.map((player) => (
-                <optgroup key={player.id} label={player.name}>
-                  {activeCharacters(player).map((character) => (
-                    <option key={character.id} value={character.id}>
-                      {character.name} ({ROLE_LABEL[character.role]})
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
-          <form
-            className="flex flex-col gap-1.5"
-            onSubmit={async (event) => {
-              event.preventDefault()
-              if (await change(() => api.addGuest(raid.id, {
-                    name: guestName,
-                    role: guestRole,
-                    wow_class: guestClass || null,
-                  })))
-                {
-                setGuestName('')
-                setGuestClass('')
-              }
-            }}
-          >
-            <span className="text-muted">Añadir a alguien de fuera</span>
-            <div className="flex flex-wrap gap-2">
-              <input
-                aria-label="Nombre del invitado"
-                className={`${fieldClass} min-w-32 flex-1`}
-                placeholder="Nombre"
-                value={guestName}
-                onChange={(event) => setGuestName(event.target.value)}
-                required
-                minLength={2}
-                maxLength={40}
-              />
+        {canEdit && (
+          <div className="flex flex-col gap-3 border-t border-line pt-4">
+            <Field label={over ? 'Añadir a alguien que vino' : 'Apuntar a otra persona del grupo'}>
               <select
-                aria-label="Rol del invitado"
-                className={`${fieldClass} w-auto!`}
-                value={guestRole}
-                onChange={(event) => setGuestRole(event.target.value as Role)}
+                className={fieldClass}
+                value=""
+                disabled={busy}
+                onChange={(event) => {
+                  const id = Number(event.target.value)
+                  const player = available.find((p) => p.characters.some((c) => c.id === id))
+                  if (player)
+                    void change(() =>
+                      api.setSignup(raid.id, player.id, { status: 'yes', character_id: id }),
+                    )
+                }}
               >
-                {ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABEL[role]}
-                  </option>
+                <option value="">Elige personaje</option>
+                {available.map((player) => (
+                  <optgroup key={player.id} label={player.name}>
+                    {activeCharacters(player).map((character) => (
+                      <option key={character.id} value={character.id}>
+                        {character.name} ({ROLE_LABEL[character.role]})
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
-              <select
-                aria-label="Clase del invitado"
-                className={`${fieldClass} w-auto!`}
-                value={guestClass}
-                onChange={(event) => setGuestClass(event.target.value as WowClass | '')}
+            </Field>
+              <form
+                className="flex flex-col gap-1.5"
+                onSubmit={async (event) => {
+                  event.preventDefault()
+                  if (await change(() => api.addGuest(raid.id, {
+                        name: guestName,
+                        role: guestRole,
+                        wow_class: guestClass || null,
+                      })))
+                    {
+                    setGuestName('')
+                    setGuestClass('')
+                  }
+                }}
               >
-                <option value="">Clase (opcional)</option>
-                {Object.entries(CLASSES).map(([value, { label }]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <Button type="submit" disabled={busy}>
-                Añadir
-              </Button>
-            </div>
-          </form>
-          <ErrorText>{error}</ErrorText>
-        </div>
+                <span className="text-muted">Añadir a alguien de fuera</span>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    aria-label="Nombre del invitado"
+                    className={`${fieldClass} min-w-32 flex-1`}
+                    placeholder="Nombre"
+                    value={guestName}
+                    onChange={(event) => setGuestName(event.target.value)}
+                    required
+                    minLength={2}
+                    maxLength={40}
+                  />
+                  <select
+                    aria-label="Rol del invitado"
+                    className={`${fieldClass} w-auto!`}
+                    value={guestRole}
+                    onChange={(event) => setGuestRole(event.target.value as Role)}
+                  >
+                    {ROLES.map((role) => (
+                      <option key={role} value={role}>
+                        {ROLE_LABEL[role]}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Clase del invitado"
+                    className={`${fieldClass} w-auto!`}
+                    value={guestClass}
+                    onChange={(event) => setGuestClass(event.target.value as WowClass | '')}
+                  >
+                    <option value="">Clase (opcional)</option>
+                    {Object.entries(CLASSES).map(([value, { label }]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <Button type="submit" disabled={busy}>
+                    Añadir
+                  </Button>
+                </div>
+              </form>
+            <ErrorText>{error}</ErrorText>
+          </div>
+        )}
       </div>
     </section>
   )
@@ -424,13 +445,14 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
 
 function LogLink({ raid, data }: Props) {
   const canRead = data.meta.can_read_logs
-  const [url, setUrl] = useState(raid.log_url ?? '')
+  const hasLogs = raid.log_urls.length > 0
+  const [url, setUrl] = useState('')
   const [preview, setPreview] = useState<LogPreview | null>(null)
   const { busy, error, run } = useAction()
 
-  function saveLink() {
+  function saveLink(link: string | null) {
     void run(async () => {
-      await api.updateRaid(raid.id, { log_url: url.trim() || null })
+      await api.updateRaid(raid.id, { log_url: link })
       await data.refresh()
     })
   }
@@ -442,22 +464,22 @@ function LogLink({ raid, data }: Props) {
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault()
-          if (canRead && url.trim()) {
-            void run(async () => setPreview(await api.previewLog(raid.id, url.trim())))
-          } else saveLink()
+          if (canRead) void run(async () => setPreview(await api.previewLog(raid.id, url.trim())))
+          else saveLink(url.trim())
         }}
       >
-        {raid.log_url && (
+        {raid.log_urls.map((link, index) => (
           <a
-            href={raid.log_url}
+            key={link}
+            href={link}
             target="_blank"
             rel="noreferrer"
             className="font-semibold text-accent underline"
           >
-            Abrir en Warcraft Logs
+            Abrir en Warcraft Logs{raid.log_urls.length > 1 && ` (${index + 1})`}
           </a>
-        )}
-        <Field label="Enlace de Warcraft Logs">
+        ))}
+        <Field label={hasLogs && canRead ? 'Sumar otro log de esta raid' : 'Enlace de Warcraft Logs'}>
           <input
             type="url"
             className={fieldClass}
@@ -468,18 +490,21 @@ function LogLink({ raid, data }: Props) {
         </Field>
         <ErrorText>{error}</ErrorText>
         <div className="flex flex-wrap gap-2">
-          {canRead && (
-            <Button type="submit" disabled={busy || !url.trim()}>
-              {busy ? 'Leyendo…' : 'Leer bosses y asistentes'}
+          <Button type="submit" disabled={busy || !url.trim()}>
+            {!canRead ? 'Guardar' : busy ? 'Leyendo…' : 'Leer el log'}
+          </Button>
+          {hasLogs && (data.meta.is_admin || !canRead) && (
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('¿Quitar los logs de esta raid, con sus wipes y tiempos?'))
+                  saveLink(null)
+              }}
+            >
+              Quitar los logs
             </Button>
           )}
-          <Button
-            type={canRead ? 'button' : 'submit'}
-            disabled={busy || url.trim() === (raid.log_url ?? '')}
-            onClick={canRead ? saveLink : undefined}
-          >
-            Guardar solo el enlace
-          </Button>
         </div>
       </form>
       {preview && (

@@ -3,6 +3,7 @@ from raid_calendar.models.player import Character, Player
 from raid_calendar.models.raid import (
     BossKill,
     BossLog,
+    BossPull,
     Guest,
     LootAward,
     ManualSave,
@@ -15,6 +16,7 @@ from raid_calendar.models.sheet import CharacterSheet, GameItem, Picture
 __all__ = [
     "BossKill",
     "BossLog",
+    "BossPull",
     "Character",
     "CharacterSheet",
     "GameItem",

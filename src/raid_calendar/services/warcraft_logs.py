@@ -96,14 +96,12 @@ def _get_token(client: httpx.Client) -> str:
 def _ask(url: str, query: str, **variables) -> dict:
     """Send a query about the report behind a Warcraft Logs link."""
     global _token
-    match = REPORT_CODE.search(url)
-    if match is None:
-        raise LogError("The link is not a report")
+    code = report_code(url)
     try:
         with httpx.Client(timeout=20) as client:
             response = client.post(
                 f"{HOST}/api/v2/client",
-                json={"query": query, "variables": {"code": match.group(1), **variables}},
+                json={"query": query, "variables": {"code": code, **variables}},
                 headers={"Authorization": f"Bearer {_get_token(client)}"},
             )
         if response.status_code == 401:
@@ -114,6 +112,17 @@ def _ask(url: str, query: str, **variables) -> dict:
         return response.raise_for_status().json()
     except (httpx.HTTPError, ValueError, KeyError) as error:
         raise LogError("Warcraft Logs is not answering") from error
+
+
+def report_code(url: str) -> str:
+    match = REPORT_CODE.search(url)
+    if match is None:
+        raise LogError("The link is not a report")
+    return match.group(1)
+
+
+def report_url(code: str) -> str:
+    return f"{HOST}/reports/{code}"
 
 
 def fetch_fights(url: str) -> list[LogFight]:

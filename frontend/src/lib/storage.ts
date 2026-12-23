@@ -4,6 +4,7 @@ const KEY = 'raids-invite-key'
 const ADMIN = 'raids-admin-key'
 const DEVICE = 'raids-device-id'
 const PLAYER = 'raids-player-id'
+const ADMIN_MODE = 'raids-admin-mode'
 
 function read(name: string): string | null {
   try {
@@ -49,7 +50,23 @@ window.addEventListener('hashchange', () => {
 export const getInviteKey = () => inviteKey
 export const getAdminKey = () => adminKey
 
+export const getAdminMode = () => read(ADMIN_MODE) === 'on'
+export const storeAdminMode = (isOn: boolean) => write(ADMIN_MODE, isOn ? 'on' : null)
+
+export function storeInviteKey(key: string): void {
+  inviteKey = key
+  write(KEY, key)
+}
+
+/** The word of a short invite link: the only thing in the path, or after the "#" of any page. */
+export function getInviteWord(): string | null {
+  const { pathname, hash } = window.location
+  const word = hash.slice(1) || pathname.slice(1)
+  return /^[a-z0-9-]{4,40}$/i.test(word) ? word : null
+}
+
 export function leaveAdmin(): void {
+  storeAdminMode(false)
   adminKey = null
   write(ADMIN, null)
 }

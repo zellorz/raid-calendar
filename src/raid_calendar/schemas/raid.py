@@ -133,10 +133,24 @@ class LogMemberPreview(LogMember):
     is_guest: bool  # already in the raid as a guest
 
 
+class PullItem(BaseModel):
+    """One attempt at a boss."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    boss: str
+    started_at: AwareDatetime
+    ended_at: AwareDatetime
+    is_kill: bool
+    boss_percent: float | None = None
+
+
 class LogPreview(BaseModel):
     """What a log says about a raid, to check it before saving anything."""
 
-    bosses: list[BossLogItem]
+    pulls: list[PullItem]  # only from this log
+    is_addition: bool  # the raid already has another log, and both are added up
+    bosses: list[BossLogItem]  # with the other logs, if there are any
     seconds: int
     members: list[LogMemberPreview]
     absent_character_ids: list[int]
@@ -147,8 +161,7 @@ class LogApply(BaseModel):
     """What the person decided to keep from the preview."""
 
     url: LogUrl
-    bosses: list[BossLogItem] = Field(max_length=40)
-    seconds: int = Field(ge=0, le=86_400)
+    pulls: list[PullItem] = Field(min_length=1, max_length=500)
     members: list[LogMember] = Field(max_length=100)
     remove_character_ids: set[int] = Field(default=set(), max_length=40)
 
@@ -170,6 +183,7 @@ class RaidRead(BaseModel):
     week: date
     notes: str
     log_url: str | None
+    log_urls: list[str]  # all the logs added up in this raid
     signups: list[SignupRead]
     guests: list[GuestRead]
     kills: list[str]
@@ -238,6 +252,7 @@ class InstanceRead(BaseModel):
 class MetaRead(BaseModel):
     timezone: str
     is_admin: bool
+    invite_word: str | None
     can_read_logs: bool
     has_sheets: bool
     instances: list[InstanceRead]

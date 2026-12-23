@@ -95,12 +95,27 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **`game_items`:** icono y nivel de cada objeto. Casi nunca cambian y mucha gente comparte objetos, así que se guardan para siempre.
 - **Al abrir Personajes** se responde enseguida con lo guardado y, después de responder, se actualizan las fichas viejas (`BackgroundTasks` de FastAPI).
 - **Item level:** desde finales de noviembre la API no lo da en el equipo, y la mitad de los objetos responden 404. Sale de `data/item_levels.json`, sacado de los archivos del juego por [wowsims/forever](https://github.com/wowsims/forever). La API solo se usa para objetos nuevos. Si falta alguno, no se enseña ninguno.
+- **Hit y crítico en porcentaje:** la API da puntos de rating en los objetos (14 de crítico) y el juego enseña 1 %. En las stats del personaje vienen los puntos y su porcentaje, así que la equivalencia sale de ahí. Si alguien no tiene ninguno, a nivel 60 son 10 puntos de hit y 14 de crítico por cada 1 %.
 - **Árbol de talentos:** la API dice qué talentos tienes, pero no dónde van. La posición sale de `frontend/src/data/talents.json`, del mismo proyecto, y se une por el ID del talento, que es el mismo.
+- **Primaria y Secundaria:** la API no les pone nombre, pero vienen en el orden del juego (comprobado).
 - **Tras un parche del juego:** `scripts/update_game_data.py` rehace los dos archivos.
 - **Enlaces:** en Warcraft Logs, el *ruleset* (pvp, normal, roleplay) va donde antes iba el reino.
 - **«Sin encantar»** solo sale en espalda, pecho, muñecas, manos, pies y arma.
 - **El transmog del retrato** es el del primer outfit guardado en el juego, no el que se lleva puesto. Es un fallo de Blizzard, y la API solo da esa imagen.
 - **Los saves no salen de aquí:** Blizzard no dice nada de Barrow Deeps ni de Hyjal.
+
+## Invitación corta y modo admin
+
+- **`INVITE_WORD`:** `raids.gerardtorr.es/<palabra>` se cambia por la clave de verdad (`GET /api/invite/{palabra}`), que se guarda en el navegador como siempre. La clave no cambia, así que los enlaces viejos siguen valiendo. Una palabra se adivina mejor que una clave: con 20 fallos en un minuto deja de contestar.
+- **Modo admin:** un botón arriba a la derecha, apagado por defecto. Apagado, el admin ve lo mismo que los demás. Es solo visual: la seguridad sigue siendo la clave de admin, que comprueba el servidor.
+- **En raids pasadas** solo el admin cambia asistentes y bosses a mano. Lo normal es que lo diga el log.
+
+## Varios logs en una raid
+
+- Se guarda cada *pull* (`boss_pulls`), y los wipes, tiempos y kills se calculan sumando los de todos los logs.
+- Un grupo solo puede hacer un pull a la vez, así que dos pulls del mismo boss que coinciden en el tiempo son el mismo, grabado por dos personas: cuenta una vez. Si el reloj de uno va varios minutos mal, contaría dos.
+- Importar otra vez el mismo log lo sustituye.
+- Las raids importadas antes de este cambio no tienen pulls: para sumar, hay que importar todos sus logs de nuevo.
 
 ## Foto de grupo
 
@@ -120,6 +135,9 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 
 ## Pendiente
 
+- **Enlace para visitantes:** otra palabra que deje mirar pero no cambiar nada. El servidor tiene que rechazar los cambios, no basta con esconder los botones.
+- **Saves automáticos:** mirar en Warcraft Logs los últimos logs de cada personaje, los suba quien los suba, y sacar de ahí los bosses de la semana.
+- **Bosses con cara:** cuadrados en vez de casillas, en blanco y negro y tachados al morir, con una ficha por boss (loot, táctica, enlace a la guía). Los bosses muertos salen del log.
 - Raid-Helper (Discord) y login opcional con Discord (OAuth2).
 - Histórico del grupo y asistencia, si la app se usa a largo plazo.
 - Bot de Telegram.

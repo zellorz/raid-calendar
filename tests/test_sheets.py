@@ -51,7 +51,7 @@ def server(monkeypatch):
         if path == GUEST:
             return httpx.Response(200, json=ANSWERS["/character-media"])
         part = path.removeprefix(CHARACTER) or "/profile"
-        if not path.startswith(CHARACTER) or part in state["missing"]:
+        if not path.startswith(CHARACTER) or part in state["missing"] | {"/titles"}:
             return httpx.Response(404)
         return httpx.Response(200, json=ANSWERS[part])
 
@@ -96,7 +96,9 @@ def test_sheet(client, server, character):
     items = {item["slot"]: item for item in data["items"]}
     assert items["CHEST"]["enchants"] == ["Intellect +6"]
     assert items["CHEST"]["effects"] == ["Use: Restores 375 to 625 mana. (5 Min Cooldown)"]
-    assert items["HEAD"]["stats"][:2] == ["73 Armor", "+10 Hit"]
+    assert items["HEAD"]["stats"] == ["73 Armor"]
+    assert items["HEAD"]["bonuses"][:2] == ["+1% Hit", "+33 Spell Power"]
+    assert "+1% Critical Strike" in items["CHEST"]["bonuses"]
     assert items["HEAD"]["icon"].endswith("133164.jpg")
     assert items["FINGER_1"]["kind"] == "Finger"
     assert items["MAIN_HAND"]["stats"][0] == "100 - 151 Damage, Speed 2.90"
@@ -121,11 +123,11 @@ def test_sheet_is_kept_for_a_while(client, db, server, character):
     client.get(url)
     assert len(server["asked"]) == asked
     client.post(f"{url}/refresh")
-    assert len(server["asked"]) == asked + 5  # the items were already known
+    assert len(server["asked"]) == asked + 6  # the items were already known
 
     make_old(db, character, hours=7)
     client.get(url)
-    assert len(server["asked"]) == asked + 10
+    assert len(server["asked"]) == asked + 12
 
 
 def test_failure_keeps_the_old_copy(client, db, server, character):
@@ -291,7 +293,7 @@ def test_strange_enchants_and_ammo():
         {"enchantment_id": 1666, "enchantment_slot": {"id": 8}},  # seen for real, without a text
         {"display_string": "Wizard Oil", "enchantment_slot": {"id": 1, "type": "TEMPORARY"}},
     ]
-    assert blizzard.parse_item(chest | {"enchantments": enchants}).enchants == ["Intellect +6"]
+    assert blizzard.parse_item(chest | {"enchantments": enchants}, {}).enchants == ["Intellect +6"]
     assert "AMMO" in blizzard.NOT_COUNTED
 
 
@@ -299,3 +301,24 @@ def test_unexpected_answer_is_not_an_outage(client, server, character, monkeypat
     monkeypatch.setitem(ANSWERS, "/profile", {"name": "Nerissa"})
     sheet = client.get(f"/api/characters/{character['id']}/sheet").json()
     assert sheet["error"] == "Blizzard sent something unexpected"
+
+
+def test_title():
+    title = {"active_title": {"name": "the Explorer", "display_string": "{name} the Explorer"}}
+    assert blizzard.parse_title(title, "Nerissa Vale") == "Nerissa Vale the Explorer"
+    assert blizzard.parse_title({"titles": []}, "Nerissa Vale") is None
+
+
+def test_ratings_are_shown_as_percentages():
+    statistics = {"melee_hit": {"rating_normalized": 0, "rating_bonus": 0.0}}
+    assert blizzard.parse_rates(statistics, 60) == blizzard.RATES_AT_60
+    assert blizzard.parse_rates(statistics, 42) == {}
+    statistics = {"dodge": {"rating_normalized": 24, "rating_bonus": 2.0}}
+    rates = blizzard.parse_rates(statistics, 60)
+    assert rates["DODGE_RATING"] == 12
+
+    hit = {"type": {"type": "HIT_RATING", "name": "Hit"}, "value": 13}
+    assert blizzard.stat_text(hit, rates) == "+1.3% Hit"
+    # Without a rate, better the points than a wrong percentage
+    parry = {"type": {"type": "PARRY_RATING"}, "display": {"display_string": "+20 Parry"}}
+    assert blizzard.stat_text(parry, rates) == "+20 Parry"

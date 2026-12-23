@@ -26,7 +26,8 @@ cp .env.example .env     # set POSTGRES_PASSWORD and INVITE_KEY (openssl rand -h
 docker compose up -d --build
 ```
 
-Open `http://localhost:8001/#k=<your INVITE_KEY>`. The API docs are at `/api/docs`.
+Open `http://localhost:8001/#k=<your INVITE_KEY>`, or `http://localhost:8001/<your INVITE_WORD>` if
+you set one. The API docs are at `/api/docs`.
 
 ### Development
 

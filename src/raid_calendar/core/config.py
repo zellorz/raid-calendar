@@ -1,6 +1,8 @@
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PAGES = {"admin", "assets", "personajes", "progreso", "raid", "saves"}
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -8,6 +10,8 @@ class Settings(BaseSettings):
     app_name: str = "Raid Calendar"
     timezone: str = "Europe/Madrid"  # raid times are typed and shown in this zone
     invite_key: str = Field(min_length=16)  # shared by the whole group through the invite link
+    # Short invite link: https://your-domain/<word>. Empty: only the link with the key works
+    invite_word: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{3,39}$")
     admin_key: str | None = Field(default=None, min_length=16)  # empty: nobody is admin
     # Warcraft Logs API client. Empty: logs are only linked, not read
     wcl_client_id: str | None = None
@@ -24,6 +28,7 @@ class Settings(BaseSettings):
     postgres_port: int = 5432
 
     @field_validator(
+        "invite_word",
         "admin_key",
         "wcl_client_id",
         "wcl_client_secret",
@@ -34,6 +39,13 @@ class Settings(BaseSettings):
     @classmethod
     def empty_means_disabled(cls, value: str | None) -> str | None:
         return value or None
+
+    @field_validator("invite_word")
+    @classmethod
+    def not_a_page(cls, value: str | None) -> str | None:
+        if value in PAGES:
+            raise ValueError("INVITE_WORD is already a page of the app")
+        return value
 
     @property
     def database_url(self) -> str:

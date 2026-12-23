@@ -20,7 +20,7 @@ type Props = {
 export default function LogDialog({ raid, data, url, preview, onClose }: Props) {
   // Each person starts as what the server thinks, and can be reassigned here
   const [members, setMembers] = useState(preview.members)
-  const [removeAbsent, setRemoveAbsent] = useState(true)
+  const [removeAbsent, setRemoveAbsent] = useState(!preview.is_addition) // the other log can have them
   const [addOutsiders, setAddOutsiders] = useState(preview.members.some((m) => m.is_guest))
   const { busy, error, run } = useAction()
   const characters = allCharacters(data.players)
@@ -62,8 +62,7 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
           void run(async () => {
             await api.applyLog(raid.id, {
               url,
-              bosses: preview.bosses,
-              seconds: preview.seconds,
+              pulls: preview.pulls,
               members: members.filter((member) => member.player_id !== null || addOutsiders),
               remove_character_ids: removeAbsent ? absent.map((character) => character.id) : [],
             })
@@ -73,6 +72,9 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
         }}
       >
         <Block title={`Bosses muertos: ${dead}, en ${formatDuration(preview.seconds * 1000)}`}>
+          {preview.is_addition && (
+            <p className="mb-1 text-soft">Sumado a los otros logs de esta raid.</p>
+          )}
           <ul>
             {preview.bosses.map((log) => (
               <li key={log.boss} className="flex flex-wrap justify-between gap-x-4">

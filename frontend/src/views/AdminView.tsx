@@ -29,8 +29,16 @@ export default function AdminView({ data, onLeave }: { data: AppData; onLeave: (
           <p className="mt-2 max-w-prose text-soft">
             Aquí cambias o borras a cualquiera. Las raids se borran desde su propia página.
           </p>
+          {meta.invite_word && (
+            <p className="mt-2">
+              Enlace para invitar:{' '}
+              <strong className="select-all">
+                {window.location.host}/{meta.invite_word}
+              </strong>
+            </p>
+          )}
         </div>
-        <Button onClick={onLeave}>Salir del modo admin</Button>
+        <Button onClick={onLeave}>Quitar admin de este navegador</Button>
       </header>
       <ErrorText>{error}</ErrorText>
       <form

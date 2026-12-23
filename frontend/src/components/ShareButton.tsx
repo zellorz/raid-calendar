@@ -5,10 +5,10 @@ import { getInviteKey } from '../lib/storage'
 import type { Instance, Player, Raid } from '../lib/types'
 import { Button } from './ui'
 
-type Props = { raid: Raid; instance: Instance; players: Player[]; timezone: string }
+type Props = { raid: Raid; instance: Instance; players: Player[]; timezone: string; inviteWord: string | null }
 
 /** Copy a summary of the raid, ready to paste in the Telegram group. */
-export default function ShareButton({ raid, instance, players, timezone }: Props) {
+export default function ShareButton({ raid, instance, players, timezone, inviteWord }: Props) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   async function copy() {
@@ -20,7 +20,7 @@ export default function ShareButton({ raid, instance, players, timezone }: Props
       `${raidTitle(raid, instance)}, ${formatWhen(raid.starts_at, timezone)}`,
       `Somos ${count} de ${instance.size}.${roles.length ? ` ${roles.join(', ')}.` : ''}`,
       ...(raid.notes ? [raid.notes] : []),
-      `${window.location.origin}/raid/${raid.id}#k=${encodeURIComponent(getInviteKey() ?? '')}`,
+      `${window.location.origin}/raid/${raid.id}#${inviteWord ?? `k=${encodeURIComponent(getInviteKey() ?? '')}`}`,
     ].join('\n')
     try {
       await navigator.clipboard.writeText(text)

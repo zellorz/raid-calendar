@@ -15,6 +15,7 @@ from raid_calendar.core.weeks import week_start_of
 from raid_calendar.models import (
     BossKill,
     BossLog,
+    BossPull,
     Character,
     Guest,
     LootAward,
@@ -36,6 +37,7 @@ from raid_calendar.schemas.raid import (
     LogRead,
     LootImport,
     LootImportResult,
+    PullItem,
     RaidContinue,
     RaidCreate,
     RaidRead,
@@ -43,13 +45,15 @@ from raid_calendar.schemas.raid import (
     SignupWrite,
 )
 from raid_calendar.services.gargul import InvalidExportError, parse_export
-from raid_calendar.services.log_import import match_log
+from raid_calendar.services.log_import import add_pulls, match_log, summarize
 from raid_calendar.services.warcraft_logs import (
     LogError,
     fetch_fights,
     fetch_roles,
     is_configured,
     normalize_name,
+    report_code,
+    report_url,
 )
 
 router = APIRouter(prefix="/raids", tags=["raids"])
@@ -86,6 +90,8 @@ def raid_to_read(raid: Raid) -> RaidRead:
         week=week_start_of(raid.starts_at),
         notes=raid.notes,
         log_url=raid.log_url,
+        log_urls=[report_url(code) for code in dict.fromkeys(p.report for p in raid.pulls)]
+        or [url for url in [raid.log_url] if url],
         signups=raid.signups,
         guests=raid.guests,
         kills=raid.kills,
@@ -157,7 +163,8 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
     if "log_url" in data.model_fields_set:  # null means "remove", missing means "keep"
         log_url = str(data.log_url) if data.log_url else None
         if log_url != raid.log_url:  # what was read from the old log no longer applies
-            raid.log_url, raid.log_seconds, raid.boss_logs = log_url, None, []
+            raid.log_url, raid.log_seconds = log_url, None
+            raid.boss_logs, raid.pulls = [], []
     db.commit()
     return read_raid(db, raid)
 
@@ -277,15 +284,20 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
     players = db.scalars(select(Player).options(selectinload(Player.characters))).all()
     try:
         match = match_log(raid, fetch_fights(str(data.url)), list(players))
+        code = report_code(str(data.url))
     except LogError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
 
+    others = [pull for pull in raid.pulls if pull.report != code]
+    bosses, seconds = summarize(add_pulls(others, match.pulls))
     roles = fetch_roles(str(data.url), match.fight_ids)
     guests = {normalize_name(guest.name) for guest in raid.guests}
     classes = {item.value for item in WowClass}
     return LogPreview(
-        bosses=[BossLogItem.model_validate(boss) for boss in match.bosses],
-        seconds=match.seconds,
+        pulls=[PullItem.model_validate(pull) for pull in match.pulls],
+        is_addition=bool(others),
+        bosses=[BossLogItem.model_validate(boss) for boss in bosses],
+        seconds=seconds,
         members=[
             LogMemberPreview(
                 name=member.log_player.name,
@@ -309,23 +321,33 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
 def apply_log(raid_id: int, data: LogApply, db: DbSession) -> RaidRead:
     """Save what was confirmed from the preview, all at once or nothing."""
     raid = get_raid(db, raid_id)
-    if unknown := {item.boss for item in data.bosses} - set(INSTANCES[raid.instance].bosses):
+    if unknown := {pull.boss for pull in data.pulls} - set(INSTANCES[raid.instance].bosses):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown boss: {sorted(unknown)[0]}"
         )
-    raid.log_url, raid.log_seconds = str(data.url), data.seconds
-    # Bosses are added, never removed: a night can be split into several logs
-    dead = {item.boss for item in data.bosses if item.kill_seconds is not None}
+    try:
+        code = report_code(str(data.url))
+    except LogError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    # The same log again replaces itself. A different one is added up
+    others = [pull for pull in raid.pulls if pull.report != code]
+    new = [BossPull(report=code, **pull.model_dump()) for pull in data.pulls]
+    raid.pulls = add_pulls(others, new)
+    bosses, raid.log_seconds = summarize(raid.pulls)
+    raid.log_url = str(data.url)
+
+    # Bosses are added, never removed: someone could have marked them by hand
+    dead = {boss.boss for boss in bosses if boss.kill_seconds is not None}
     replace_kills(raid, {kill.boss for kill in raid.kills} | dead)
     current = {log.boss: log for log in raid.boss_logs}
-    for boss, item in {item.boss: item for item in data.bosses}.items():
-        log = current.get(boss)
+    for boss in bosses:
+        log = current.get(boss.boss)
         if log is None:
-            log = BossLog(boss=boss)
+            log = BossLog(boss=boss.boss)
             raid.boss_logs.append(log)
-        log.wipes = item.wipes
-        log.kill_seconds = item.kill_seconds
-        log.best_percent = item.best_percent
+        log.wipes = boss.wipes
+        log.kill_seconds = boss.kill_seconds
+        log.best_percent = boss.best_percent
 
     apply_members(db, raid, data)
     db.commit()

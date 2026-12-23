@@ -25,6 +25,7 @@ export type Instance = {
 export type Meta = {
   timezone: string
   is_admin: boolean
+  invite_word: string | null
   can_read_logs: boolean
   has_sheets: boolean
   instances: Instance[]
@@ -67,6 +68,7 @@ export type Raid = {
   week: string
   notes: string
   log_url: string | null
+  log_urls: string[]
   signups: Signup[]
   guests: Guest[]
   kills: string[]
@@ -110,7 +112,18 @@ export type LogMember = {
 }
 
 /** What a log says about a raid, before saving anything. */
+/** One attempt at a boss. */
+export type Pull = {
+  boss: string
+  started_at: string
+  ended_at: string
+  is_kill: boolean
+  boss_percent: number | null
+}
+
 export type LogPreview = {
+  pulls: Pull[]
+  is_addition: boolean // added up with the other logs of the raid
   bosses: BossLog[]
   seconds: number
   members: (LogMember & { is_suggestion: boolean; is_guest: boolean })[]
@@ -120,8 +133,7 @@ export type LogPreview = {
 
 export type LogApply = {
   url: string
-  bosses: BossLog[]
-  seconds: number
+  pulls: Pull[]
   members: LogMember[]
   remove_character_ids: number[]
 }
@@ -160,6 +172,7 @@ export type SheetItem = {
   icon: string | null
   level: number | null
   stats: string[]
+  bonuses: string[]
   effects: string[]
   enchants: string[]
 }
@@ -174,6 +187,7 @@ export type SheetData = {
   name: string
   level: number
   race: string
+  title: string | null
   guild: string | null
   ruleset: string | null
   item_level: number | null

@@ -79,8 +79,8 @@ const SPELL: [string, string][] = [
   ['spell_hit', 'Hit %'],
   ['spell_crit', 'Crit %'],
   ['spell_haste', 'Haste %'],
-  ['mana_regen', 'Mana cada 5 s'],
-  ['mana_regen_combat', 'Mana cada 5 s, casteando'],
+  ['mana_regen', 'Mana per 5 s'],
+  ['mana_regen_combat', 'Mana per 5 s, casting'],
 ]
 const MELEE: [string, string][] = [
   ['attack_power', 'Attack Power'],

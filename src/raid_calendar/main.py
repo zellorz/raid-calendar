@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import FileResponse
 
 from raid_calendar.api.deps import require_invite
-from raid_calendar.api.routes import pictures, players, raids, sheets, weeks
+from raid_calendar.api.routes import invite, pictures, players, raids, sheets, weeks
 from raid_calendar.core.config import settings
 
 mimetypes.add_type("font/woff2", ".woff2")
@@ -50,6 +50,8 @@ api.include_router(raids.router)
 api.include_router(sheets.router)
 api.include_router(weeks.router)
 app.include_router(api)
+# These two answer without the invite key
+app.include_router(invite.router, prefix="/api")
 app.include_router(pictures.router, prefix="/api")
 
 

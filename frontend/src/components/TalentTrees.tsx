@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { iconUrl } from '../lib/api'
 import type { SheetData, TalentTree } from '../lib/types'
+import { Collapse } from './ui'
 
 type TreeTalent = {
   id: number
@@ -21,11 +22,11 @@ const loadTrees = () =>
 /** The three talent trees of a class, like in the game, with the points of each build. */
 export default function TalentTrees({ data }: { data: SheetData }) {
   const [classes, setClasses] = useState<ClassTrees[]>([])
-  // The build in use goes first
+  // Blizzard doesn't name them, but they come in the same order as in the game
   const builds = data.builds
+    .map((build, index) => ({ ...build, name: index === 0 ? 'Primaria' : 'Secundaria' }))
     .filter((build) => build.trees.length > 0)
-    .sort((a, b) => Number(b.is_active) - Number(a.is_active))
-  const [selected, setSelected] = useState(0)
+  const [selected, setSelected] = useState(() => builds.findIndex((build) => build.is_active))
 
   useEffect(() => {
     let isCurrent = true
@@ -62,7 +63,8 @@ export default function TalentTrees({ data }: { data: SheetData }) {
               onClick={() => setSelected(index)}
               className={`min-h-11 rounded border px-4 ${option === build ? 'border-accent font-semibold' : 'border-edge text-soft hover:bg-raised'}`}
             >
-              {option.is_active ? 'En uso:' : 'La otra spec:'}{' '}
+              {option.name}
+              {option.is_active && ' (en uso)'}:{' '}
               <span className="tabular-nums">
                 {option.trees.map((tree) => `${tree.name} ${tree.points}`).join(', ')}
               </span>
@@ -87,10 +89,12 @@ export default function TalentTrees({ data }: { data: SheetData }) {
 const CELL = 56 // px
 
 function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[]; learned: Learned }) {
-  const [openId, setOpenId] = useState<number | null>(null)
+  // The last one stays chosen after closing it: its text is still there while it folds
+  const [chosenId, setChosenId] = useState<number | null>(null)
+  const [isOpen, setIsOpen] = useState(false)
   const rows = Math.max(...talents.map((talent) => talent.row)) + 1
   const points = talents.reduce((sum, talent) => sum + (learned.get(talent.id)?.rank ?? 0), 0)
-  const open = talents.find((talent) => talent.id === openId)
+  const chosen = talents.find((talent) => talent.id === chosenId)
   const middle = (position: number) => position * CELL + CELL / 2
 
   return (
@@ -118,6 +122,7 @@ function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[];
         </svg>
         {talents.map((talent) => {
           const rank = learned.get(talent.id)?.rank ?? 0
+          const isChosen = isOpen && talent.id === chosenId
           const border = rank === talent.max ? 'border-accent' : rank > 0 ? 'border-[#3ddc3d]' : 'border-edge'
           return (
             <button
@@ -125,9 +130,12 @@ function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[];
               type="button"
               title={talent.name}
               aria-label={`${talent.name}, ${rank} de ${talent.max}`}
-              aria-expanded={talent.id === openId}
-              onClick={() => setOpenId(talent.id === openId ? null : talent.id)}
-              className={`absolute size-11 rounded border-2 bg-panel ${border} ${talent.id === openId ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+              aria-expanded={isChosen}
+              onClick={() => {
+                setIsOpen(!isChosen)
+                setChosenId(talent.id)
+              }}
+              className={`absolute size-11 rounded border-2 bg-panel ${border} ${isChosen ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
               style={{ left: talent.column * CELL + 6, top: talent.row * CELL + 6 }}
             >
               <img
@@ -145,17 +153,19 @@ function Tree({ name, talents, learned }: { name: string; talents: TreeTalent[];
           )
         })}
       </div>
-      {open && (
-        <div className="mt-4 border-t border-line pt-3">
-          <p className="font-semibold">
-            {open.name}{' '}
-            <span className="font-normal text-muted tabular-nums">
-              {learned.get(open.id)?.rank ?? 0}/{open.max}
-            </span>
-          </p>
-          <p className="text-soft">{learned.get(open.id)?.description ?? 'Sin puntos.'}</p>
-        </div>
-      )}
+      <Collapse isOpen={isOpen}>
+        {chosen && (
+          <div className="mt-4 rounded border border-edge bg-panel px-4 py-3">
+            <p className="flex justify-between gap-4 font-semibold">
+              {chosen.name}
+              <span className="font-normal text-muted tabular-nums">
+                {learned.get(chosen.id)?.rank ?? 0}/{chosen.max}
+              </span>
+            </p>
+            <p className="text-soft">{learned.get(chosen.id)?.description ?? 'Sin puntos.'}</p>
+          </div>
+        )}
+      </Collapse>
     </section>
   )
 }

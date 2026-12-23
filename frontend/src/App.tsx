@@ -4,7 +4,16 @@ import { ApiError, api, useIsOutdated } from './lib/api'
 import type { AppData } from './lib/context'
 import { SheetsContext } from './lib/sheetsContext'
 import { navigate, useRoute, type Route } from './lib/router'
-import { getInviteKey, getStoredPlayerId, leaveAdmin, storePlayerId } from './lib/storage'
+import {
+  getAdminMode,
+  getInviteKey,
+  getInviteWord,
+  getStoredPlayerId,
+  leaveAdmin,
+  storeAdminMode,
+  storeInviteKey,
+  storePlayerId,
+} from './lib/storage'
 import type { Meta, Player, SheetSummary, Week } from './lib/types'
 import AdminView from './views/AdminView'
 import CharacterView from './views/CharacterView'
@@ -44,6 +53,7 @@ export default function App() {
   const [failure, setFailure] = useState<{ address: string; error: ApiError } | null>(null)
   const isOutdated = useIsOutdated()
   const [playerId, setPlayerId] = useState(getStoredPlayerId)
+  const [isAdminMode, setIsAdminMode] = useState(getAdminMode)
 
   const refresh = useCallback(async () => {
     const request = ++latestRequest
@@ -81,11 +91,7 @@ export default function App() {
   const error = failure?.address === address ? failure.error : null
 
   if (!getInviteKey() || error?.status === 401) {
-    return (
-      <Message title="Necesitas la invitación">
-        <p className="text-soft">Abre el enlace que está en el grupo de Telegram.</p>
-      </Message>
-    )
+    return <Invite />
   }
   const data = loaded?.address === address ? loaded : null
   if (error && (!data || error.status === 404)) {
@@ -123,6 +129,8 @@ export default function App() {
 
   const appData: AppData | null = data && {
     ...data,
+    // Without the admin mode, the admin sees the same as everyone else
+    meta: { ...data.meta, is_admin: data.meta.is_admin && isAdminMode },
     me,
     refresh,
     instances: new Map(data.meta.instances.map((instance) => [instance.slug, instance])),
@@ -145,12 +153,25 @@ export default function App() {
           <NavLink to="/personajes" current={route.view === 'characters' || route.view === 'character'}>
             Personajes
           </NavLink>
-          {loaded.meta.is_admin && (
+          {loaded.meta.is_admin && isAdminMode && (
             <NavLink to="/admin" current={route.view === 'admin'}>
               Admin
             </NavLink>
           )}
           <span className="ml-auto max-w-32 truncate text-muted max-sm:hidden">{me.name}</span>
+          {loaded.meta.is_admin && (
+            <button
+              type="button"
+              aria-pressed={isAdminMode}
+              className={`min-h-11 rounded border px-3 ${isAdminMode ? 'border-accent font-semibold text-accent' : 'border-edge text-muted hover:text-ink'}`}
+              onClick={() => {
+                storeAdminMode(!isAdminMode)
+                setIsAdminMode(!isAdminMode)
+              }}
+            >
+              Modo admin
+            </button>
+          )}
         </nav>
         {error && (
           <p role="status" className="text-danger">
@@ -176,13 +197,16 @@ export default function App() {
               data={appData}
               onLeave={() => {
                 leaveAdmin()
+                setIsAdminMode(false)
                 navigate('/')
                 void refresh()
               }}
             />
           )}
           {appData && route.view === 'admin' && !appData.meta.is_admin && (
-            <p className="text-soft">Para entrar aquí hace falta el enlace de admin.</p>
+            <p className="text-soft">{loaded.meta.is_admin
+                ? 'Activa el modo admin, arriba a la derecha.'
+                : 'Para entrar aquí hace falta el enlace de admin.'}</p>
           )}
           {appData && route.view === 'character' && (
             <CharacterView key={route.id} characterId={route.id} data={appData} />
@@ -211,6 +235,33 @@ function NavLink({ to, current, children }: { to: string; current: boolean; chil
     >
       {children}
     </Link>
+  )
+}
+
+/** Someone without the key. A short invite link gives it to them. */
+function Invite() {
+  const [word] = useState(getInviteWord)
+  const [error, setError] = useState<ApiError | null>(null)
+
+  useEffect(() => {
+    if (!word) return
+    api.openInvite(word).then(
+      ({ key }) => {
+        storeInviteKey(key)
+        // The word is either the whole path or what goes after the "#"
+        window.history.replaceState(null, '', window.location.hash ? window.location.pathname : '/')
+        window.location.reload()
+      },
+      (caught: ApiError) => setError(caught),
+    )
+  }, [word])
+
+  if (word && !error) return <Message title="Entrando…" />
+  return (
+    <Message title="Necesitas la invitación">
+      <p className="text-soft">Abre el enlace que está en el grupo de Telegram.</p>
+      {error && error.status !== 404 && <p className="text-danger">{error.message}</p>}
+    </Message>
   )
 }
 

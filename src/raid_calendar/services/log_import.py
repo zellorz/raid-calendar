@@ -2,10 +2,10 @@
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.models import Character, Player, Raid, SignupStatus
+from raid_calendar.models import BossPull, Character, Player, Raid, SignupStatus
 from raid_calendar.services.warcraft_logs import (
     LogError,
     LogFight,
@@ -28,6 +28,15 @@ class BossSummary:
 
 
 @dataclass(frozen=True)
+class Pull:
+    boss: str
+    started_at: datetime
+    ended_at: datetime
+    is_kill: bool
+    boss_percent: float | None
+
+
+@dataclass(frozen=True)
 class LogMember:
     """Someone in the log and who they are in the group, if they are in it."""
 
@@ -39,8 +48,7 @@ class LogMember:
 
 @dataclass(frozen=True)
 class LogMatch:
-    bosses: list[BossSummary]
-    seconds: int
+    pulls: list[Pull]
     fight_ids: list[int]
     members: list[LogMember]
     absent: list[Character]  # signed up, but not in the log
@@ -55,11 +63,6 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
     fights = [fight for fight in fights if first <= fight.started_at <= last]
     if not fights:
         raise LogError("The log is from another day")
-
-    attempts: dict[str, list[LogFight]] = {}
-    for fight in fights:
-        attempts.setdefault(encounters[fight.encounter_id], []).append(fight)
-    start, end = min(f.started_at for f in fights), max(f.ended_at for f in fights)
 
     # The save comes from the kills, so people who only saw wipes don't count, unless nothing died
     counted = [fight for fight in fights if fight.is_kill] or fights
@@ -84,12 +87,16 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
             members[log_player] = suggestion
 
     return LogMatch(
-        bosses=[
-            summarize(boss, attempts[boss])
-            for boss in INSTANCES[raid.instance].bosses
-            if boss in attempts
+        pulls=[
+            Pull(
+                boss=encounters[fight.encounter_id],
+                started_at=fight.started_at,
+                ended_at=fight.ended_at,
+                is_kill=fight.is_kill,
+                boss_percent=fight.boss_percent,
+            )
+            for fight in fights
         ],
-        seconds=round((end - start).total_seconds()),
         fight_ids=[fight.id for fight in fights],
         members=[members[log_player] for log_player in everyone],
         absent=[
@@ -102,12 +109,48 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
     )
 
 
-def summarize(boss: str, attempts: list[LogFight]) -> BossSummary:
-    kill = next((fight for fight in attempts if fight.is_kill), None)
-    left = [f.boss_percent for f in attempts if f.boss_percent is not None]
+# Two people recording the same pull never start or stop at exactly the same time
+CLOCK_MARGIN = timedelta(seconds=10)
+
+
+def add_pulls[T: (BossPull, Pull)](others: list[T], new: list[T]) -> list[T]:
+    """Join the pulls of several logs. A group can only fight once at a time, so two pulls of the
+    same boss at the same time are the same one, recorded by two people: the best copy stays."""
+    result = list(others)
+    for pull in new:
+        same = [
+            other
+            for other in result
+            if other.boss == pull.boss
+            and other.started_at < pull.ended_at - CLOCK_MARGIN
+            and pull.started_at < other.ended_at - CLOCK_MARGIN
+        ]
+        # Someone who died early or left can have half of the fight, and without the kill
+        best = max([pull, *same], key=lambda p: (p.is_kill, p.ended_at - p.started_at))
+        result = [other for other in result if other not in same] + [best]
+    return sorted(result, key=lambda pull: pull.started_at)
+
+
+def summarize(pulls: list[Pull] | list[BossPull]) -> tuple[list[BossSummary], int]:
+    """How each boss went, in the order they were fought, and how long it all took."""
+    if not pulls:
+        return [], 0
+    bosses: dict[str, list] = {}
+    for pull in sorted(pulls, key=lambda pull: pull.started_at):
+        bosses.setdefault(pull.boss, []).append(pull)
+    start, end = min(p.started_at for p in pulls), max(p.ended_at for p in pulls)
+    return (
+        [summarize_boss(boss, attempts) for boss, attempts in bosses.items()],
+        round((end - start).total_seconds()),
+    )
+
+
+def summarize_boss(boss: str, attempts: list[Pull] | list[BossPull]) -> BossSummary:
+    kill = next((pull for pull in attempts if pull.is_kill), None)
+    left = [pull.boss_percent for pull in attempts if pull.boss_percent is not None]
     return BossSummary(
         boss=boss,
-        wipes=sum(not fight.is_kill for fight in attempts),
+        wipes=sum(not pull.is_kill for pull in attempts),
         kill_seconds=round((kill.ended_at - kill.started_at).total_seconds()) if kill else None,
         best_percent=min(100, max(0, min(left))) if left and kill is None else None,
     )
