@@ -178,3 +178,16 @@ def test_onyxia(client, make_raid):
 def test_meta_says_who_is_admin(client, admin):
     assert client.get("/api/meta").json()["is_admin"] is False
     assert client.get("/api/meta", headers=admin).json()["is_admin"] is True
+
+
+def test_creator(client, admin, make_player):
+    player, _ = make_player("Pau")
+    body = {"instance": "barrow_deeps", "starts_at": "2026-12-26T21:30"}
+    raid = client.post("/api/raids", json=body | {"player_id": player["id"]}).json()
+    assert raid["created_by_id"] == player["id"]
+    assert client.post("/api/raids", json=body | {"player_id": 0}).status_code == 404
+
+    # The same day can have two raids, and a raid outlives whoever created it
+    assert client.post("/api/raids", json=body).json()["created_by_id"] is None
+    client.delete(f"/api/players/{player['id']}", headers=admin)
+    assert client.get(f"/api/raids/{raid['id']}").json()["created_by_id"] is None

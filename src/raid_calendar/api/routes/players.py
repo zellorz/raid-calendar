@@ -12,6 +12,8 @@ from raid_calendar.schemas.player import (
     PlayerRead,
     PlayerWrite,
 )
+from raid_calendar.services import blizzard
+from raid_calendar.services.blizzard import BlizzardError
 
 router = APIRouter(tags=["players"])
 
@@ -36,6 +38,20 @@ def commit_unique_name(db: DbSession) -> None:
     except IntegrityError as error:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "That name is already taken") from error
+
+
+def with_class(data: CharacterWrite) -> CharacterWrite:
+    """Complete a character with its class, and with its name as it is in the game."""
+    if data.wow_class is not None:
+        return data
+    try:
+        if not blizzard.is_configured():
+            raise BlizzardError("Character sheets are disabled")
+        name, wow_class = blizzard.fetch_identity(data.name)
+    except BlizzardError as error:
+        # Its own code: the web answers to it by asking for the class
+        raise HTTPException(status.HTTP_424_FAILED_DEPENDENCY, str(error)) from error
+    return data.model_copy(update={"name": name, "wow_class": wow_class})
 
 
 @router.get("/players")
@@ -81,6 +97,7 @@ def delete_player(player_id: int, db: DbSession) -> None:
 @router.post("/players/{player_id}/characters", status_code=status.HTTP_201_CREATED)
 def create_character(player_id: int, data: CharacterWrite, db: DbSession) -> CharacterRead:
     player = get_player(db, player_id)
+    data = with_class(data)
     # Adding back an archived character recovers it, with its history
     character = db.scalar(
         select(Character).where(
@@ -101,6 +118,9 @@ def create_character(player_id: int, data: CharacterWrite, db: DbSession) -> Cha
 @router.put("/characters/{character_id}")
 def update_character(character_id: int, data: CharacterWrite, db: DbSession) -> CharacterRead:
     character = get_character(db, character_id)
+    if data.wow_class is None and data.name == character.name:
+        data.wow_class = character.wow_class
+    data = with_class(data)
     if data.name != character.name:
         # What we found belongs to the old name
         db.execute(delete(CharacterKill).where(CharacterKill.character_id == character_id))

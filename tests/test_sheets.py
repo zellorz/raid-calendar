@@ -182,6 +182,26 @@ def test_unknown_character_and_new_name(client, server, character):
     assert rename("nerissa-vale")["data"]["name"] == "Nerissa Vale"
 
 
+def test_class_comes_from_blizzard(client, server, make_player):
+    player, _ = make_player("Nerea")
+    url = f"/api/players/{player['id']}/characters"
+    found = client.post(url, json={"name": "nerissa vale", "role": "healer"}).json()
+    assert (found["name"], found["wow_class"]) == ("Nerissa Vale", "mage")
+
+    # Changing only the role asks nothing
+    asked = len(server["asked"])
+    edited = client.put(
+        f"/api/characters/{found['id']}", json={"name": "Nerissa Vale", "role": "dps"}
+    ).json()
+    assert (edited["wow_class"], edited["role"]) == ("mage", "dps")
+    assert len(server["asked"]) == asked
+
+    # Someone that Blizzard doesn't know needs the class by hand
+    unknown = {"name": "Nobody Known", "role": "tank"}
+    assert client.post(url, json=unknown).status_code == 424
+    assert client.post(url, json=unknown | {"wow_class": "druid"}).status_code == 201
+
+
 def test_names_cannot_change_the_address():
     assert blizzard.slug(" José  Pérez ") == "josé-pérez"
     with pytest.raises(blizzard.BlizzardError):

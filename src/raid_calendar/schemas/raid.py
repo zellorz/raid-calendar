@@ -34,6 +34,7 @@ class RaidCreate(BaseModel):
     instance: Instance
     starts_at: NaiveDatetime  # local time of the group, as typed in the form
     notes: Notes = ""
+    player_id: int | None = None  # who creates it
 
 
 class RaidUpdate(BaseModel):
@@ -49,6 +50,7 @@ class RaidContinue(BaseModel):
 
     starts_at: NaiveDatetime
     bosses: set[str]  # the ones killed so far
+    player_id: int | None = None  # who creates it
 
 
 class SignupWrite(BaseModel):
@@ -182,6 +184,7 @@ class RaidRead(BaseModel):
     starts_at: AwareDatetime
     week: date
     notes: str
+    created_by_id: int | None
     log_url: str | None
     log_urls: list[str]  # all the logs added up in this raid
     signups: list[SignupRead]

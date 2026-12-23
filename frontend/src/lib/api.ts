@@ -39,7 +39,7 @@ const MESSAGES: Record<string, string> = {
   'Expected a list of awards': 'Eso no parece una exportación de loot de Gargul',
   'An award in the export is missing data': 'A la exportación le faltan datos',
   'This device already created a player':
-    'Desde este dispositivo ya se ha creado un nick. Elígelo en la lista: puedes cambiarle el nombre en Personajes.',
+    'Desde este dispositivo ya se ha creado un nick. Elígelo en la lista: puedes cambiarle el nombre arriba a la derecha.',
   'Only the admin can do this': 'Eso solo lo puede hacer el admin',
   'This raid already has a continuation': 'Esta raid ya tiene una continuación',
   'The continuation must be later': 'La continuación tiene que ser después de la primera parte',
@@ -62,6 +62,7 @@ const MESSAGES: Record<string, string> = {
   'Blizzard does not have this character':
     'Blizzard no encuentra este personaje. Revisa el nombre y el apellido. Si es nuevo, sale después de desconectar del juego.',
   'The character needs its surname': 'Falta el apellido. Edita el personaje y pon el nombre completo.',
+  'That save comes from a log or a raid': 'Ese save sale de un log o de una raid: no se cambia a mano',
   'Character sheets are disabled': 'Las fichas no están activadas',
   'That invite does not exist': 'Esa invitación no existe',
   'Too many attempts': 'Demasiados intentos. Espera un minuto.',
@@ -158,14 +159,19 @@ export const api = {
   getSheet: (id: number) => request<Sheet>('GET', `/characters/${id}/sheet`),
   refreshSheet: (id: number) => request<Sheet>('POST', `/characters/${id}/sheet/refresh`),
 
-  createRaid: (data: { instance: InstanceSlug; starts_at: string; notes: string }) =>
+  createRaid: (data: {
+    instance: InstanceSlug
+    starts_at: string
+    notes: string
+    player_id: number
+  }) =>
     request<Raid>('POST', '/raids', data),
   updateRaid: (id: number, data: { starts_at?: string; notes?: string; log_url?: string | null }) =>
     request<Raid>('PATCH', `/raids/${id}`, data),
   deleteRaid: (id: number) => request<void>('DELETE', `/raids/${id}`),
   setKills: (id: number, bosses: string[]) => request<Raid>('PUT', `/raids/${id}/kills`, { bosses }),
 
-  continueRaid: (id: number, data: { starts_at: string; bosses: string[] }) =>
+  continueRaid: (id: number, data: { starts_at: string; bosses: string[]; player_id: number }) =>
     request<Raid>('POST', `/raids/${id}/continue`, data),
 
   setSignup: (

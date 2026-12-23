@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import AccountDialog from './components/AccountDialog'
 import { Button, Link } from './components/ui'
 import { ApiError, api, useIsOutdated } from './lib/api'
 import type { AppData } from './lib/context'
@@ -21,6 +22,7 @@ import CharacterView from './views/CharacterView'
 import CharactersView from './views/CharactersView'
 import ProgressView from './views/ProgressView'
 import RaidView from './views/RaidView'
+import RaidsView from './views/RaidsView'
 import SavesView from './views/SavesView'
 import WeekView from './views/WeekView'
 import Welcome from './views/Welcome'
@@ -55,6 +57,7 @@ export default function App() {
   const isOutdated = useIsOutdated()
   const [playerId, setPlayerId] = useState(getStoredPlayerId)
   const [isAdminMode, setIsAdminMode] = useState(getAdminMode)
+  const [isAccountOpen, setIsAccountOpen] = useState(false)
 
   const refresh = useCallback(async () => {
     const request = ++latestRequest
@@ -141,38 +144,54 @@ export default function App() {
   return (
     <SheetsContext value={sheets}>
       <div className="mx-auto flex max-w-7xl flex-col gap-7 px-4 pt-4 pb-14 sm:px-8">
-        <nav className="flex flex-wrap items-center gap-x-4 sm:gap-x-6">
+        <nav className="flex flex-wrap items-center gap-x-3.5 sm:gap-x-6">
           <NavLink to="/" current={route.view === 'week'}>
             Semana
           </NavLink>
-          <NavLink to="/saves" current={route.view === 'saves'}>
-            Saves
+          <NavLink to="/raids" current={route.view === 'raids' || route.view === 'boss'}>
+            Raids
           </NavLink>
-          <NavLink to="/progreso" current={route.view === 'progress' || route.view === 'boss'}>
+          <NavLink to="/progreso" current={route.view === 'progress'}>
             Progreso
           </NavLink>
           <NavLink to="/personajes" current={route.view === 'characters' || route.view === 'character'}>
             Personajes
+          </NavLink>
+          <NavLink to="/saves" current={route.view === 'saves'}>
+            Saves
           </NavLink>
           {loaded.meta.is_admin && isAdminMode && (
             <NavLink to="/admin" current={route.view === 'admin'}>
               Admin
             </NavLink>
           )}
-          <span className="ml-auto max-w-32 truncate text-muted max-sm:hidden">{me.name}</span>
-          {loaded.meta.is_admin && (
+          {/* On a phone the tabs take the whole width, so this goes above them */}
+          <div className="ml-auto flex items-center gap-3 max-sm:order-first max-sm:w-full max-sm:justify-end">
+            {loaded.meta.is_admin && (
+              <button
+                type="button"
+                aria-pressed={isAdminMode}
+                className={`min-h-11 rounded border px-3 ${isAdminMode ? 'border-accent font-semibold text-accent' : 'border-edge text-muted hover:text-ink'}`}
+                onClick={() => {
+                  storeAdminMode(!isAdminMode)
+                  setIsAdminMode(!isAdminMode)
+                }}
+              >
+                Modo admin
+              </button>
+            )}
             <button
               type="button"
-              aria-pressed={isAdminMode}
-              className={`min-h-11 rounded border px-3 ${isAdminMode ? 'border-accent font-semibold text-accent' : 'border-edge text-muted hover:text-ink'}`}
-              onClick={() => {
-                storeAdminMode(!isAdminMode)
-                setIsAdminMode(!isAdminMode)
-              }}
+              title="Ajustes"
+              onClick={() => setIsAccountOpen(true)}
+              className="flex min-h-11 max-w-48 items-center gap-2 text-soft hover:text-ink"
             >
-              Modo admin
+              <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="currentColor" aria-hidden="true">
+                <path d="M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10ZM2.500 22c0-5 4.200-8 9.500-8s9.500 3 9.500 8Z" />
+              </svg>
+              <span className="truncate">{me.name}</span>
             </button>
-          )}
+          </div>
         </nav>
         {error && (
           <p role="status" className="text-danger">
@@ -193,6 +212,7 @@ export default function App() {
           {appData && route.view === 'saves' && <SavesView data={appData} />}
           {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
           {appData && route.view === 'progress' && <ProgressView data={appData} />}
+          {appData && route.view === 'raids' && <RaidsView slug={route.slug} data={appData} />}
           {appData && route.view === 'boss' && (
             <BossView key={route.slug} slug={route.slug} data={appData} />
           )}
@@ -216,15 +236,21 @@ export default function App() {
             <CharacterView key={route.id} characterId={route.id} data={appData} />
           )}
           {appData && route.view === 'characters' && (
-            <CharactersView
-              data={appData}
-              onLeave={() => {
-                storePlayerId(null)
-                setPlayerId(null)
-              }}
-            />
+            <CharactersView data={appData} />
           )}
         </main>
+        {isAccountOpen && (
+          <AccountDialog
+            me={me}
+            refresh={refresh}
+            onClose={() => setIsAccountOpen(false)}
+            onLeave={() => {
+              setIsAccountOpen(false)
+              storePlayerId(null)
+              setPlayerId(null)
+            }}
+          />
+        )}
       </div>
     </SheetsContext>
   )

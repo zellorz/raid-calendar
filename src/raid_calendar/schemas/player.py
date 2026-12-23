@@ -10,14 +10,17 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max
 
 class CharacterWrite(BaseModel):
     name: Name
-    wow_class: WowClass
+    wow_class: WowClass | None = None  # by default, the one that Blizzard says
     role: Role
 
 
-class CharacterRead(CharacterWrite):
+class CharacterRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    name: str
+    wow_class: WowClass
+    role: Role
     player_id: int
     is_archived: bool
 

@@ -31,7 +31,7 @@ src/raid_calendar/
 └── api/routes/            players, raids, weeks
 frontend/src/
 ├── App.tsx                pide los datos, elige pantalla
-├── views/                 semana, saves, raid, personajes, bienvenida
+├── views/                 semana, raids, progreso, personajes, saves, bienvenida
 └── lib/                   API, fechas, composición por rol
 ```
 
@@ -60,6 +60,10 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
 - **Semana:** el reset es el miércoles a las 04:00 UTC (05:00 en invierno). Blizzard no ha dicho qué pasa con el horario de verano; si cambia, se toca `core/weeks.py`.
 - **Sin cuentas:** una clave compartida en el enlace. Quien la tiene puede editarlo todo. Para echar a alguien, se cambia `INVITE_KEY` y se pasa el enlace nuevo.
 - **Admin:** segunda clave (`ADMIN_KEY`). La API la comprueba al borrar raids y jugadores. Cambiar cosas de otros solo está oculto en la web: sin cuentas, la API no puede saber quién es quién.
+- **Saves a mano:** cada uno marca los de sus personajes, y solo si no hay ni log ni raid nuestra: si los hay, la API no deja cambiarlos. Lo de "solo los tuyos" lo controla la web, no la API, por lo mismo que arriba.
+- **La clase sale de Blizzard** al añadir un personaje. Si no contesta o no lo conoce, la API responde 424 y la web la pregunta.
+- **Guía de las raids:** los textos están en `frontend/src/data/raids.ts` y `bosses.ts`.
+- **Otros grupos, algún día:** hoy cada grupo sería otra copia de la app con su `.env` y su base de datos. Para compartir una sola, harían falta una tabla de grupos y su ID en `players` y `raids`; las guías, los items y los talentos ya son iguales para todos. Por eso la guía de las raids no enseña datos del grupo.
 - **Un nick por dispositivo:** el navegador guarda un ID al azar y la API solo acepta un jugador con cada uno. Es un freno, no seguridad de verdad. Por IP no sirve: en una casa se comparte y en el móvil cambia.
 - **Continuaciones:** `raids.continues_id` apunta a otra fila de la misma tabla (*self-referential foreign key*). Los bosses muertos no se copian: la segunda parte los lee de la primera, así que corregir una corrige la otra. Las dos partes tienen que ser de la misma semana, porque comparten save.
 - **Roles sin cupo:** cada boss pide una cosa distinta, así que solo se cuenta quién hay. `flex` es para quien se adapta.

@@ -17,6 +17,7 @@ from urllib.parse import quote
 import httpx
 
 from raid_calendar.core.config import settings
+from raid_calendar.models.enums import WowClass
 from raid_calendar.schemas.sheet import (
     ItemSet,
     SheetData,
@@ -178,6 +179,27 @@ def fetch_character(name: str) -> CharacterAnswer:
         raise BlizzardError("Blizzard is not answering") from error
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         # It answered, but not what we expected: that one is for us to fix
+        logger.exception("Could not understand the character %s", name)
+        raise BlizzardError("Blizzard sent something unexpected") from error
+
+
+def fetch_identity(name: str) -> tuple[str, WowClass]:
+    """The name of a character, as it is written in the game, and its class."""
+    if "-" not in slug(name):
+        raise BlizzardError("The character needs its surname")
+    try:
+        with httpx.Client(timeout=10) as client:
+            path = f"/profile/wow/character/{quote(slug(name), safe='')}"
+            profile = _get(client, path, PROFILE)
+    except httpx.HTTPError as error:
+        logger.warning("Blizzard failed for %s: %r", name, error)
+        raise BlizzardError("Blizzard is not answering") from error
+    if profile is None:
+        raise BlizzardError("Blizzard does not have this character")
+    try:
+        full_name = " ".join(filter(None, [profile["name"], profile.get("surname")]))
+        return full_name, WowClass(profile["character_class"]["name"].lower())
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
         logger.exception("Could not understand the character %s", name)
         raise BlizzardError("Blizzard sent something unexpected") from error
 

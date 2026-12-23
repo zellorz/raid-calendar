@@ -60,3 +60,12 @@ export const formatFight = (seconds: number) =>
 
 /** A raid counts as finished five hours after it starts. */
 export const isOver = (startsAt: string) => Date.now() > Date.parse(startsAt) + 5 * 60 * 60 * 1000
+
+/** What people type as a time: "21:30", "21.30", "2130" and "21" are all fine. Null if it is not. */
+export function parseTime(text: string): string | null {
+  const match = text.trim().match(/^(\d{1,2}?)[:.h]?(\d{2})?$/i)
+  if (!match) return null
+  const [hours, minutes] = [Number(match[1]), Number(match[2] ?? 0)]
+  if (hours > 23 || minutes > 59) return null
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}

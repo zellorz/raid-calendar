@@ -7,6 +7,7 @@ import ContinueDialog from '../components/ContinueDialog'
 import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
 import RaidForm from '../components/RaidForm'
+import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
@@ -37,6 +38,7 @@ export default function RaidView({ raid, data }: Props) {
   const { meta, players, me, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
   const over = isOver(raid.starts_at)
+  const creator = players.find((player) => player.id === raid.created_by_id)
   const [isEditing, setIsEditing] = useState(false)
   const { busy, error, run } = useAction()
 
@@ -60,6 +62,7 @@ export default function RaidView({ raid, data }: Props) {
           <p className="mt-2 text-soft first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
+          {creator && <p className="text-muted">Creada por {creator.name}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setIsEditing(true)}>Editar</Button>
@@ -213,6 +216,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
           raid={raid}
           instance={instance}
           timezone={meta.timezone}
+          me={data.me}
           onClose={() => setIsContinuing(false)}
         />
       )}
@@ -272,11 +276,12 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
         </span>
       </div>
       <div className="flex flex-col gap-4">
-        {roster.groups.filter((group) => group.members.length > 0).map((group) => (
+        {roster.groups.map((group) => (
           <div key={group.role ?? 'none'}>
-            <h3 className="flex justify-between border-b border-line pb-1 font-display text-xl leading-6 font-semibold">
+            <h3 className="flex items-center gap-1.5 border-b border-line pb-1 font-display text-xl leading-6 font-semibold">
+              {group.role && <RoleIcon role={group.role} />}
               {groupLabel(group.role)}
-              <span className="text-muted">{group.members.length}</span>
+              <span className="ml-auto text-muted">{group.members.length}</span>
             </h3>
             <ul>
               {group.members.map((member) => (

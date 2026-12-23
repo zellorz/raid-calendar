@@ -68,7 +68,7 @@ def get_saves(db: Session, week: date) -> list[SaveRead]:
                     logs[key][kill.report].add(kill.boss)
     for manual in db.scalars(select(ManualSave).where(ManualSave.week == week)):
         key = (manual.character_id, manual.instance)
-        if key not in saves or manual.bosses > saves[key].bosses:
+        if key not in saves:  # what a log or a raid says is a fact, and always wins
             saves[key] = SaveRead(
                 character_id=key[0], instance=key[1], bosses=manual.bosses, source="manual"
             )

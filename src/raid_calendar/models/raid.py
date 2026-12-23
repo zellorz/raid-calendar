@@ -21,6 +21,10 @@ class Raid(Base):
     notes: Mapped[str] = mapped_column(String(1000), default="")
     log_url: Mapped[str | None] = mapped_column(String(300))
     log_seconds: Mapped[int | None]  # from the first pull to the end of the last one
+    # Empty in the raids from before we wrote it down
+    created_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("players.id", ondelete="SET NULL"), index=True
+    )
     # A raid left unfinished can go on another day. Unique: each raid has one continuation at most
     continues_id: Mapped[int | None] = mapped_column(
         ForeignKey("raids.id", ondelete="SET NULL"), unique=True

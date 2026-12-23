@@ -22,11 +22,6 @@ export default function GroupPhoto({ raid, players }: { raid: Raid; players: Pla
       className="relative aspect-4/3 overflow-hidden rounded [container-type:size] sm:aspect-2/1 lg:aspect-5/2"
     >
       <RaidScene instance={raid.instance} />
-      {people.length === 0 && (
-        <p className="absolute inset-x-0 bottom-[12%] px-6 text-center text-lg font-semibold">
-          Aquí irá la foto del grupo. Apúntate y sales.
-        </p>
-      )}
       {placePeople(people).map((person) => (
         <Figure key={person.key} person={person} />
       ))}

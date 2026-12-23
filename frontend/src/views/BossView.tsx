@@ -3,6 +3,7 @@ import BossPortrait from '../components/BossPortrait'
 import ItemTooltip from '../components/ItemTooltip'
 import SiteLink from '../components/SiteLink'
 import { Button, ErrorText, Link } from '../components/ui'
+import { raidSlug } from '../data/raids'
 import { BOSSES, findBoss, guideUrl, type BossInfo } from '../data/bosses'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
@@ -35,37 +36,32 @@ function BossPage({ name, info, data }: { name: string; info: BossInfo; data: Ap
 
   return (
     <>
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div className="flex items-center gap-4 sm:gap-6">
-          <BossPortrait
-            boss={name}
-            className="size-20 shrink-0 rounded border-2 border-edge sm:size-28"
-          />
-          <div>
-            <Link to="/progreso" className="text-accent underline">
-              Progreso
-            </Link>
-            <h1 className="mt-1.5 font-display text-4xl leading-none font-bold text-balance sm:text-5xl">
-              {name}
-            </h1>
-            <p className="mt-2 text-soft">
-              <span className={`font-semibold ${INSTANCE_TEXT[info.instance]}`}>
-                {instance?.name}
-              </span>
-              . {info.place}
-            </p>
-          </div>
+      <header className="flex items-center gap-4 sm:gap-6">
+        <BossPortrait
+          boss={name}
+          className="size-20 shrink-0 rounded border-2 border-edge sm:size-28"
+        />
+        <div>
+          <Link to={`/raids/${raidSlug(info.instance)}`} className="text-accent underline">
+            Ver todos los bosses
+          </Link>
+          <h1 className="mt-1.5 font-display text-4xl leading-none font-bold text-balance sm:text-5xl">
+            {name}
+          </h1>
+          <p className="mt-2 text-soft">
+            <span className={`font-semibold ${INSTANCE_TEXT[info.instance]}`}>
+              {instance?.name}
+            </span>
+            . {info.place}
+          </p>
         </div>
-        {guide && (
-          <SiteLink label="WoWF| Guides" url={guide} logo="/logos/wowfguides.svg" color="#f2c53d" />
-        )}
       </header>
       <ErrorText>{error}</ErrorText>
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <section className={panel}>
           <h2 className={heading}>Cómo va</h2>
-          <p className="mt-3 max-w-prose text-lg leading-snug font-semibold text-balance">
+          <p className="mt-3 max-w-prose text-lg leading-snug font-semibold text-pretty">
             {info.summary}
           </p>
           <p className="mt-2 max-w-prose text-soft">{info.who}</p>
@@ -87,38 +83,34 @@ function BossPage({ name, info, data }: { name: string; info: BossInfo; data: Ap
   )
 }
 
-/** Their page inside ours. It is heavy, so it only loads when asked for, and a phone is too small for
- * a page inside another: there, the button of the top is better. */
+/** The page of WoWF Guides, inside ours or in its own tab. It is heavy, so it only loads when asked
+ * for, and a phone is too small for a page inside another: there, only the link. */
 function Guide({ url, boss }: { url: string; boss: string }) {
   const [isOpen, setIsOpen] = useState(false)
   return (
-    <section className={`${panel} max-md:hidden`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+    <section className={panel}>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
         <div>
-          <h2 className={heading}>La pelea en 3D</h2>
-          <p className="mt-2 text-soft">
-            Narrada paso a paso, en inglés. Es de{' '}
-            <a
-              href="https://www.wowfguides.com/"
-              target="_blank"
-              rel="noreferrer"
-              className="text-accent underline"
-            >
-              WoWF Guides
-            </a>
-            .
-          </p>
+          <h2 className={heading}>Guía</h2>
+          <p className="mt-2 text-soft">La pelea en 3D, narrada paso a paso en inglés.</p>
         </div>
-        <Button variant={isOpen ? 'secondary' : 'primary'} onClick={() => setIsOpen(!isOpen)}>
-          {isOpen ? 'Cerrar' : 'Verla aquí'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={isOpen ? 'secondary' : 'primary'}
+            className="max-md:hidden"
+            onClick={() => setIsOpen(!isOpen)}
+          >
+            {isOpen ? 'Cerrar' : 'Verla aquí'}
+          </Button>
+          <SiteLink label="WoWF| Guides" url={url} logo="/logos/wowfguides.svg" color="#f2c53d" />
+        </div>
       </div>
       {isOpen && (
         <iframe
           src={url}
           title={`Guía en 3D de ${boss}, de WoWF Guides`}
           allow="autoplay; fullscreen"
-          className="mt-5 h-[80vh] w-full rounded border border-edge bg-ground"
+          className="mt-5 h-[80vh] w-full max-md:hidden rounded border border-edge bg-ground"
         />
       )}
     </section>

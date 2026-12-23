@@ -89,6 +89,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         starts_at=raid.starts_at,
         week=week_start_of(raid.starts_at),
         notes=raid.notes,
+        created_by_id=raid.created_by_id,
         log_url=raid.log_url,
         log_urls=[report_url(code) for code in dict.fromkeys(p.report for p in raid.pulls)]
         or [url for url in [raid.log_url] if url],
@@ -137,7 +138,14 @@ def replace_kills(raid: Raid, bosses: set[str]) -> None:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_raid(data: RaidCreate, db: DbSession) -> RaidRead:
-    raid = Raid(instance=data.instance, starts_at=to_aware(data.starts_at), notes=data.notes)
+    if data.player_id is not None:
+        get_player(db, data.player_id)
+    raid = Raid(
+        instance=data.instance,
+        starts_at=to_aware(data.starts_at),
+        notes=data.notes,
+        created_by_id=data.player_id,
+    )
     db.add(raid)
     db.commit()
     return read_raid(db, raid)
@@ -177,8 +185,16 @@ def continue_raid(raid_id: int, data: RaidContinue, db: DbSession) -> RaidRead:
         raise HTTPException(status.HTTP_409_CONFLICT, "This raid already has a continuation")
     starts_at = to_aware(data.starts_at)
     check_order(raid.starts_at, starts_at)
+    if data.player_id is not None:
+        get_player(db, data.player_id)
     replace_kills(raid, data.bosses)
-    following = Raid(instance=raid.instance, starts_at=starts_at, notes=raid.notes, continues=raid)
+    following = Raid(
+        instance=raid.instance,
+        starts_at=starts_at,
+        notes=raid.notes,
+        continues=raid,
+        created_by_id=data.player_id,
+    )
     db.add(following)
     db.commit()
     return read_raid(db, following)

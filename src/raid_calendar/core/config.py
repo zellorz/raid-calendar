@@ -8,6 +8,7 @@ PAGES = {
     "bosses",
     "logos",
     "personajes",
+    "raids",
     "progreso",
     "raid",
     "saves",

@@ -2,15 +2,22 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { DAY, toLocalInput } from '../lib/dates'
 import { navigate } from '../lib/router'
-import type { Instance, Raid } from '../lib/types'
+import type { Instance, Player, Raid } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import BossList from './BossList'
-import { Button, Dialog, ErrorText, Field, fieldClass } from './ui'
+import DateTimeField from './DateTimeField'
+import { Button, Dialog, ErrorText } from './ui'
 
-type Props = { raid: Raid; instance: Instance; timezone: string; onClose: () => void }
+type Props = {
+  raid: Raid
+  instance: Instance
+  timezone: string
+  me: Player
+  onClose: () => void
+}
 
 /** Close an unfinished raid and create the next day, in one step. */
-export default function ContinueDialog({ raid, instance, timezone, onClose }: Props) {
+export default function ContinueDialog({ raid, instance, timezone, me, onClose }: Props) {
   const [kills, setKills] = useState(raid.kills)
   const [startsAt, setStartsAt] = useState(() =>
     toLocalInput(new Date(Date.parse(raid.starts_at) + DAY).toISOString(), timezone),
@@ -24,7 +31,11 @@ export default function ContinueDialog({ raid, instance, timezone, onClose }: Pr
         onSubmit={(event) => {
           event.preventDefault()
           void run(async () => {
-            const next = await api.continueRaid(raid.id, { starts_at: startsAt, bosses: kills })
+            const next = await api.continueRaid(raid.id, {
+              starts_at: startsAt,
+              bosses: kills,
+              player_id: me.id,
+            })
             navigate(`/raid/${next.id}`)
           })
         }}
@@ -39,15 +50,10 @@ export default function ContinueDialog({ raid, instance, timezone, onClose }: Pr
             onChange={setKills}
           />
         </div>
-        <Field label="¿Cuándo seguís? Antes del reset del miércoles a las 05:00">
-          <input
-            type="datetime-local"
-            className={fieldClass}
-            value={startsAt}
-            onChange={(event) => setStartsAt(event.target.value)}
-            required
-          />
-        </Field>
+        <div>
+          <p className="mb-2 text-soft">¿Cuándo seguís? Antes del reset del miércoles a las 05:00.</p>
+          <DateTimeField label="Día" value={startsAt} onChange={setStartsAt} />
+        </div>
         <ErrorText>{error}</ErrorText>
         <div className="flex gap-2">
           <Button type="submit" variant="primary" disabled={busy}>

@@ -102,18 +102,21 @@ def test_errors_are_not_repeated(client, db, logs, character):
     assert read_saves(client, character) == {}
 
 
-def test_by_hand_only_counts_if_it_is_more(client, db, logs, character):
-    logs["reports"] = [report("pug1", START, (BANDALAR, [1]), (DECAY, [1]))]
-    kills.refresh_old(db)
+def test_a_log_wins_over_what_is_marked_by_hand(client, db, logs, character):
     save = {
         "character_id": character["id"],
         "instance": "hyjal_summit",
         "week": THIS_WEEK.isoformat(),
     }
-    client.put("/api/saves", json=save | {"bosses": 1})
-    assert read_saves(client, character)["hyjal_summit"]["source"] == "log"
     client.put("/api/saves", json=save | {"bosses": 5})
     assert read_saves(client, character)["hyjal_summit"]["bosses"] == 5
+
+    logs["reports"] = [report("pug1", START, (BANDALAR, [1]), (DECAY, [1]))]
+    kills.refresh_old(db)
+    found = read_saves(client, character)["hyjal_summit"]
+    assert (found["source"], found["bosses"]) == ("log", 2)
+    for bosses in (0, 5):  # and it cannot be changed or removed
+        assert client.put("/api/saves", json=save | {"bosses": bosses}).status_code == 409
 
 
 def test_a_new_name_starts_again(client, db, logs, character):

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Instance, InstanceSlug } from '../lib/types'
 import { useAction } from '../lib/useAction'
+import DateTimeField from './DateTimeField'
 import { Button, Dialog, ErrorText, Field, fieldClass } from './ui'
 
 type Values = { instance: InstanceSlug; starts_at: string; notes: string }
@@ -44,15 +45,11 @@ export default function RaidForm(props: Props) {
             </select>
           </Field>
         )}
-        <Field label="Día y hora">
-          <input
-            type="datetime-local"
-            className={fieldClass}
-            value={values.starts_at}
-            onChange={(event) => setValues({ ...values, starts_at: event.target.value })}
-            required
-          />
-        </Field>
+        <DateTimeField
+          label="Día"
+          value={values.starts_at}
+          onChange={(starts_at) => setValues({ ...values, starts_at })}
+        />
         <Field label="Notas (opcional)">
           <textarea
             className={`${fieldClass} py-2`}

@@ -31,9 +31,10 @@ export type Meta = {
   instances: Instance[]
 }
 
-export type CharacterInput = { name: string; wow_class: WowClass; role: Role }
+/** Without a class, the API asks Blizzard. */
+export type CharacterInput = { name: string; wow_class?: WowClass; role: Role }
 
-export type Character = CharacterInput & {
+export type Character = Required<CharacterInput> & {
   id: number
   player_id: number
   is_archived: boolean
@@ -67,6 +68,7 @@ export type Raid = {
   starts_at: string
   week: string
   notes: string
+  created_by_id: number | null // null in the oldest raids
   log_url: string | null
   log_urls: string[]
   signups: Signup[]

@@ -11,7 +11,7 @@ import { Button, ErrorText, Field, fieldClass } from './ui'
 type Props = { player: Player; refresh: () => Promise<void> }
 
 /** Change the nick of a player. */
-export function NickForm({ player, refresh }: Props) {
+export function NickForm({ player, refresh, onSaved }: Props & { onSaved?: () => void }) {
   const [name, setName] = useState(player.name)
   const { busy, error, run } = useAction()
   return (
@@ -22,6 +22,7 @@ export function NickForm({ player, refresh }: Props) {
         void run(async () => {
           await api.renamePlayer(player.id, name)
           await refresh()
+          onSaved?.()
         })
       }}
     >

@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { api } from '../lib/api'
 import { ROLES, ROLE_LABEL, activeCharacters, findSave } from '../lib/roster'
 import type { Character, Player, Raid, Role, Save, Status } from '../lib/types'
 import { useAction } from '../lib/useAction'
+import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
+import RoleIcon from './RoleIcon'
 import { Button, ErrorText, Link, fieldClass } from './ui'
 
 type Props = {
@@ -13,9 +16,11 @@ type Props = {
   large?: boolean
 }
 
-/** The answer of the person using this browser: one button for each of their characters. */
+/** The answer of the person using this browser. Before answering, one button for each of their
+ * characters; afterwards only the answer, with the rest behind "Editar". */
 export default function SignupPanel({ raid, me, saves, onChange, large = false }: Props) {
   const { busy, error, run } = useAction()
+  const [isEditing, setIsEditing] = useState(false)
   const characters = activeCharacters(me)
   const signup = raid.signups.find((s) => s.player_id === me.id)
   const signed = characters.find((c) => c.id === signup?.character_id)
@@ -47,15 +52,58 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
         status === 'no' ? { status } : { status, character_id: character!.id, role },
       )
       await onChange()
+      setIsEditing(false)
     })
+  }
+
+  const warning = signup?.status === 'yes' && signed && hasSave(signed) && (
+    <p className="text-accent">
+      {signed.name} ya tiene save de otra raid esta semana.
+      {free && ` ${free.name} está libre.`}
+    </p>
+  )
+
+  if (signup && !isEditing && (signed || signup.status === 'no')) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div
+          className={`flex items-center gap-3 rounded border-l-4 bg-raised py-2.5 pr-3 pl-3.5 ${ANSWER[signup.status].border}`}
+        >
+          {signed && signup.status !== 'no' && (
+            <CharacterFace
+              characterId={signed.id}
+              wowClass={signed.wow_class}
+              className={large ? 'size-14' : 'size-11'}
+            />
+          )}
+          <div className="min-w-0 grow leading-tight">
+            <p className={`font-semibold ${ANSWER[signup.status].text}`}>
+              {ANSWER[signup.status].label}
+            </p>
+            {signed && signup.status !== 'no' && (
+              <p className="flex flex-wrap items-center gap-x-3">
+                <ClassName
+                  name={signed.name}
+                  wowClass={signed.wow_class}
+                  hasLink={false}
+                  className="font-semibold"
+                />
+                <RoleName role={signup.role ?? signed.role} />
+              </p>
+            )}
+          </div>
+          <Button onClick={() => setIsEditing(true)}>Editar</Button>
+        </div>
+        {warning}
+      </div>
+    )
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Tu respuesta">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Apúntate con un personaje">
         {characters.map((character) => {
           const isGoing = signup?.status === 'yes' && signed?.id === character.id
-          const role = isGoing && signup.role ? signup.role : character.role
           return (
             <button
               key={character.id}
@@ -63,24 +111,30 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
               disabled={busy}
               aria-pressed={isGoing}
               onClick={() => send('yes', character)}
-              className={`flex flex-wrap items-center gap-x-2 rounded px-4 py-2 text-left font-semibold transition-colors disabled:opacity-50 ${
-                large ? 'min-h-16 w-full text-lg sm:text-xl' : 'min-h-11'
+              className={`flex items-center gap-3 rounded py-1.5 pr-4 pl-1.5 text-left transition-colors disabled:opacity-50 ${
+                large ? 'w-full' : ''
               } ${
                 isGoing
                   ? 'bg-raised outline-2 -outline-offset-2 outline-accent'
                   : 'border border-accent hover:bg-raised'
               }`}
             >
-              <span>{isGoing ? 'Vas con' : 'Voy con'}</span>
-              <ClassName
-                name={character.name}
-                wowClass={character.wow_class}
+              <CharacterFace
                 characterId={character.id}
-                hasLink={false}
+                wowClass={character.wow_class}
+                className={large ? 'size-14' : 'size-11'}
               />
-              <span className="font-normal text-soft">
-                {ROLE_LABEL[role]}
-                {hasSave(character) && ', con save'}
+              <span className="leading-tight">
+                <ClassName
+                  name={character.name}
+                  wowClass={character.wow_class}
+                  hasLink={false}
+                  className="font-semibold"
+                />
+                <span className="flex items-center gap-x-1.5">
+                  <RoleName role={isGoing && signup.role ? signup.role : character.role} />
+                  {hasSave(character) && <span className="text-accent">, con save</span>}
+                </span>
               </span>
             </button>
           )
@@ -121,14 +175,29 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
             </select>
           </label>
         )}
+        {isEditing && (
+          <Button className="ml-auto" onClick={() => setIsEditing(false)}>
+            Cerrar
+          </Button>
+        )}
       </div>
-      {signup?.status === 'yes' && signed && hasSave(signed) && (
-        <p className="text-accent">
-          {signed.name} ya tiene save de otra raid esta semana.
-          {free && ` ${free.name} está libre.`}
-        </p>
-      )}
+      {warning}
       <ErrorText>{error}</ErrorText>
     </div>
+  )
+}
+
+const ANSWER: Record<Status, { label: string; text: string; border: string }> = {
+  yes: { label: 'Apuntado', text: 'text-[#3ddc3d]', border: 'border-[#3ddc3d]' },
+  maybe: { label: 'Quizá vengas', text: 'text-accent', border: 'border-accent' },
+  no: { label: 'No puedes venir', text: 'text-soft', border: 'border-edge' },
+}
+
+function RoleName({ role }: { role: Role }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-soft">
+      <RoleIcon role={role} className="size-3.5" />
+      {ROLE_LABEL[role]}
+    </span>
   )
 }

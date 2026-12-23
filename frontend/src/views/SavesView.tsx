@@ -12,7 +12,7 @@ const cell = 'border-b border-line px-1.5 py-2.5 text-left group-last:border-b-0
 const wide = 'hidden sm:table-cell' // on a phone, only the character and its saves
 
 export default function SavesView({ data }: { data: AppData }) {
-  const { meta, players, week, refresh } = data
+  const { meta, players, me, week, refresh } = data
   const { busy, error, run } = useAction()
   const rows = players.flatMap((player) =>
     activeCharacters(player).map((character) => ({ player, character })),
@@ -82,14 +82,15 @@ export default function SavesView({ data }: { data: AppData }) {
                 <td className={`${cell} ${wide}`}>{ROLE_LABEL[character.role]}</td>
                 {meta.instances.map((instance) => {
                   const save = findSave(week.saves, character.id, instance.slug)
-                  // Nothing left to change by hand
-                  const isFixed =
-                    save?.source === 'raid' ||
-                    (save?.source === 'log' && save.bosses === instance.bosses.length)
+                  // What a log or a raid says is a fact. The rest, each one marks their own
+                  const canEdit =
+                    (!save || save.source === 'manual') && (player.id === me.id || meta.is_admin)
                   return (
                     <td key={instance.slug} className={cell}>
                       <div className="flex items-center gap-1 max-sm:flex-col max-sm:items-start">
-                      {save && isFixed ? (
+                      {!canEdit && !save ? (
+                        <span className="inline-flex h-10 items-center px-2 text-soft sm:px-3">Libre</span>
+                      ) : !canEdit && save ? (
                         <span
                           className={`inline-flex h-10 items-center rounded-sm px-2 font-semibold sm:px-3 text-ground ${INSTANCE_BG[instance.slug]}`}
                         >
@@ -109,15 +110,12 @@ export default function SavesView({ data }: { data: AppData }) {
                               : 'bg-transparent hover:bg-raised [&_option]:bg-panel'
                           }`}
                         >
-                          {/* What a log says is a fact: by hand it can only go up */}
-                          {save?.source !== 'log' && <option value={0}>Libre</option>}
-                          {instance.bosses.map((boss, index) =>
-                            save?.source === 'log' && index + 1 < save.bosses ? null : (
-                              <option key={boss} value={index + 1}>
-                                {saveLabel(index + 1, instance)}
-                              </option>
-                            ),
-                          )}
+                          <option value={0}>Libre</option>
+                          {instance.bosses.map((boss, index) => (
+                            <option key={boss} value={index + 1}>
+                              {saveLabel(index + 1, instance)}
+                            </option>
+                          ))}
                         </select>
                       )}
                         <span className="flex">
@@ -150,9 +148,9 @@ export default function SavesView({ data }: { data: AppData }) {
         {rows.length === 0 && <p className="p-5 text-soft">Aún no hay personajes.</p>}
       </div>
       <p className="max-w-prose text-soft">
-        Los saves salen de nuestras raids y de los logs públicos de cualquiera, así que un pug con log
-        aparece solo. Tarda hasta media hora. Si nadie subió el log, cambia «Libre» por los bosses que
-        llevas.
+        Los saves salen solos de nuestras raids y de los logs públicos de cualquiera, y esos no se
+        pueden cambiar. Los logs tardan hasta media hora. Si hiciste algo sin log, márcalo tú en tu
+        personaje.
       </p>
     </>
   )

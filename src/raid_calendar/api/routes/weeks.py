@@ -119,11 +119,17 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
 
 @router.put("/saves", status_code=status.HTTP_204_NO_CONTENT)
 def set_manual_save(data: SaveWrite, db: DbSession) -> None:
-    """Mark a save from a raid done outside the group (0 bosses removes it)."""
+    """Mark a save from a raid that nobody recorded (0 bosses removes it)."""
     check_week(data.week)
     get_character(db, data.character_id)
     if data.bosses > len(INSTANCES[data.instance].bosses):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Too many bosses")
+    if any(
+        save.source != "manual"
+        for save in get_saves(db, data.week)
+        if (save.character_id, save.instance) == (data.character_id, data.instance)
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, "That save comes from a log or a raid")
     save = db.get(ManualSave, (data.character_id, data.instance, data.week))
     if data.bosses == 0:
         if save:

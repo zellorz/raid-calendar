@@ -58,6 +58,8 @@ export type RoleGroup = { role: Role | null; members: Member[] }
 
 export const groupLabel = (role: Role | null) => (role ? ROLE_PLURAL[role] : 'Sin rol')
 
+const MAIN_ROLES: (Role | null)[] = ['tank', 'healer', 'dps'] // these show even with nobody
+
 /** Group the people who said yes, plus the guests, by role. */
 export function getRoster(raid: Raid, players: Player[]) {
   const characters = allCharacters(players)
@@ -88,7 +90,7 @@ export function getRoster(raid: Raid, players: Player[]) {
       .map((signup) => players.find((player) => player.id === signup.player_id)?.name ?? '?')
   const answered = new Set(raid.signups.map((signup) => signup.player_id))
   return {
-    groups,
+    groups: groups.filter((group) => group.members.length > 0 || MAIN_ROLES.includes(group.role)),
     count: groups.reduce((total, group) => total + group.members.length, 0),
     maybe: namesOf('maybe'),
     no: namesOf('no'),
