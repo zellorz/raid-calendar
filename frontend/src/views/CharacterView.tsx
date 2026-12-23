@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import ClassName from '../components/ClassName'
+import SiteLink from '../components/SiteLink'
 import TalentTrees from '../components/TalentTrees'
 import { ErrorText, Link } from '../components/ui'
 import { api, explain, pictureUrl } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatWhen } from '../lib/dates'
-import { CLASSES, allCharacters } from '../lib/roster'
+import { CLASSES, INSTANCE_TEXT, allCharacters, findSave, saveLabel } from '../lib/roster'
 import {
-  type ProfilePage,
   LEFT_SLOTS,
   OPEN_UPWARDS,
   QUALITY_COLOR,
@@ -18,6 +18,7 @@ import {
   formatItemLevel,
   formatNumber,
   isCosmetic,
+  itemUrl,
   lacksEnchant,
   keyStats,
   mainSpec,
@@ -25,7 +26,7 @@ import {
   statGroups,
 } from '../lib/sheet'
 import { tooltipBox, useTooltip } from '../lib/useTooltip'
-import type { Picture, Sheet, SheetData, SheetItem, WowClass } from '../lib/types'
+import type { CharacterRaids, Picture, Sheet, SheetData, SheetItem, WowClass } from '../lib/types'
 
 const panel = 'rounded bg-panel p-5 sm:p-6'
 const GREEN = 'text-[#3ddc3d]' // bonuses, like in the game
@@ -93,7 +94,7 @@ export default function CharacterView({ characterId, data }: { characterId: numb
             <ul className="flex flex-wrap gap-2">
               {profileLinks(info).map((link) => (
                 <li key={link.label}>
-                  <ProfileLink {...link} />
+                  <SiteLink {...link} />
                 </li>
               ))}
             </ul>
@@ -115,7 +116,10 @@ export default function CharacterView({ characterId, data }: { characterId: numb
             <div className="grid gap-x-8 gap-y-6 lg:grid-cols-[1fr_23rem] lg:grid-rows-[auto_1fr]">
               <Summary data={info} portrait={sheet.portrait} wowClass={character.wow_class} />
               <Gear data={info} />
-              <Stats data={info} wowClass={character.wow_class} />
+              <div className="space-y-4 self-start">
+                <Stats data={info} wowClass={character.wow_class} />
+                <Raids characterId={characterId} data={data} />
+              </div>
             </div>
           </section>
           <section className={panel}>
@@ -129,40 +133,6 @@ export default function CharacterView({ characterId, data }: { characterId: numb
         </>
       )}
     </>
-  )
-}
-
-/** A button to the page of the character in another place, with the logo that people know. */
-function ProfileLink({ label, url, logo, color }: ProfilePage) {
-  const [hasLogo, setHasLogo] = useState(true)
-  const [hasName, setHasName] = useState(false) // some logos are already the name
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      className="flex min-h-11 items-center gap-2.5 rounded border border-edge px-3.5 transition-colors hover:bg-raised"
-    >
-      {hasLogo && (
-        <img
-          src={logo}
-          alt=""
-          className="h-5.5 w-auto"
-          onLoad={({ currentTarget: image }) =>
-            setHasName(image.naturalWidth > image.naturalHeight * 2)
-          }
-          onError={() => setHasLogo(false)}
-        />
-      )}
-      <span
-        className={hasName ? 'sr-only' : 'text-[1.0625rem] tracking-wide uppercase'}
-        style={{ color }}
-      >
-        {/* The end in white, like the ones that bring their own name */}
-        {label.replace(/\..*$/, '')}
-        <span className="text-ink">{label.match(/\..*$/)}</span>
-      </span>
-    </a>
   )
 }
 
@@ -183,7 +153,7 @@ function Gear({ data }: { data: SheetData }) {
           />
         )
       // With a two-hand weapon there is no off hand, and that is fine
-      if (isCosmetic(slot) || slot === 'OFF_HAND') return null
+      if (slot === 'OFF_HAND') return null
       return (
         <li key={slot} className="flex min-h-13 items-center gap-3 px-2 text-muted">
           <span className="size-10 shrink-0 rounded border border-dashed border-edge" />
@@ -261,7 +231,7 @@ function Figure({ data, portrait, wowClass }: SummaryProps) {
           width={portrait.width}
           height={portrait.height}
           alt={`${data.name} con su equipo`}
-          className="h-auto max-h-84 w-auto max-w-full lg:max-h-116"
+          className="h-auto max-h-84 w-auto max-w-full lg:max-h-116 xl:max-h-144"
         />
       )}
     </div>
@@ -305,9 +275,11 @@ function Item({ item, hasLevel, tooltip }: ItemProps) {
   const color = QUALITY_COLOR[item.quality] ?? QUALITY_COLOR.COMMON
   return (
     <li className="relative">
-      <button
-        type="button"
-        {...tooltip.trigger(item.slot)}
+      <a
+        href={itemUrl(item.item_id)}
+        target="_blank"
+        rel="noreferrer"
+        {...tooltip.link(item.slot)}
         className={`flex min-h-13 w-full items-center gap-3 rounded border px-2 py-1 text-left ${isOpen ? 'bg-[#121419] max-lg:rounded-b-none lg:rounded-l-none' : 'border-transparent'}`}
         style={
           isOpen
@@ -344,7 +316,7 @@ function Item({ item, hasLevel, tooltip }: ItemProps) {
           ))}
           {lacksEnchant(item) && <span className="block text-sm text-danger">Not enchanted</span>}
         </span>
-      </button>
+      </a>
       {isOpen && <ItemText item={item} color={color} onTap={tooltip.close} />}
     </li>
   )
@@ -384,49 +356,103 @@ function ItemText({ item, color, onTap }: ItemTextProps) {
           {effect}
         </p>
       ))}
+      {item.item_set && (
+        <div className="mt-2">
+          <p className="text-accent">{item.item_set.name}</p>
+          {item.item_set.active_effects.map((effect) => (
+            <p key={effect} className={GREEN}>
+              {effect}
+            </p>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted pointer-coarse:hidden">Clic para abrirlo en Wowhead</p>
+      {/* Without a mouse, a tap on the item is for this text, so the link goes here */}
+      <a
+        href={itemUrl(item.item_id)}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-1 -mb-2 flex min-h-11 w-fit items-center text-accent underline pointer-fine:hidden"
+      >
+        Ver en Wowhead
+      </a>
     </div>
   )
 }
 
 function Stats({ data, wowClass }: { data: SheetData; wowClass: WowClass }) {
   const groups = statGroups(data, wowClass)
-  const sets = data.sets.filter((set) => set.active_effects.length > 0)
   return (
-    <div className="space-y-4 self-start">
-      <div
-        className={`grid gap-4 sm:auto-rows-fr sm:grid-cols-2 ${groups.length === 3 ? 'xl:grid-cols-3' : ''}`}
-      >
-        {groups.map((group) => (
-          <section key={group.title} className="flex flex-col rounded bg-ground px-4 pt-3.5 pb-2">
-            <h3 className="mb-1.5 font-display text-xl leading-none font-semibold">
-              {group.title}
-            </h3>
-            <dl className="divide-y divide-line">
-              {group.rows.map((row) => (
-                <div key={row.label} className="flex items-baseline justify-between gap-3 py-1.5">
-                  <dt className="text-sm text-soft">{row.label}</dt>
-                  <dd className="shrink-0 font-semibold tabular-nums">{row.value}</dd>
-                </div>
-              ))}
+    <div
+      className={`grid gap-4 sm:auto-rows-fr sm:grid-cols-2 ${groups.length === 3 ? 'xl:grid-cols-3' : ''}`}
+    >
+      {groups.map((group) => (
+        <section key={group.title} className="flex flex-col rounded bg-ground px-4 pt-3.5 pb-2">
+          <h3 className="mb-1.5 font-display text-xl leading-none font-semibold">
+            {group.title}
+          </h3>
+          <dl className="divide-y divide-line">
+            {group.rows.map((row) => (
+              <div key={row.label} className="flex items-baseline justify-between gap-3 py-1.5">
+                <dt className="text-sm text-soft">{row.label}</dt>
+                <dd className="shrink-0 font-semibold tabular-nums">{row.value}</dd>
+              </div>
+            ))}
             </dl>
             {group.title === 'Defense' && <Resistances data={data} />}
           </section>
         ))}
+    </div>
+  )
+}
+
+/** What it has done with the group, and what it can still do this week. */
+function Raids({ characterId, data }: { characterId: number; data: AppData }) {
+  const { meta, week } = data
+  const [raids, setRaids] = useState<CharacterRaids | null>(null)
+
+  useEffect(() => {
+    api.getCharacterRaids(characterId).then(setRaids, () => {}) // only an extra
+  }, [characterId])
+
+  const total = meta.instances.reduce((sum, instance) => sum + instance.bosses.length, 0)
+  const title = 'mb-2.5 font-display text-xl leading-none font-semibold'
+  return (
+    <section className="grid gap-x-8 gap-y-4 rounded bg-ground px-4 pt-3.5 pb-4 sm:grid-cols-[2fr_3fr]">
+      <div>
+        <h3 className={title}>Raids</h3>
+        <dl className="grid grid-cols-2 gap-3">
+          <Tile label="Con el grupo" value={raids ? String(raids.raids) : '…'} />
+          <Tile label="Bosses" value={raids ? `${raids.bosses}/${total}` : '…'} />
+        </dl>
       </div>
-      {sets.length > 0 && (
-        <section className="flex flex-wrap gap-x-10 gap-y-3 rounded bg-ground px-4 py-3.5">
-          {sets.map((set) => (
-            <div key={set.name}>
-              <h3 className="font-semibold text-accent">{set.name}</h3>
-              <ul className={GREEN}>
-                {set.active_effects.map((effect) => (
-                  <li key={effect}>{effect}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </section>
-      )}
+      <div>
+        <h3 className={title}>Saves de esta semana</h3>
+        <dl className="grid grid-cols-3 gap-3">
+          {meta.instances.map((instance) => {
+            const save = findSave(week.saves, characterId, instance.slug)
+            return (
+              <Tile
+                key={instance.slug}
+                label={instance.short_name}
+                value={save ? saveLabel(save.bosses, instance) : 'Libre'}
+                className={save ? INSTANCE_TEXT[instance.slug] : 'text-muted'}
+              />
+            )
+          })}
+        </dl>
+      </div>
+    </section>
+  )
+}
+
+function Tile({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="flex flex-col-reverse gap-1 rounded bg-panel px-1 py-2.5 text-center">
+      <dt className="text-sm text-soft">{label}</dt>
+      <dd className={`font-display text-2xl leading-none font-semibold ${className ?? ''}`}>
+        {value}
+      </dd>
     </div>
   )
 }

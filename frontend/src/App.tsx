@@ -16,6 +16,7 @@ import {
 } from './lib/storage'
 import type { Meta, Player, SheetSummary, Week } from './lib/types'
 import AdminView from './views/AdminView'
+import BossView from './views/BossView'
 import CharacterView from './views/CharacterView'
 import CharactersView from './views/CharactersView'
 import ProgressView from './views/ProgressView'
@@ -147,7 +148,7 @@ export default function App() {
           <NavLink to="/saves" current={route.view === 'saves'}>
             Saves
           </NavLink>
-          <NavLink to="/progreso" current={route.view === 'progress'}>
+          <NavLink to="/progreso" current={route.view === 'progress' || route.view === 'boss'}>
             Progreso
           </NavLink>
           <NavLink to="/personajes" current={route.view === 'characters' || route.view === 'character'}>
@@ -192,6 +193,9 @@ export default function App() {
           {appData && route.view === 'saves' && <SavesView data={appData} />}
           {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
           {appData && route.view === 'progress' && <ProgressView data={appData} />}
+          {appData && route.view === 'boss' && (
+            <BossView key={route.slug} slug={route.slug} data={appData} />
+          )}
           {appData && route.view === 'admin' && appData.meta.is_admin && (
             <AdminView
               data={appData}

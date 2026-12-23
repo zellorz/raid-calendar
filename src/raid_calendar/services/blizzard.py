@@ -18,9 +18,9 @@ import httpx
 
 from raid_calendar.core.config import settings
 from raid_calendar.schemas.sheet import (
+    ItemSet,
     SheetData,
     SheetItem,
-    SheetSet,
     Talent,
     TalentBuild,
     TalentTree,
@@ -272,18 +272,6 @@ def parse_character(profile: dict, equipment: dict, talents: dict, statistics: d
             for item in dig_list(equipment, "equipped_items")
             if dig(item, "slot", "type") and dig(item, "item", "id")
         ],
-        sets=[
-            SheetSet(
-                name=item_set["display_string"],
-                active_effects=[
-                    effect["display_string"]
-                    for effect in dig_list(item_set, "effects")
-                    if dig(effect, "is_active") and dig(effect, "display_string")
-                ],
-            )
-            for item_set in dig_list(equipment, "equipped_item_sets")
-            if dig(item_set, "display_string")
-        ],
         builds=[parse_build(group) for group in dig_list(talents, "specialization_groups")],
         power_name=dig(statistics, "power_type", "name") or "",
         stats=parse_stats(statistics),
@@ -327,6 +315,17 @@ def parse_onyxia_kill(statistics: dict) -> datetime | None:
     return None
 
 
+def parse_set(item_set: dict) -> ItemSet:
+    return ItemSet(
+        name=item_set["display_string"],
+        active_effects=[
+            effect["display_string"]
+            for effect in dig_list(item_set, "effects")
+            if dig(effect, "is_active") and dig(effect, "display_string")
+        ],
+    )
+
+
 def parse_item(item: dict, rates: dict[str, float]) -> SheetItem:
     damage = [
         dig(item, "weapon", "damage", "display_string"),
@@ -358,6 +357,7 @@ def parse_item(item: dict, rates: dict[str, float]) -> SheetItem:
         bonuses=[bonus for bonus in bonuses if bonus],
         effects=texts(item, "spells", "description"),
         enchants=[enchant.removeprefix("Enchanted: ") for enchant in enchants if enchant],
+        item_set=parse_set(item["set"]) if dig(item, "set", "display_string") else None,
     )
 
 

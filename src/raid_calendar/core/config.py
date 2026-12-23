@@ -1,7 +1,18 @@
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PAGES = {"admin", "assets", "personajes", "progreso", "raid", "saves"}
+PAGES = {
+    "admin",
+    "assets",
+    "boss",
+    "bosses",
+    "logos",
+    "personajes",
+    "progreso",
+    "raid",
+    "saves",
+    "talents",
+}
 
 
 class Settings(BaseSettings):

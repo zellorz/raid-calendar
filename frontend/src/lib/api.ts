@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { getAdminKey, getDeviceId, getInviteKey } from './storage'
 import type {
+  Boss,
+  CharacterRaids,
   Character,
   CharacterInput,
   GuestInput,
@@ -136,7 +138,11 @@ export const api = {
   getMeta: () => request<Meta>('GET', '/meta'),
   getPlayers: () => request<Player[]>('GET', '/players'),
   getWeek: (week: string) => request<Week>('GET', `/weeks/${week}`),
+  getCharacterRaids: (id: number) =>
+    request<CharacterRaids>('GET', `/characters/${id}/raids`),
   getProgress: () => request<InstanceProgress[]>('GET', '/progress'),
+  getBoss: (instance: string, boss: string) =>
+    request<Boss>('GET', `/bosses/${instance}/${encodeURIComponent(boss)}`),
   getRaid: (id: number) => request<Raid>('GET', `/raids/${id}`),
 
   createPlayer: (name: string) => request<Player>('POST', '/players', { name, device_id: getDeviceId() }),

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 export type Route =
   | { view: 'week' | 'saves'; week: string }
   | { view: 'raid' | 'character'; id: number }
+  | { view: 'boss'; slug: string }
   | { view: 'characters' | 'progress' | 'admin' }
 
 function subscribe(onChange: () => void) {
@@ -28,6 +29,8 @@ export function useRoute(): Route {
   if (raid) return { view: 'raid', id: Number(raid[1]) }
   const character = url.pathname.match(/^\/personajes\/(\d+)$/)
   if (character) return { view: 'character', id: Number(character[1]) }
+  const boss = url.pathname.match(/^\/boss\/([a-z-]+)$/)
+  if (boss) return { view: 'boss', slug: boss[1] }
   if (url.pathname === '/admin') return { view: 'admin' }
   if (url.pathname === '/progreso') return { view: 'progress' }
   if (url.pathname === '/personajes') return { view: 'characters' }

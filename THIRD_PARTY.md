@@ -2,7 +2,8 @@
 
 ## wowsims/forever
 
-`src/raid_calendar/data/item_levels.json` and `frontend/src/data/talents.json` are extracted from the
+`src/raid_calendar/data/item_levels.json`, `src/raid_calendar/data/boss_loot.json` and
+`frontend/src/data/talents.json` are extracted from the
 database of [wowsims/forever](https://github.com/wowsims/forever) with
 `scripts/update_game_data.py`.
 The descriptions of the talents are texts of the game, and belong to Blizzard Entertainment.
@@ -41,5 +42,16 @@ their public API and servers.
 
 ## Logos
 
-`frontend/public/logos` has the logos of World of Warcraft, Warcraft Logs and Raider.IO, unchanged.
+`frontend/public/logos` has the logos of World of Warcraft, Warcraft Logs, Raider.IO and
+WoWF Guides, unchanged.
 They belong to their owners and are only used in the buttons that link to them.
+
+## Boss portraits
+
+`frontend/public/bosses` has the icons that Warcraft Logs uses for each boss. The art belongs to
+Blizzard Entertainment.
+
+## WoWF Guides
+
+The 3D guides in the boss pages are the pages of [WoWF Guides](https://www.wowfguides.com/), shown in
+a frame. Nothing of them is copied here.

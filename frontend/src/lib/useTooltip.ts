@@ -1,10 +1,16 @@
-import { useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useEffect,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 
-const isMouse = (event: { nativeEvent: Event }) =>
-  (event.nativeEvent as PointerEvent).pointerType === 'mouse'
+// Safari doesn't say in a click what made it, but it does when the press starts
+let lastPointer: string = 'keyboard'
 
 /** Texts that open over the page, one at a time. With a mouse it is enough to point at the thing, and
- * it goes away on leaving. On a phone, or with the keyboard, it opens and closes when pressed. */
+ * it goes away on leaving. On a phone they open and close when tapped. */
 export function useTooltip<Id>() {
   const [open, setOpen] = useState<Id | null>(null)
 
@@ -22,17 +28,44 @@ export function useTooltip<Id>() {
     }
   }, [open])
 
+  const toggle = (id: Id) => setOpen(open === id ? null : id)
+  const pointing = (id: Id) => ({
+    'data-tooltip': true,
+    'aria-expanded': open === id,
+    onPointerDown: (event: ReactPointerEvent) => {
+      lastPointer = event.pointerType
+    },
+    onPointerEnter: (event: ReactPointerEvent) => event.pointerType === 'mouse' && setOpen(id),
+    onPointerLeave: (event: ReactPointerEvent) => event.pointerType === 'mouse' && setOpen(null),
+  })
+  // The keyboard also makes clicks, but those have no detail
+  const isKeyboard = (event: MouseEvent) => event.detail === 0
+
   return {
     open,
     close: () => setOpen(null),
-    /** For the button that opens it. */
+    /** For a button that only opens the text. */
     trigger: (id: Id) => ({
-      'data-tooltip': true,
-      'aria-expanded': open === id,
-      onPointerEnter: (event: ReactPointerEvent) => isMouse(event) && setOpen(id),
-      onPointerLeave: (event: ReactPointerEvent) => isMouse(event) && setOpen(null),
-      onClick: (event: { nativeEvent: Event }) =>
-        setOpen(open === id && !isMouse(event) ? null : id),
+      ...pointing(id),
+      onClick: (event: MouseEvent) => {
+        if (isKeyboard(event) || lastPointer !== 'mouse') toggle(id)
+      },
+    }),
+    /** For a link: a click follows it, but a tap opens the text, which has to include the link. */
+    link: (id: Id) => ({
+      ...pointing(id),
+      onClick: (event: MouseEvent) => {
+        if (isKeyboard(event) || lastPointer === 'mouse') return
+        event.preventDefault()
+        toggle(id)
+      },
+      onFocus: (event: FocusEvent) => {
+        if (!event.target.matches(':focus-visible')) return
+        lastPointer = 'keyboard'
+        setOpen(id)
+      },
+      // Not after a tap: it could be on the link inside the text, which would vanish under the finger
+      onBlur: () => lastPointer === 'keyboard' && setOpen(null),
     }),
   }
 }

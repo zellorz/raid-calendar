@@ -104,6 +104,11 @@ def test_sheet(client, server, character):
     assert "+1% Critical Strike" in items["CHEST"]["bonuses"]
     assert items["HEAD"]["icon"].endswith("133164.jpg")
     assert items["FINGER_1"]["kind"] == "Finger"
+    assert items["WRIST"]["item_set"] == {
+        "name": "Sorcerer's Regalia (2/8)",
+        "active_effects": ["Set: +8 All Resistances."],
+    }
+    assert items["HEAD"]["item_set"] is None
     assert items["MAIN_HAND"]["stats"][0] == "100 - 151 Damage, Speed 2.90"
 
     active = next(build for build in data["builds"] if build["is_active"])

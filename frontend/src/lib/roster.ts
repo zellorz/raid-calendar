@@ -99,6 +99,10 @@ export function getRoster(raid: Raid, players: Player[]) {
 export const findSave = (saves: Save[], characterId: number, instance: InstanceSlug) =>
   saves.find((save) => save.character_id === characterId && save.instance === instance)
 
+// Onyxia has a single boss, so a count would say nothing
+export const saveLabel = (bosses: number, instance: Instance) =>
+  instance.bosses.length === 1 ? 'Hecha' : `${bosses}/${instance.bosses.length}`
+
 /** Bosses dead so far, counting the earlier parts of the same raid. */
 export const deadBosses = (raid: Raid) => new Set([...raid.earlier_kills, ...raid.kills])
 
@@ -112,6 +116,6 @@ export function bossLogText(log: BossLog): string {
   if (log.kill_seconds !== null) {
     return `${formatFight(log.kill_seconds)}, ${log.wipes ? wipesText(log.wipes) : 'a la primera'}`
   }
-  const best = log.best_percent === null ? '' : `, mejor intento al ${Math.ceil(log.best_percent)} %`
+  const best = log.best_percent === null ? '' : `, mejor intento al ${Math.ceil(log.best_percent)}\u00a0%`
   return `${wipesText(log.wipes)}${best}`
 }

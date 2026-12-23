@@ -3,16 +3,12 @@ import ClassName from '../components/ClassName'
 import { ErrorText } from '../components/ui'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { INSTANCE_BG, ROLE_LABEL, activeCharacters, findSave } from '../lib/roster'
+import { INSTANCE_BG, ROLE_LABEL, activeCharacters, findSave, saveLabel } from '../lib/roster'
 import type { Character, Instance } from '../lib/types'
 import { useAction } from '../lib/useAction'
 
 const cell = 'border-b border-line px-1.5 py-2.5 text-left group-last:border-b-0 sm:px-4'
 const wide = 'hidden sm:table-cell' // on a phone, only the character and its saves
-
-// Onyxia has a single boss, so a count would say nothing
-const saveLabel = (bosses: number, instance: Instance) =>
-  instance.bosses.length === 1 ? 'Hecha' : `${bosses}/${instance.bosses.length}`
 
 export default function SavesView({ data }: { data: AppData }) {
   const { meta, players, week, refresh } = data

@@ -134,3 +134,18 @@ def test_the_log_arrives_after_blizzard(client, db, character):
     kills.add_kill(*args, "abc")
     kills.add_kill(*args)
     assert read_saves(client, character)["onyxias_lair"]["report"] == "abc"
+
+
+def test_raids_of_a_character(client, db, make_raid, character):
+    url = f"/api/characters/{character['id']}/raids"
+    past, future = make_raid("2026-12-10T21:30"), make_raid("2099-12-10T21:30")
+    for raid in (past, future):
+        client.put(
+            f"/api/raids/{raid['id']}/signups/{character['player_id']}",
+            json={"status": "yes", "character_id": character["id"]},
+        )
+    client.put(f"/api/raids/{past['id']}/kills", json={"bosses": ["Chillhowl", "Amethrax"]})
+    # One of them again, with other people
+    kills.add_kill(db, character["id"], Instance.BARROW_DEEPS, "Chillhowl", START)
+    kills.add_kill(db, character["id"], Instance.ONYXIAS_LAIR, "Onyxia", START)
+    assert client.get(url).json() == {"raids": 1, "bosses": 3}

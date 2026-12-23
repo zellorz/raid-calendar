@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import BossPortrait from '../components/BossPortrait'
 import { ErrorText, Link } from '../components/ui'
+import { bossSlug } from '../data/bosses'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatDate, formatFight, toLocalInput } from '../lib/dates'
@@ -50,9 +52,16 @@ export default function ProgressView({ data }: { data: AppData }) {
                   key={entry.boss}
                   className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 border-b border-line py-2 last:border-b-0"
                 >
-                  <span className={entry.kills > 0 ? 'font-semibold' : 'text-muted'}>
+                  <Link
+                    to={`/boss/${bossSlug(entry.boss)}`}
+                    className={`group flex items-center gap-3 hover:underline ${entry.kills > 0 ? 'font-semibold' : 'text-soft'}`}
+                  >
+                    <BossPortrait
+                      boss={entry.boss}
+                      className={`size-10 rounded border border-edge text-base! ${entry.kills > 0 ? '' : 'grayscale'}`}
+                    />
                     {entry.boss}
-                  </span>
+                  </Link>
                   {entry.first_killed_at ? (
                     <span className="text-soft">
                       <Link

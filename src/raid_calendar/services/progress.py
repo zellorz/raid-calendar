@@ -1,11 +1,14 @@
-"""What the group has killed so far, taken from every raid in the calendar."""
+"""What the group and each character have killed so far."""
+
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.models import BossKill, BossLog, Raid
-from raid_calendar.schemas.raid import BossProgress, InstanceProgress
+from raid_calendar.models import BossKill, BossLog, CharacterKill, Raid, Signup, SignupStatus
+from raid_calendar.schemas.raid import BossProgress, CharacterRaids, InstanceProgress
+from raid_calendar.services.raid_photo import OVER_AFTER
 
 
 def get_progress(db: Session) -> list[InstanceProgress]:
@@ -38,3 +41,19 @@ def get_progress(db: Session) -> list[InstanceProgress]:
         )
         for instance, info in INSTANCES.items()
     ]
+
+
+def get_character_raids(db: Session, character_id: int) -> CharacterRaids:
+    raids = db.scalars(
+        select(Raid.id)
+        .join(Signup, Signup.raid_id == Raid.id)
+        .where(
+            Signup.character_id == character_id,
+            Signup.status == SignupStatus.YES,
+            Raid.starts_at < datetime.now(UTC) - OVER_AFTER,
+        )
+    ).all()
+    with_us = select(BossKill.boss).where(BossKill.raid_id.in_(raids))
+    elsewhere = select(CharacterKill.boss).where(CharacterKill.character_id == character_id)
+    # A union doesn't repeat: each boss counts once
+    return CharacterRaids(raids=len(raids), bosses=len(db.scalars(with_us.union(elsewhere)).all()))

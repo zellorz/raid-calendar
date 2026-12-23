@@ -14,6 +14,11 @@ class PictureRead(BaseModel):
     center: float
 
 
+class ItemSet(BaseModel):
+    name: str  # with the pieces worn: "Sorcerer's Regalia (2/8)"
+    active_effects: list[str]
+
+
 class SheetItem(BaseModel):
     slot: str
     item_id: int
@@ -26,11 +31,7 @@ class SheetItem(BaseModel):
     bonuses: list[str]  # the stats that the game writes in green
     effects: list[str] = []
     enchants: list[str] = []
-
-
-class SheetSet(BaseModel):
-    name: str
-    active_effects: list[str]
+    item_set: ItemSet | None
 
 
 class Talent(BaseModel):
@@ -62,7 +63,6 @@ class SheetData(BaseModel):
     ruleset: str | None  # in Forever, this is what Warcraft Logs uses instead of a realm
     item_level: float | None
     items: list[SheetItem]
-    sets: list[SheetSet]
     builds: list[TalentBuild]
     power_name: str
     stats: dict[str, float]

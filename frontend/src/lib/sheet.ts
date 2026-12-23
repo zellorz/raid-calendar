@@ -1,3 +1,4 @@
+import type { Site } from '../components/SiteLink'
 import type { SheetData, TalentTree, WowClass } from './types'
 
 // Same places as in the game: armor at both sides of the character, weapons below
@@ -38,7 +39,7 @@ export const SLOT_LABEL: Record<string, string> = {
   OFF_HAND: 'Off Hand',
   RANGED: 'Ranged',
 }
-/** Empty ones are not worth a mention: they are only for looks. */
+/** They are only for looks, so their level says nothing. */
 export const isCosmetic = (slot: string) => slot === 'SHIRT' || slot === 'TABARD'
 
 // Everyone can enchant these. Others depend on the class or on hard to get recipes
@@ -61,10 +62,8 @@ export const QUALITY_COLOR: Record<string, string> = {
 // We keep the names of Warcraft Logs, and Raider.IO has its own for these two
 const RAIDER_IO_RULESET: Record<string, string> = { roleplay: 'rp', 'roleplay-pvp': 'pvp-rp' }
 
-export type ProfilePage = { label: string; url: string; logo: string; color: string }
-
 /** The pages of a character in other places. They need the full name. */
-export function profileLinks(data: SheetData): ProfilePage[] {
+export function profileLinks(data: SheetData): Site[] {
   const slug = data.name.toLowerCase().replaceAll(' ', '-')
   const armory = 'https://worldofwarcraft.blizzard.com/en-gb/forever/eu/armory/character/'
   const links = [
@@ -80,8 +79,8 @@ export function profileLinks(data: SheetData): ProfilePage[] {
     const raiderIo = `https://forever.raiderio.com/characters/eu/${RAIDER_IO_RULESET[data.ruleset] ?? data.ruleset}/`
     const name = encodeURIComponent(data.name)
     links.push(
-      { label: 'Warcraft Logs', url: logs + name, logo: '/logos/warcraftlogs.png', color: '#3fb8ee' },
-      { label: 'Raider.IO', url: raiderIo + name, logo: '/logos/raiderio.png', color: '#ffb340' },
+      { label: 'Warcraft| Logs', url: logs + name, logo: '/logos/warcraftlogs.png', color: '#3fb8ee' },
+      { label: 'Raider|.IO', url: raiderIo + name, logo: '/logos/raiderio.png', color: '#ffb340' },
     )
   }
   return links
@@ -195,3 +194,6 @@ export function keyStats(data: SheetData, wowClass: WowClass): StatRow[] {
   if (wowClass === 'hunter') return pick(RANGED, ['ranged_attack_power', 'ranged_hit', 'ranged_crit'])
   return pick(MELEE, ['attack_power', 'melee_hit', 'melee_crit'])
 }
+
+/** Where all that we don't tell about an item is. */
+export const itemUrl = (id: number) => `https://www.wowhead.com/forever/item=${id}`

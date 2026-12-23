@@ -99,6 +99,8 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Item level:** desde finales de noviembre la API no lo da en el equipo, y la mitad de los objetos responden 404. Sale de `data/item_levels.json`, sacado de los archivos del juego por [wowsims/forever](https://github.com/wowsims/forever). La API solo se usa para objetos nuevos. Si falta alguno, no se enseña ninguno.
 - **Hit y crítico en porcentaje:** la API da puntos de rating en los objetos (14 de crítico) y el juego enseña 1 %. En las stats del personaje vienen los puntos y su porcentaje, así que la equivalencia sale de ahí. Si alguien no tiene ninguno, a nivel 60 son 10 puntos de hit y 14 de crítico por cada 1 %.
 - **Textos de los talentos:** de los aprendidos se enseña el de Blizzard, que lleva los números del personaje. De los demás y del siguiente rango, el de wowsims, sin contar los stats (el daño sale en su valor base).
+- **Bosses** (`/boss/nombre`): los resúmenes están en `frontend/src/data/bosses.ts`, escritos por nosotros tras leer varias guías y sin las cifras que cambian con cada hotfix. El loot sale de wowsims (`data/boss_loot.json`, se rehace con `scripts/update_game_data.py`), y los iconos que faltan se piden a Blizzard una sola vez. A quién le tocó cada pieza sale de lo importado de Gargul.
+- **Caras de los bosses:** `frontend/public/bosses/ID.jpg`, con el ID de Warcraft Logs. Para cambiar una basta con sustituir el archivo. Si falta, salen las iniciales.
 - **Fondos de los talentos:** los dibuja `scripts/draw_talent_backgrounds.py` con capas de ruido. Los del juego tienen dueño; estos son nuestros. Solo hay que volver a pasarlo si se quieren cambiar.
 - **Tooltips** (`lib/useTooltip.ts`): flotan y no mueven la página. Con ratón se van al salir del item, y el ratón los atraviesa, para que no tapen a los demás. En el móvil se abren y cierran tocando.
 - **Árbol de talentos:** la API dice qué talentos tienes, pero no dónde van. La posición sale de `frontend/src/data/talents.json`, del mismo proyecto, y se une por el ID del talento, que es el mismo.
@@ -143,7 +145,6 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Pendiente
 
 - **Enlace para visitantes:** otra palabra que deje mirar pero no cambiar nada. El servidor tiene que rechazar los cambios, no basta con esconder los botones.
-- **Bosses con cara:** cuadrados en vez de casillas, en blanco y negro y tachados al morir, con una ficha por boss (loot, táctica, enlace a la guía). Los bosses muertos salen del log.
 - Raid-Helper (Discord) y login opcional con Discord (OAuth2).
 - Histórico del grupo y asistencia, si la app se usa a largo plazo.
 - Bot de Telegram.

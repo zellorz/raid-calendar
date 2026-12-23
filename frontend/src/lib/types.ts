@@ -102,6 +102,30 @@ export type InstanceProgress = {
   }[]
 }
 
+export type CharacterRaids = { raids: number; bosses: number }
+
+/** Everything we know of a boss, except how to beat it: that is in data/bosses.ts. */
+export type Boss = {
+  raids: {
+    raid_id: number
+    starts_at: string
+    is_dead: boolean
+    wipes: number | null // null: there is no log
+    kill_seconds: number | null
+    best_percent: number | null
+  }[]
+  loot: {
+    id: number
+    name: string
+    quality: number
+    level: number | null
+    slot: string
+    icon: string | null
+    awards: { awarded_to: string | null; raid_id: number; starts_at: string }[]
+  }[]
+  tier: string[]
+}
+
 /** Someone in a log. Without a player, they are a guest. */
 export type LogMember = {
   name: string
@@ -176,6 +200,7 @@ export type SheetItem = {
   bonuses: string[]
   effects: string[]
   enchants: string[]
+  item_set: { name: string; active_effects: string[] } | null
 }
 
 export type TalentTree = {
@@ -193,7 +218,6 @@ export type SheetData = {
   ruleset: string | null
   item_level: number | null
   items: SheetItem[]
-  sets: { name: string; active_effects: string[] }[]
   builds: { is_active: boolean; trees: TalentTree[] }[]
   power_name: string
   stats: Record<string, number>

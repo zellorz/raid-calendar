@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import BossGrid from '../components/BossGrid'
 import BossList from '../components/BossList'
 import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
@@ -8,6 +9,7 @@ import RaidForm from '../components/RaidForm'
 import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
+import { itemUrl } from '../lib/sheet'
 import type { AppData } from '../lib/context'
 import { formatDuration, formatWhen, isOver, toLocalInput } from '../lib/dates'
 import {
@@ -167,30 +169,37 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
           {formatDuration(raid.log_seconds * 1000)}, {wipesText(totalWipes)}
         </p>
       )}
-      {canEdit ? (
-        <p className="mb-1 text-muted">
-          Marca los que caigan: quienes vinieron quedan con ese save.
-        </p>
-      ) : (
-        over &&
-        dead === 0 && <p className="mb-1 text-muted">Los que cayeron saldrán al añadir el log.</p>
+      {over && dead === 0 && meta.can_read_logs && (
+        <p className="mb-1 text-muted">Los que cayeron saldrán al añadir el log.</p>
       )}
-      <BossList
-        instance={instance}
-        kills={raid.kills}
-        earlier={raid.earlier_kills}
-        logs={raid.boss_logs}
-        disabled={busy}
-        onChange={
-          canEdit
-            ? (kills) =>
-                void run(async () => {
-                  await api.setKills(raid.id, kills)
-                  await refresh()
-                })
-            : undefined
-        }
-      />
+      <div className="mt-3">
+        <BossGrid
+          instance={instance}
+          kills={raid.kills}
+          earlier={raid.earlier_kills}
+          logs={raid.boss_logs}
+        />
+      </div>
+      {canEdit && (
+        <details className="mt-4 border-t border-line pt-2">
+          <summary className="min-h-11 cursor-pointer py-2.5 text-accent underline">
+            Marcarlos a mano
+          </summary>
+          <p className="text-muted">Quienes vinieron quedan con ese save.</p>
+          <BossList
+            instance={instance}
+            kills={raid.kills}
+            earlier={raid.earlier_kills}
+            disabled={busy}
+            onChange={(kills) =>
+              void run(async () => {
+                await api.setKills(raid.id, kills)
+                await refresh()
+              })
+            }
+          />
+        </details>
+      )}
       <ErrorText>{error}</ErrorText>
       {canContinue && (
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
@@ -565,7 +574,14 @@ function Loot({ raid, refresh }: SectionProps) {
               className="flex justify-between gap-4 border-b border-line py-2.5 last:border-b-0"
             >
               <span className="wrap-anywhere">
-                {item.item_name}
+                <a
+                  href={itemUrl(item.item_id)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline decoration-edge underline-offset-3 hover:decoration-ink"
+                >
+                  {item.item_name}
+                </a>
                 {item.is_offspec && <span className="text-muted"> (offspec)</span>}
               </span>
               <span className="text-right wrap-anywhere text-soft">

@@ -92,6 +92,37 @@ export default function TalentTrees({ data }: { data: SheetData }) {
   )
 }
 
+// The icon that the game gives to each tree
+const TREE_ICONS: Record<string, string> = {
+  'druid Balance': 'spell_nature_starfall',
+  'druid Feral Combat': 'ability_racial_bearform',
+  'druid Restoration': 'spell_nature_healingtouch',
+  'hunter Beast Mastery': 'ability_hunter_beasttaming',
+  'hunter Marksmanship': 'ability_marksmanship',
+  'hunter Survival': 'ability_hunter_swiftstrike',
+  'mage Arcane': 'spell_holy_magicalsentry',
+  'mage Fire': 'spell_fire_firebolt02',
+  'mage Frost': 'spell_frost_frostbolt02',
+  'paladin Holy': 'spell_holy_holybolt',
+  'paladin Protection': 'spell_holy_devotionaura',
+  'paladin Retribution': 'spell_holy_auraoflight',
+  'priest Discipline': 'spell_holy_wordfortitude',
+  'priest Holy': 'spell_holy_holybolt',
+  'priest Shadow': 'spell_shadow_shadowwordpain',
+  'rogue Assassination': 'ability_rogue_eviscerate',
+  'rogue Combat': 'ability_backstab',
+  'rogue Subtlety': 'ability_stealth',
+  'shaman Elemental': 'spell_nature_lightning',
+  'shaman Enhancement': 'spell_nature_lightningshield',
+  'shaman Restoration': 'spell_nature_magicimmunity',
+  'warlock Affliction': 'spell_shadow_deathcoil',
+  'warlock Demonology': 'spell_shadow_metamorphosis',
+  'warlock Destruction': 'spell_shadow_rainoffire',
+  'warrior Arms': 'ability_rogue_eviscerate',
+  'warrior Fury': 'ability_warrior_innerrage',
+  'warrior Protection': 'ability_warrior_defensivestance',
+}
+
 const CELL = 56 // px
 const GOLD = 'text-[#ffd34d]' // descriptions, like in the game
 
@@ -115,9 +146,22 @@ function Tree({ wowClass, name, talents, learned }: TreeProps) {
         backgroundImage: `url(/talents/${wowClass}-${name.split(' ')[0].toLowerCase()}.webp)`,
       }}
     >
-      <h3 className="mb-3 flex items-baseline justify-between gap-4 [text-shadow:0_0_4px_#000,0_1px_2px_#000]">
-        <span className={points > 0 ? 'font-semibold' : 'text-soft'}>{name}</span>
-        <span className="font-display text-2xl leading-none font-semibold tabular-nums">{points}</span>
+      <h3 className="-mx-4 -mt-4 mb-4 flex items-center justify-center gap-3.5 rounded-t border-b border-white/15 bg-linear-to-b from-black/65 to-black/30 px-4 py-3">
+        <span className="relative shrink-0">
+          <img
+            src={iconUrl(TREE_ICONS[`${wowClass} ${name}`])}
+            alt=""
+            className={`size-13 rounded-full border-2 ${points > 0 ? 'border-accent' : 'border-edge grayscale'}`}
+          />
+          <span className="absolute -right-1.5 -bottom-1 min-w-6 rounded border border-white/20 bg-ground px-1 text-center text-sm font-semibold tabular-nums">
+            {points}
+          </span>
+        </span>
+        <span
+          className={`font-display text-2xl leading-none font-semibold [text-shadow:0_1px_3px_#000] ${points > 0 ? '' : 'text-soft'}`}
+        >
+          {name}
+        </span>
       </h3>
       <div className="relative mx-auto" style={{ width: CELL * 4, height: CELL * rows }}>
         <svg className="absolute inset-0 size-full" aria-hidden="true">

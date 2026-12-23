@@ -35,7 +35,7 @@ export default function ContinueDialog({ raid, instance, timezone, onClose }: Pr
             instance={instance}
             kills={kills}
             earlier={raid.earlier_kills}
-            logs={raid.boss_logs}
+            disabled={false}
             onChange={setKills}
           />
         </div>

@@ -242,6 +242,44 @@ class InstanceProgress(BaseModel):
     bosses: list[BossProgress]
 
 
+class CharacterRaids(BaseModel):
+    raids: int  # with the group
+    bosses: int  # different ones it has killed, with the group or not
+
+
+class BossRaid(BaseModel):
+    """How a boss went in one of our raids."""
+
+    raid_id: int
+    starts_at: AwareDatetime
+    is_dead: bool
+    wipes: int | None  # empty when there is no log
+    kill_seconds: int | None
+    best_percent: float | None
+
+
+class BossAward(BaseModel):
+    awarded_to: str | None
+    raid_id: int
+    starts_at: AwareDatetime
+
+
+class BossItem(BaseModel):
+    id: int
+    name: str
+    quality: int
+    level: int | None
+    slot: str
+    icon: str | None
+    awards: list[BossAward]  # who got it in our raids
+
+
+class BossRead(BaseModel):
+    raids: list[BossRaid]
+    loot: list[BossItem]
+    tier: list[str]  # slots of the tier pieces that its tokens are changed for
+
+
 class InstanceRead(BaseModel):
     slug: Instance
     name: str

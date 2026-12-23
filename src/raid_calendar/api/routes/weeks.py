@@ -8,12 +8,21 @@ from raid_calendar.api.deps import DbSession, IsAdmin
 from raid_calendar.api.routes.players import get_character
 from raid_calendar.api.routes.raids import raid_to_read
 from raid_calendar.core.config import settings
-from raid_calendar.core.instances import INSTANCES
+from raid_calendar.core.instances import INSTANCES, Instance
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
 from raid_calendar.models import ManualSave, Raid, RaidLook
-from raid_calendar.schemas.raid import InstanceProgress, InstanceRead, MetaRead, SaveWrite, WeekRead
+from raid_calendar.schemas.raid import (
+    BossRead,
+    CharacterRaids,
+    InstanceProgress,
+    InstanceRead,
+    MetaRead,
+    SaveWrite,
+    WeekRead,
+)
 from raid_calendar.services import blizzard, kills
-from raid_calendar.services.progress import get_progress
+from raid_calendar.services.bosses import read_boss
+from raid_calendar.services.progress import get_character_raids, get_progress
 from raid_calendar.services.saves import get_saves
 from raid_calendar.services.warcraft_logs import is_configured
 
@@ -54,6 +63,21 @@ def read_meta(admin: IsAdmin) -> MetaRead:
 def read_progress(db: DbSession) -> list[InstanceProgress]:
     """First kill, number of kills and best time of every boss."""
     return get_progress(db)
+
+
+@router.get("/characters/{character_id}/raids")
+def read_character_raids(character_id: int, db: DbSession) -> CharacterRaids:
+    """How many raids it has come to and how many bosses it has killed."""
+    get_character(db, character_id)
+    return get_character_raids(db, character_id)
+
+
+@router.get("/bosses/{instance}/{boss}")
+def read_one_boss(instance: Instance, boss: str, db: DbSession) -> BossRead:
+    """Its loot, and how it went in our raids."""
+    if boss not in INSTANCES[instance].bosses:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Boss not found")
+    return read_boss(db, instance, boss)
 
 
 @router.get("/weeks/current")

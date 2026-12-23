@@ -363,6 +363,88 @@
     "durability": {
      "value": 18,
      "display_string": "Durability 18 / 30"
+    },
+    "set": {
+     "item_set": {
+      "name": "Sorcerer's Regalia",
+      "id": 1671
+     },
+     "items": [
+      {
+       "item": {
+        "name": "Sorcerer's Boots",
+        "id": 226943
+       }
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Chest",
+        "id": 226944
+       }
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Gauntlets",
+        "id": 226930
+       },
+       "is_equipped": true
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Helm",
+        "id": 226941
+       }
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Legs",
+        "id": 226940
+       }
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Shoulders",
+        "id": 226939
+       }
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Waist",
+        "id": 226938
+       }
+      },
+      {
+       "item": {
+        "name": "Sorcerer's Bindings",
+        "id": 226929
+       },
+       "is_equipped": true
+      }
+     ],
+     "effects": [
+      {
+       "display_string": "Set: +8 All Resistances.",
+       "required_count": 2,
+       "is_active": true
+      },
+      {
+       "display_string": "(3) Set: Restores 8 mana per 5 sec.",
+       "required_count": 3
+      },
+      {
+       "display_string": "(4) Set: Your spellcasts have a 5% chance to energize you for 200 mana.",
+       "required_count": 4
+      },
+      {
+       "display_string": "(5) Set: When struck in combat has a 2% chance of freezing the attacker in place for 3 sec. Can only occur once every 60 sec.",
+       "required_count": 5
+      },
+      {
+       "display_string": "(6) Set: Increases damage and healing done by magical spells and effects by up to 23.",
+       "required_count": 6
+      }
+     ],
+     "display_string": "Sorcerer's Regalia (2/8)"
     }
    },
    {
@@ -553,170 +635,6 @@
      "value": 92,
      "display_string": "Durability 92 / 120"
     }
-   }
-  ],
-  "equipped_item_sets": [
-   {
-    "item_set": {
-     "name": "Ironweave Battlesuit",
-     "id": 520
-    },
-    "items": [
-     {
-      "item": {
-       "name": "Ironweave Belt",
-       "id": 22306
-      }
-     },
-     {
-      "item": {
-       "name": "Ironweave Boots",
-       "id": 22311
-      },
-      "is_equipped": true
-     },
-     {
-      "item": {
-       "name": "Ironweave Bracers",
-       "id": 22313
-      }
-     },
-     {
-      "item": {
-       "name": "Ironweave Cowl",
-       "id": 22302
-      }
-     },
-     {
-      "item": {
-       "name": "Ironweave Gloves",
-       "id": 22304
-      }
-     },
-     {
-      "item": {
-       "name": "Ironweave Mantle",
-       "id": 22305
-      }
-     },
-     {
-      "item": {
-       "name": "Ironweave Pants",
-       "id": 22303
-      }
-     },
-     {
-      "item": {
-       "name": "Ironweave Robe",
-       "id": 22301
-      }
-     }
-    ],
-    "effects": [
-     {
-      "display_string": "(2) Set: +200 Armor.",
-      "required_count": 2
-     },
-     {
-      "display_string": "(3) Set: Decreases the magical resistances of your spell targets by 5.",
-      "required_count": 3
-     },
-     {
-      "display_string": "(4) Set: Reduces the hit chance of Silence and Interrupt effects against you by 10%.",
-      "required_count": 4
-     },
-     {
-      "display_string": "(5) Set: Increases damage and healing done by magical spells and effects by up to 23.",
-      "required_count": 5
-     },
-     {
-      "display_string": "(6) Set: The Ironweave hardens under duress, reducing damage taken while Stunned by 15%.",
-      "required_count": 6
-     }
-    ],
-    "display_string": "Ironweave Battlesuit (1/8)"
-   },
-   {
-    "item_set": {
-     "name": "Sorcerer's Regalia",
-     "id": 1671
-    },
-    "items": [
-     {
-      "item": {
-       "name": "Sorcerer's Boots",
-       "id": 226943
-      }
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Chest",
-       "id": 226944
-      }
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Gauntlets",
-       "id": 226930
-      },
-      "is_equipped": true
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Helm",
-       "id": 226941
-      }
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Legs",
-       "id": 226940
-      }
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Shoulders",
-       "id": 226939
-      }
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Waist",
-       "id": 226938
-      }
-     },
-     {
-      "item": {
-       "name": "Sorcerer's Bindings",
-       "id": 226929
-      },
-      "is_equipped": true
-     }
-    ],
-    "effects": [
-     {
-      "display_string": "Set: +8 All Resistances.",
-      "required_count": 2,
-      "is_active": true
-     },
-     {
-      "display_string": "(3) Set: Restores 8 mana per 5 sec.",
-      "required_count": 3
-     },
-     {
-      "display_string": "(4) Set: Your spellcasts have a 5% chance to energize you for 200 mana.",
-      "required_count": 4
-     },
-     {
-      "display_string": "(5) Set: When struck in combat has a 2% chance of freezing the attacker in place for 3 sec. Can only occur once every 60 sec.",
-      "required_count": 5
-     },
-     {
-      "display_string": "(6) Set: Increases damage and healing done by magical spells and effects by up to 23.",
-      "required_count": 6
-     }
-    ],
-    "display_string": "Sorcerer's Regalia (2/8)"
    }
   ]
  },
