@@ -1,4 +1,4 @@
-import { formatFight } from './dates'
+import { formatFight, isOver } from './dates'
 import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Status, WowClass } from './types'
 
 export const ROLES: Role[] = ['tank', 'healer', 'dps', 'flex']
@@ -119,6 +119,30 @@ export const saveLabel = (bosses: number, instance: Instance) =>
 
 /** Bosses dead so far, counting the earlier parts of the same raid. */
 export const deadBosses = (raid: Raid) => new Set([...raid.earlier_kills, ...raid.kills])
+
+/** Before that, a raid is only a date to vote for. */
+export const wasDone = (raid: Raid) =>
+  raid.kills.length > 0 || raid.log_urls.length > 0 || raid.loot.length > 0
+
+/** A save matters only when it comes from another raid, not from this one or its earlier parts. */
+export const hasOtherSave = (raid: Raid, saves: Save[], character: Character) =>
+  raid.kills.length === 0 &&
+  !raid.earlier_character_ids.includes(character.id) &&
+  findSave(saves, character.id, raid.instance) !== undefined
+
+/** IDs of the dates with more people, among the ones still to come. "Maybe" breaks a tie. */
+export function bestOptions(raids: Raid[], players: Player[]): Set<number> {
+  const votes = raids
+    .filter((raid) => !isOver(raid.starts_at) && !wasDone(raid) && !raid.was_skipped)
+    .map((raid) => {
+      const { count, maybe } = getRoster(raid, players)
+      return { id: raid.id, points: count * 1000 + maybe.length }
+    })
+  const most = Math.max(...votes.map((vote) => vote.points))
+  const best = votes.filter((vote) => vote.points === most)
+  // With one date, or all the same, nobody is winning
+  return new Set(most > 0 && best.length < votes.length ? best.map((vote) => vote.id) : [])
+}
 
 export const raidTitle = (raid: Raid, instance: Instance) =>
   raid.part > 1 ? `${instance.name}, parte ${raid.part}` : instance.name

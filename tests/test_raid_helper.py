@@ -347,8 +347,9 @@ def test_one_raid_that_fails_does_not_stop_the_others(db, discord, make_raid, mo
     assert discord.channel_names("10") == ["sab-19-dic-21h30"]
 
 
-def test_channels_go_after_two_days(client, db, discord, make_player, make_raid):
+def test_channels_go_after_two_days(client, db, discord, make_player, make_raid, admin):
     """And the raids that nobody did stop showing."""
+    client.headers.update(admin)  # weeks that have passed
     player, character = make_player("Pau")
     raids = [make_raid(f"2099-12-{day}T21:30") for day in (17, 18, 19)]
     for item in raids:
@@ -411,3 +412,16 @@ def test_discord_cannot_touch_past_raids(client, db, discord, make_player, make_
     assert len(discord.events) == 1
     with_event = [r for r in (past, logged, future) if db.get(Raid, r["id"]).discord_event_id]
     assert with_event == [future]
+
+
+def test_retired_dates_leave_discord_and_can_come_back(client, admin, db, discord):
+    body = {"instance": "onyxias_lair", "dates": ["2099-12-25T21:30", "2099-12-26T21:30"]}
+    done, other = client.post("/api/raids", json=body).json()
+    raid_helper.sync_upcoming(db)
+    client.put(f"/api/raids/{done['id']}/kills", json={"bosses": ["Onyxia"]})
+    raid_helper.clean_up(db)
+    raid_helper.sync_upcoming(db)
+    assert discord.channel_names("40") == ["vie-25-dic-21h30"]
+    client.post(f"/api/raids/{other['id']}/restore", headers=admin)
+    raid_helper.sync_upcoming(db)
+    assert discord.channel_names("40") == ["vie-25-dic-21h30", "sab-26-dic-21h30"]

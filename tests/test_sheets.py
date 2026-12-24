@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 from sqlalchemy import func, select
 
-from raid_calendar.models import CharacterSheet, Picture
+from raid_calendar.models import CharacterSheet, Picture, RaidLook
 from raid_calendar.services import blizzard, sheets
 from raid_calendar.services.pictures import ANY_HEAD, HEADS, cut_head, save_picture
 from raid_calendar.services.raid_photo import freeze_photos
@@ -269,7 +269,8 @@ def test_only_pictures_from_blizzard(db, server):
     assert save_picture(db, "https://render.worldofwarcraft.com.evil.example/a.png") is None
 
 
-def test_group_picture_is_frozen(client, db, server, character, make_raid):
+def test_group_picture_is_frozen(client, db, server, character, make_raid, admin):
+    client.headers.update(admin)  # weeks that have passed
     yesterday = datetime.now(UTC) - timedelta(days=1)
     raid = make_raid(yesterday.strftime("%Y-%m-%dT%H:%M"))
     url = f"/api/raids/{raid['id']}"
@@ -311,9 +312,27 @@ def test_group_picture_is_frozen(client, db, server, character, make_raid):
 
 def test_future_raids_are_not_frozen(client, db, server, character, make_raid):
     raid = make_raid("2030-01-05T21:30")
-    client.post(f"/api/raids/{raid['id']}/guests", json={"name": "Primo Lejano", "role": "dps"})
-    freeze_photos(db)
-    assert client.get(f"/api/raids/{raid['id']}").json()["looks"] == []
+    url = f"/api/raids/{raid['id']}"
+    going = {"status": "yes", "character_id": character["id"]}
+    client.put(f"{url}/signups/{character['player_id']}", json=going)
+    client.get(f"/api/characters/{character['id']}/sheet")
+    guest = {"name": "Primo Lejano", "role": "dps"}
+    client.post(f"{url}/guests", json=guest)
+
+    def look() -> dict:
+        freeze_photos(db)
+        db.expire_all()
+        [only] = client.get(url).json()["looks"]  # the character has its sheet for that
+        assert only["guest_id"]
+        return only["picture"]
+
+    # The guest shows from the first day, and gets a new picture every now and then
+    before = look()
+    server["color"] = "blue"
+    assert look() == before
+    db.scalars(select(RaidLook)).one().taken_at -= timedelta(days=2)
+    db.commit()
+    assert look() != before
 
 
 def without_each_field(data):

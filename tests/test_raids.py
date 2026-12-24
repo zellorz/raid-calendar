@@ -123,7 +123,7 @@ def test_only_admin_deletes_raids(client, admin, make_player, make_raid):
 
 
 def continue_raid(client, raid, starts_at="2026-12-28T21:30", bosses=("Chillhowl",)):
-    body = {"starts_at": starts_at, "bosses": list(bosses)}
+    body = {"dates": [starts_at], "bosses": list(bosses)}
     return client.post(f"/api/raids/{raid['id']}/continue", json=body)
 
 
@@ -133,7 +133,7 @@ def test_continuation_keeps_the_dead_bosses(client, make_player, make_raid):
     late, late_char = make_player("Pau")
     sign(client, raid, both, both_char)
 
-    second = continue_raid(client, raid, bosses=["Chillhowl", "Amethrax"]).json()
+    second = continue_raid(client, raid, bosses=["Chillhowl", "Amethrax"]).json()[0]
     assert second["part"] == 2
     assert second["continues_id"] == raid["id"]
     assert second["earlier_kills"] == ["Amethrax", "Chillhowl"]
@@ -141,7 +141,6 @@ def test_continuation_keeps_the_dead_bosses(client, make_player, make_raid):
     assert second["signups"] == [] and second["kills"] == []
     first = client.get(f"/api/raids/{raid['id']}").json()
     assert first["kills"] == ["Amethrax", "Chillhowl"]
-    assert first["continued_by_id"] == second["id"]
 
     # A boss from the first day is not repeated; joining late gives the save of the whole raid
     sign(client, second, late, late_char)
@@ -161,20 +160,21 @@ def test_continuation_rules(client, make_raid):
     assert continue_raid(client, raid, "2026-12-26T21:00").status_code == 422  # earlier
     assert continue_raid(client, raid, "2026-12-30T21:30").status_code == 422  # after the reset
     assert client.get(f"/api/raids/{raid['id']}").json()["kills"] == []
-    second = continue_raid(client, raid)
-    assert second.status_code == 201
-    assert continue_raid(client, raid).status_code == 409  # only one continuation
-    # Moving one part cannot break the order either
-    url = f"/api/raids/{second.json()['id']}"
-    assert client.patch(url, json={"starts_at": "2027-01-02T21:30"}).status_code == 422
-    third = continue_raid(client, second.json(), "2026-12-29T21:30", ["Amethrax"]).json()
+    second = continue_raid(client, raid).json()[0]
+    assert continue_raid(client, raid).json()[0]["id"] == second["id"]  # the same date, once
+    third = continue_raid(client, second, "2026-12-29T21:30", ["Amethrax"]).json()[0]
     assert third["part"] == 3
     assert third["earlier_kills"] == ["Amethrax", "Chillhowl"]
+    # A part that was done cannot break the order. One that is only an option starts again
+    url = f"/api/raids/{second['id']}"
+    assert client.patch(url, json={"starts_at": "2027-01-02T21:30"}).status_code == 422
+    url = f"/api/raids/{third['id']}"
+    assert client.patch(url, json={"starts_at": "2027-01-02T21:30"}).json()["part"] == 1
 
 
 def test_deleting_the_first_part_keeps_the_second(client, admin, make_raid):
     raid = make_raid()
-    second = continue_raid(client, raid).json()
+    second = continue_raid(client, raid).json()[0]
     client.delete(f"/api/raids/{raid['id']}", headers=admin)
     assert client.get(f"/api/raids/{second['id']}").json()["part"] == 1
 
@@ -192,12 +192,13 @@ def test_meta_says_who_is_admin(client, admin):
 
 def test_creator(client, admin, make_player):
     player, _ = make_player("Pau")
-    body = {"instance": "barrow_deeps", "starts_at": "2026-12-26T21:30"}
-    raid = client.post("/api/raids", json=body | {"player_id": player["id"]}).json()
+    body = {"instance": "barrow_deeps", "dates": ["2026-12-26T21:30"]}
+    raid = client.post("/api/raids", json=body | {"player_id": player["id"]}).json()[0]
     assert raid["created_by_id"] == player["id"]
     assert client.post("/api/raids", json=body | {"player_id": 0}).status_code == 404
 
     # The same day can have two raids, and a raid outlives whoever created it
-    assert client.post("/api/raids", json=body).json()["created_by_id"] is None
+    body["dates"] = ["2026-12-26T16:00"]
+    assert client.post("/api/raids", json=body).json()[0]["created_by_id"] is None
     client.delete(f"/api/players/{player['id']}", headers=admin)
     assert client.get(f"/api/raids/{raid['id']}").json()["created_by_id"] is None

@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from threading import Lock
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from raid_calendar.core.config import settings
@@ -506,7 +506,7 @@ def sync_upcoming(db: Session, only: int | None = None) -> None:
     """Only the raids to come: once one starts, nothing done in Discord can change it here."""
     query = (
         select(Raid)
-        .where(Raid.starts_at > datetime.now(UTC), Raid.log_url.is_(None))
+        .where(Raid.starts_at > datetime.now(UTC), Raid.log_url.is_(None), ~Raid.is_retired)
         .order_by(Raid.starts_at)
     )
     if only is not None:
@@ -526,13 +526,15 @@ def sync_upcoming(db: Session, only: int | None = None) -> None:
 
 
 def clean_up(db: Session) -> None:
-    """Delete the channels of the raids from days ago, done or not."""
+    """Delete the channels of the raids from days ago, done or not, and of the retired dates."""
     query = select(Raid).where(
-        Raid.discord_channel_id.is_not(None), Raid.starts_at < datetime.now(UTC) - GONE_AFTER
+        Raid.discord_channel_id.is_not(None),
+        or_(Raid.starts_at < datetime.now(UTC) - GONE_AFTER, Raid.is_retired),
     )
     for raid in db.scalars(query).all():
         delete_channel(raid.discord_channel_id, raid.discord_event_id)
         raid.discord_channel_id = raid.discord_event_id = raid.discord_details = None
+        _announced.pop(raid.id, None)  # if it comes back, it does not have to wait
         db.commit()
 
 
@@ -573,7 +575,7 @@ def refresh(raid_id: int | None = None) -> None:
 
 
 def refresh_all() -> None:
-    """Now, without waiting for the next check: someone has said who they are in Discord."""
+    """Now, without waiting for the next check."""
     global _next_check
     _next_check = datetime.min.replace(tzinfo=UTC)
     refresh()

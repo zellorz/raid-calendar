@@ -30,7 +30,7 @@ export default function GroupPhoto({ raid, players }: { raid: Raid; players: Pla
 }
 
 function Figure({ person }: { person: Placed }) {
-  const { picture, characterId, name, wowClass, isMaybe, size } = person
+  const { picture, characterId, name, wowClass, isMaybe, isGuest, size } = person
   const { width, height, center } = picture ?? SILHOUETTE
   const color = wowClass ? CLASSES[wowClass].color : '#a9adb4'
   const style = {
@@ -46,15 +46,25 @@ function Figure({ person }: { person: Placed }) {
   const content = (
     <>
       <span className="block size-full transition-[filter] duration-150 group-hover:brightness-130 group-focus-visible:brightness-130">
-        {picture ? (
-          <img
-            src={pictureUrl(picture.id)}
-            alt=""
-            className="size-full drop-shadow-[0_0.5cqh_0.8cqh_rgb(0_0_0/0.55)]"
-          />
-        ) : (
-          <Silhouette color={color} />
-        )}
+        {/* A guest has a thin light around, like someone selected in the game */}
+        <span
+          className="block size-full"
+          style={
+            isGuest
+              ? { filter: `drop-shadow(0 0 0.2cqh ${color}b0) drop-shadow(0 0 0.7cqh ${color}70)` }
+              : undefined
+          }
+        >
+          {picture ? (
+            <img
+              src={pictureUrl(picture.id)}
+              alt=""
+              className="size-full drop-shadow-[0_0.5cqh_0.8cqh_rgb(0_0_0/0.55)]"
+            />
+          ) : (
+            <Silhouette color={color} />
+          )}
+        </span>
       </span>
       {/* The name over the head, like in the game */}
       <span
@@ -63,6 +73,7 @@ function Figure({ person }: { person: Placed }) {
       >
         {name}
         {isMaybe && <span className="block text-sm text-ink">Quizá</span>}
+        {isGuest && <span className="block text-sm text-ink">Invitado</span>}
       </span>
       <span
         className="pointer-events-auto absolute inset-y-0 aspect-2/5 -translate-x-1/2"
@@ -90,7 +101,7 @@ function Silhouette({ color }: { color: string }) {
   return (
     <svg viewBox="0 0 260 560" aria-hidden="true" className="size-full">
       <path d={cloak} fill={color} />
-      <path d={cloak} fill="#101114" opacity=".68" />
+      <path d={cloak} fill="#101114" opacity=".84" />
       <path
         d="M130 40c-24 4-32 26-30 50 2 22 16 36 30 42 14-6 28-20 30-42 2-24-6-46-30-50z"
         fill="#0b0c0e"

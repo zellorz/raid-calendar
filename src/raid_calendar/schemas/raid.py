@@ -30,9 +30,15 @@ LogUrl = Annotated[HttpUrl, Field(max_length=300), AfterValidator(check_log_url)
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 
 
+# Local times of the group, as typed in the form
+Dates = Annotated[list[NaiveDatetime], Field(min_length=1, max_length=14)]
+
+
 class RaidCreate(BaseModel):
+    """One raid for each date, to vote for them."""
+
     instance: Instance
-    starts_at: NaiveDatetime  # local time of the group, as typed in the form
+    dates: Dates
     notes: Notes = ""
     player_id: int | None = None  # who creates it
 
@@ -46,9 +52,9 @@ class RaidUpdate(BaseModel):
 
 
 class RaidContinue(BaseModel):
-    """Leave a raid unfinished and go on another day of the same week."""
+    """Leave a raid unfinished, with some dates of the same week to go on."""
 
-    starts_at: NaiveDatetime
+    dates: Dates
     bosses: set[str]  # the ones killed so far
     player_id: int | None = None  # who creates it
 
@@ -201,6 +207,9 @@ class RaidRead(BaseModel):
     discord_answers: list[DiscordAnswer]
     discord_url: str | None  # its event
     was_skipped: bool  # nobody did it, so only the admin sees it
+    is_retired: bool
+    is_finished: bool
+    is_closed: bool  # only the admin can change it
     kills: list[str]
     boss_logs: list[BossLogItem]
     log_seconds: int | None
@@ -209,7 +218,6 @@ class RaidRead(BaseModel):
     # Only in continuations and in the raids they continue
     part: int
     continues_id: int | None
-    continued_by_id: int | None
     earlier_kills: list[str]
     earlier_character_ids: list[int]
 

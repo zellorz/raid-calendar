@@ -4,6 +4,7 @@ import BossList from '../components/BossList'
 import CharacterFace from '../components/CharacterFace'
 import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
+import FinishButton from '../components/FinishButton'
 import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
 import RaidForm from '../components/RaidForm'
@@ -13,7 +14,7 @@ import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../component
 import { api } from '../lib/api'
 import { itemUrl } from '../lib/sheet'
 import type { AppData } from '../lib/context'
-import { formatDuration, formatWhen, isOver, toLocalInput } from '../lib/dates'
+import { formatDuration, formatWhen, hasStarted, isOver, toLocalInput } from '../lib/dates'
 import {
   CLASSES,
   INSTANCE_TEXT,
@@ -26,6 +27,7 @@ import {
   groupLabel,
   raidTitle,
   wipesText,
+  wasDone,
   type Member,
 } from '../lib/roster'
 import { navigate } from '../lib/router'
@@ -39,8 +41,14 @@ export default function RaidView({ raid, data }: Props) {
   const { meta, players, me, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
   const over = isOver(raid.starts_at)
-  const isClosed = raid.log_urls.length > 0 // with a log it is history: only the admin changes it
+  const isClosed = raid.is_closed
+  const isPastWeek = hasStarted(week.ends_at)
   const creator = players.find((player) => player.id === raid.created_by_id)
+  const group = week.raids.filter((other) => other.id !== raid.id && other.instance === raid.instance)
+  const followings = group.filter((other) => other.continues_id === raid.id && wasDone(other))
+  const others = group.filter(
+    (other) => !wasDone(other) && !other.was_skipped && !isOver(other.starts_at),
+  )
   const [isEditing, setIsEditing] = useState(false)
   const { busy, error, run } = useAction()
 
@@ -67,9 +75,14 @@ export default function RaidView({ raid, data }: Props) {
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
           {creator && <p className="text-muted">Creada por {creator.name}</p>}
+          {isPastWeek && !raid.was_skipped && (
+            <p className="text-muted">Cerrada: es de una semana pasada.</p>
+          )}
           {raid.was_skipped && (
             <p className="text-muted">
-              No sale en la semana porque no se hizo. Si sí se hizo, añade su log.
+              {raid.is_retired
+                ? 'Ya no hace falta: la raid se acabó otro día. Si se hizo, añade su log.'
+                : 'No sale en la semana porque no se hizo. Si sí se hizo, añade su log.'}
             </p>
           )}
         </div>
@@ -98,17 +111,27 @@ export default function RaidView({ raid, data }: Props) {
       {raid.notes && (
         <p className="max-w-prose wrap-anywhere whitespace-pre-line text-soft">{raid.notes}</p>
       )}
-      {(raid.continues_id || raid.continued_by_id) && (
+      {(raid.continues_id || followings.length > 0 || others.length > 0) && (
         <p className="flex flex-wrap gap-x-6">
           {raid.continues_id && (
             <Link to={`/raid/${raid.continues_id}`} className="text-accent underline">
               Ver la parte {raid.part - 1}
             </Link>
           )}
-          {raid.continued_by_id && (
-            <Link to={`/raid/${raid.continued_by_id}`} className="text-accent underline">
-              Ver la parte {raid.part + 1}
+          {followings.map((other) => (
+            <Link key={other.id} to={`/raid/${other.id}`} className="text-accent underline">
+              Ver la parte {other.part}
             </Link>
+          ))}
+          {others.length > 0 && (
+            <span className="flex flex-wrap gap-x-4 text-soft">
+              {wasDone(raid) ? 'Para seguir:' : 'Otras fechas:'}
+              {others.map((other) => (
+                <Link key={other.id} to={`/raid/${other.id}`} className="text-accent underline">
+                  {formatWhen(other.starts_at, meta.timezone)}
+                </Link>
+              ))}
+            </span>
           )}
         </p>
       )}
@@ -144,11 +167,7 @@ export default function RaidView({ raid, data }: Props) {
 
       {isEditing && (
         <RaidForm
-          title="Editar raid"
-          instances={meta.instances}
-          lockInstance
           initial={{
-            instance: raid.instance,
             starts_at: toLocalInput(raid.starts_at, meta.timezone),
             notes: raid.notes,
           }}
@@ -179,7 +198,12 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
   const canEdit = meta.is_admin || !meta.can_read_logs
   const totalWipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const canContinue =
-    instance.bosses.length > 1 && !raid.continued_by_id && dead < instance.bosses.length
+    instance.bosses.length > 1 &&
+    dead < instance.bosses.length &&
+    (hasStarted(raid.starts_at) || wasDone(raid)) &&
+    // After the reset there is no save to go on with
+    !hasStarted(data.week.ends_at) &&
+    !raid.is_finished
 
   return (
     <section className={panel}>
@@ -227,16 +251,34 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
       )}
       <ErrorText>{error}</ErrorText>
       {canContinue && (
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
+        <div className="mt-4 flex flex-wrap items-start gap-2 border-t border-line pt-4">
           <Button onClick={() => setIsContinuing(true)}>Seguir otro día</Button>
-          <span className="text-muted">Si no la acabáis, crea la segunda parte.</span>
+          {meta.is_admin && wasDone(raid) && <FinishButton raid={raid} refresh={refresh} />}
+        </div>
+      )}
+      {raid.is_finished && (
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
+          <span className="grow text-soft">Dada por acabada esta semana.</span>
+          {meta.is_admin && !hasStarted(data.week.ends_at) && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await api.reopenRaid(raid.id)
+                  await refresh()
+                })
+              }
+            >
+              Reabrir
+            </Button>
+          )}
         </div>
       )}
       {isContinuing && (
         <ContinueDialog
           raid={raid}
           instance={instance}
-          timezone={meta.timezone}
+          weekStart={data.week.starts_at}
           me={data.me}
           onClose={() => setIsContinuing(false)}
         />
@@ -255,7 +297,8 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   const [guestClass, setGuestClass] = useState<WowClass | ''>('')
   const { busy, error, run } = useAction()
   // Once it is over, the log says who came
-  const canEdit = !over || data.meta.is_admin || !data.meta.can_read_logs
+  const canEdit =
+    data.meta.is_admin || (!raid.is_closed && (!over || !data.meta.can_read_logs))
   const going = new Set(
     raid.signups.filter((signup) => signup.status === 'yes').map((signup) => signup.player_id),
   )
@@ -443,7 +486,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                   <input
                     aria-label="Nombre del invitado"
                     className={`${fieldClass} min-w-32 flex-1`}
-                    placeholder="Nombre"
+                    placeholder="Nombre y apellido"
                     value={guestName}
                     onChange={(event) => setGuestName(event.target.value)}
                     required
@@ -543,7 +586,9 @@ function LogLink({ raid, data }: Props) {
               variant="danger"
               disabled={busy}
               onClick={() => {
-                if (window.confirm('¿Quitar los logs de esta raid, con sus wipes y tiempos?'))
+                if (window.confirm(
+                  '¿Quitar los logs de esta raid, con sus wipes y tiempos? Los bosses, los asistentes y el loot se quedan, y la raid sigue cerrada.',
+                ))
                   saveLink(null)
               }}
             >

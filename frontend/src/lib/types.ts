@@ -92,7 +92,10 @@ export type Raid = {
   guests: Guest[]
   discord_answers: DiscordAnswer[]
   discord_url: string | null
-  was_skipped: boolean // days have passed and nobody did it
+  was_skipped: boolean // nobody did it: only the admin sees it
+  is_finished: boolean // the group will not go on this week, says the admin
+  is_closed: boolean // it had a log, or the reset has come: only the admin changes it
+  is_retired: boolean // not needed, because the raid was finished on another date
   kills: string[]
   boss_logs: BossLog[]
   log_seconds: number | null
@@ -100,7 +103,6 @@ export type Raid = {
   looks: Look[]
   part: number // 1, or more when it continues an earlier raid
   continues_id: number | null
-  continued_by_id: number | null
   earlier_kills: string[]
   earlier_character_ids: number[]
 }

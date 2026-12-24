@@ -11,7 +11,7 @@ from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
 from raid_calendar.api.routes.players import get_character, get_player
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.core.weeks import week_start_of
+from raid_calendar.core.weeks import is_past_week, week_start_of
 from raid_calendar.models import (
     BossKill,
     BossLog,
@@ -45,7 +45,7 @@ from raid_calendar.schemas.raid import (
     RaidUpdate,
     SignupWrite,
 )
-from raid_calendar.services import raid_helper
+from raid_calendar.services import options, raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
 from raid_calendar.services.log_import import add_pulls, match_log, summarize
 from raid_calendar.services.sheets import can_raid
@@ -82,8 +82,9 @@ TellDiscord = Depends(tell_discord)
 
 
 def keep_history(raid_id: int, db: DbSession, admin: IsAdmin) -> None:
-    """For the routes that change what happened. With a log the raid is history: only the admin."""
-    if not admin and get_raid(db, raid_id).has_log:
+    """For the routes that change what happened. With a log, or after the reset, the raid is
+    history: only the admin."""
+    if not admin and get_raid(db, raid_id).is_closed:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This raid is closed")
 
 
@@ -142,6 +143,9 @@ def raid_to_read(raid: Raid) -> RaidRead:
         discord_answers=discord_answers(raid),
         discord_url=discord_url(raid),
         was_skipped=raid.was_skipped,
+        is_retired=raid.is_retired,
+        is_finished=raid.is_finished,
+        is_closed=raid.is_closed,
         kills=raid.kills,
         boss_logs=raid.boss_logs,
         log_seconds=raid.log_seconds,
@@ -149,7 +153,6 @@ def raid_to_read(raid: Raid) -> RaidRead:
         looks=raid.looks,
         part=len(earlier) + 1,
         continues_id=raid.continues_id,
-        continued_by_id=raid.continued_by.id if raid.continued_by else None,
         earlier_kills=sorted({kill.boss for part in earlier for kill in part.kills}),
         earlier_character_ids=sorted(
             {
@@ -160,6 +163,25 @@ def raid_to_read(raid: Raid) -> RaidRead:
             }
         ),
     )
+
+
+def read_options(db: Session, raids: list[Raid], background: BackgroundTasks) -> list[RaidRead]:
+    for raid in raids:
+        tell_discord(raid.id, background)
+    return [read_raid(db, raid) for raid in raids]
+
+
+def settle(db: Session, raid: Raid, was_complete: bool, background: BackgroundTasks) -> None:
+    """After a change in what died: the other dates of the week go on from there. If nothing is
+    left they are not needed. Only the first time, because the admin can bring one back."""
+    db.flush()
+    options.arrange(db, raid.instance, raid.starts_at)
+    if (
+        options.is_complete(raid)
+        and not was_complete
+        and options.retire_options(db, raid.instance, raid.starts_at)
+    ):
+        background.add_task(raid_helper.refresh_all)
 
 
 def check_order(earlier: datetime, later: datetime) -> None:
@@ -184,19 +206,13 @@ def replace_kills(raid: Raid, bosses: set[str]) -> None:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_raid(data: RaidCreate, db: DbSession, background: BackgroundTasks) -> RaidRead:
+def create_raids(data: RaidCreate, db: DbSession, background: BackgroundTasks) -> list[RaidRead]:
     if data.player_id is not None:
         get_player(db, data.player_id)
-    raid = Raid(
-        instance=data.instance,
-        starts_at=to_aware(data.starts_at),
-        notes=data.notes,
-        created_by_id=data.player_id,
-    )
-    db.add(raid)
+    dates = [to_aware(date) for date in data.dates]
+    raids = options.add_options(db, data.instance, dates, data.notes, data.player_id)
     db.commit()
-    tell_discord(raid.id, background)
-    return read_raid(db, raid)
+    return read_options(db, raids, background)
 
 
 @router.get("/{raid_id}")
@@ -207,12 +223,14 @@ def read_one(raid_id: int, db: DbSession) -> RaidRead:
 @router.patch("/{raid_id}", dependencies=[KeepHistory, TellDiscord])
 def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
+    before = raid.starts_at
     if data.starts_at is not None:
         starts_at = to_aware(data.starts_at)
-        if raid.continues:
+        if raid.was_done and raid.continues:
             check_order(raid.continues.starts_at, starts_at)
-        if raid.continued_by:
-            check_order(starts_at, raid.continued_by.starts_at)
+        for following in raid.continuations:
+            if following.was_done:
+                check_order(starts_at, following.starts_at)
         raid.starts_at = starts_at
     if data.notes is not None:
         raid.notes = data.notes
@@ -220,7 +238,11 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
         log_url = str(data.log_url) if data.log_url else None
         if log_url != raid.log_url:  # what was read from the old log no longer applies
             raid.log_url, raid.log_seconds = log_url, None
+            raid.was_logged = raid.was_logged or log_url is not None
             raid.boss_logs, raid.pulls = [], []
+    db.flush()
+    for moment in (before, raid.starts_at):  # it can have moved to another week
+        options.arrange(db, raid.instance, moment)
     db.commit()
     return read_raid(db, raid)
 
@@ -228,29 +250,59 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
 @router.post("/{raid_id}/continue", status_code=status.HTTP_201_CREATED)
 def continue_raid(
     raid_id: int, data: RaidContinue, db: DbSession, background: BackgroundTasks
-) -> RaidRead:
-    """Save what died so far and create the raid of the next day. People sign up again."""
+) -> list[RaidRead]:
+    """Save what died so far and create the dates to go on. People sign up for each one."""
     raid = get_raid(db, raid_id)
-    if raid.continued_by:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This raid already has a continuation")
-    starts_at = to_aware(data.starts_at)
-    check_order(raid.starts_at, starts_at)
+    if is_past_week(raid.starts_at):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That week is over")
+    dates = [to_aware(date) for date in data.dates]
+    for date in dates:
+        check_order(raid.starts_at, date)
     if data.player_id is not None:
         get_player(db, data.player_id)
     # What the log saw stays, whatever the form says
-    seen = {kill.boss for kill in raid.kills} if raid.has_log else set()
+    seen = {kill.boss for kill in raid.kills} if raid.was_logged else set()
     replace_kills(raid, data.bosses | seen)
-    following = Raid(
-        instance=raid.instance,
-        starts_at=starts_at,
-        notes=raid.notes,
-        continues=raid,
-        created_by_id=data.player_id,
-    )
-    db.add(following)
+    db.flush()
+    raids = options.add_options(db, raid.instance, dates, raid.notes, data.player_id)
     db.commit()
-    tell_discord(following.id, background)
-    return read_raid(db, following)
+    return read_options(db, raids, background)
+
+
+@router.post(
+    "/{raid_id}/finish",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+def finish_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> None:
+    """Enough for this week, even with bosses alive: the dates that are left go away."""
+    raid = get_raid(db, raid_id)
+    if not options.finish(db, raid):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nobody has gone yet")
+    background.add_task(raid_helper.refresh_all)
+    db.commit()
+
+
+@router.delete(
+    "/{raid_id}/finish",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+def reopen_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> None:
+    """The group goes on after all: the dates still to come are back."""
+    back = options.reopen(db, get_raid(db, raid_id))
+    db.commit()
+    for raid in back:
+        tell_discord(raid.id, background)
+
+
+@router.post("/{raid_id}/restore", dependencies=[Depends(require_admin), TellDiscord])
+def restore_raid(raid_id: int, db: DbSession) -> RaidRead:
+    """Bring back a date that had gone away."""
+    raid = get_raid(db, raid_id)
+    options.restore(db, raid)
+    db.commit()
+    return read_raid(db, raid)
 
 
 @router.delete(
@@ -264,7 +316,11 @@ def delete_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> Non
         background.add_task(
             raid_helper.forget, raid.discord_channel_id, raid.discord_event_id, raid.id
         )
+    instance, moment = raid.instance, raid.starts_at
     db.delete(raid)
+    db.flush()
+    db.expire_all()
+    options.arrange(db, instance, moment)
     db.commit()
 
 
@@ -348,10 +404,14 @@ def delete_guest(raid_id: int, guest_id: int, db: DbSession) -> RaidRead:
 
 
 @router.put("/{raid_id}/kills", dependencies=[KeepHistory])
-def set_kills(raid_id: int, data: KillsWrite, db: DbSession) -> RaidRead:
+def set_kills(
+    raid_id: int, data: KillsWrite, db: DbSession, background: BackgroundTasks
+) -> RaidRead:
     """Replace the list of bosses killed. The saves of the week follow from it."""
     raid = get_raid(db, raid_id)
+    was_complete = options.is_complete(raid)
     replace_kills(raid, data.bosses)
+    settle(db, raid, was_complete, background)
     db.commit()
     return read_raid(db, raid)
 
@@ -399,10 +459,12 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
 
 
 @router.post("/{raid_id}/log/apply")
-def apply_log(raid_id: int, data: LogApply, db: DbSession, admin: IsAdmin) -> RaidRead:
+def apply_log(
+    raid_id: int, data: LogApply, db: DbSession, admin: IsAdmin, background: BackgroundTasks
+) -> RaidRead:
     """Save what was confirmed from the preview, all at once or nothing."""
     raid = get_raid(db, raid_id)
-    if raid.has_log and not admin:  # anyone can add another log, but not take people out
+    if raid.is_closed and not admin:  # anyone can add another log, but not take people out
         data.remove_character_ids = []
     if unknown := {pull.boss for pull in data.pulls} - set(INSTANCES[raid.instance].bosses):
         raise HTTPException(
@@ -412,12 +474,13 @@ def apply_log(raid_id: int, data: LogApply, db: DbSession, admin: IsAdmin) -> Ra
         code = report_code(str(data.url))
     except LogError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    was_complete = options.is_complete(raid)
     # The same log again replaces itself. A different one is added up
     others = [pull for pull in raid.pulls if pull.report != code]
     new = [BossPull(report=code, **pull.model_dump()) for pull in data.pulls]
     raid.pulls = add_pulls(others, new)
     bosses, raid.log_seconds = summarize(raid.pulls)
-    raid.log_url = str(data.url)
+    raid.log_url, raid.was_logged = str(data.url), True
 
     # Bosses are added, never removed: someone could have marked them by hand
     dead = {boss.boss for boss in bosses if boss.kill_seconds is not None}
@@ -433,6 +496,7 @@ def apply_log(raid_id: int, data: LogApply, db: DbSession, admin: IsAdmin) -> Ra
         log.best_percent = boss.best_percent
 
     apply_members(db, raid, data)
+    settle(db, raid, was_complete, background)
     db.commit()
     return read_raid(db, raid)
 

@@ -1,29 +1,32 @@
 import { useState } from 'react'
 import ClassName from '../components/ClassName'
-import RaidForm from '../components/RaidForm'
-import RaidScene from '../components/RaidScene'
+import CreateRaidDialog from '../components/CreateRaidDialog'
+import FinishButton from '../components/FinishButton'
+import OptionsCard from '../components/OptionsCard'
+import RaidBand from '../components/RaidBand'
 import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
+import SkippedRaids from '../components/SkippedRaids'
 import WeekHeader from '../components/WeekHeader'
 import { Button, Link } from '../components/ui'
-import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { addDays, dayIndex, formatDate, formatTime, formatWhen, isOver, toLocalInput } from '../lib/dates'
 import {
   INSTANCE_BG,
-  INSTANCE_TEXT,
+  bestOptions,
   deadBosses,
   getRoster,
   groupLabel,
   raidTitle,
+  wasDone,
 } from '../lib/roster'
-import { navigate } from '../lib/router'
 import type { Raid } from '../lib/types'
 import { useNow } from '../lib/useNow'
 
 export default function WeekView({ data }: { data: AppData }) {
   const { meta, week } = data
-  const [newRaidDay, setNewRaidDay] = useState<string | null>(null)
+  // Empty when it comes from the button, without a day
+  const [newRaid, setNewRaid] = useState<{ day: string | null } | null>(null)
   // Like the reset, a day lasts until 05:00: at 01:00 we are still in the raid of last night
   const today = dayIndex(new Date(useNow()).toISOString(), week.starts_at)
   const days = Array.from({ length: 7 }, (_, index) => ({
@@ -31,13 +34,20 @@ export default function WeekView({ data }: { data: AppData }) {
     raids: week.raids.filter((raid) => dayIndex(raid.starts_at, week.starts_at) === index),
   }))
 
-  const upcoming = week.raids.filter((raid) => !isOver(raid.starts_at))
-  const past = week.raids.filter((raid) => isOver(raid.starts_at))
+  // Each raid that was done has its card. The dates still to decide go together, one card per raid
+  const shown = week.raids.filter((raid) => !raid.was_skipped)
+  const skipped = week.raids.filter((raid) => raid.was_skipped)
+  const done = shown.filter(wasDone)
+  const undecided = meta.instances
+    .map(({ slug }) => shown.filter((raid) => raid.instance === slug && !wasDone(raid)))
+    .filter((raids) => raids.length > 0)
+    .sort((a, b) => a[0].starts_at.localeCompare(b[0].starts_at))
+  const best = new Set(undecided.flatMap((raids) => [...bestOptions(raids, data.players)]))
 
   return (
     <>
       <WeekHeader week={week} path="/">
-        <Button variant="primary" onClick={() => setNewRaidDay(addDays(week.week, 3))}>
+        <Button variant="primary" onClick={() => setNewRaid({ day: null })}>
           Crear raid
         </Button>
       </WeekHeader>
@@ -65,13 +75,19 @@ export default function WeekView({ data }: { data: AppData }) {
             </div>
             <div className="flex min-w-0 grow flex-col gap-2">
               {day.raids.map((raid) => (
-                <DayRaid key={raid.id} raid={raid} date={day.date} data={data} />
+                <DayRaid
+                  key={raid.id}
+                  raid={raid}
+                  date={day.date}
+                  isBest={best.has(raid.id)}
+                  data={data}
+                />
               ))}
               {day.raids.length === 0 && (
                 <button
                   type="button"
                   aria-label={`Crear raid el ${formatDate(day.date, { weekday: 'long', day: 'numeric' })}`}
-                  onClick={() => setNewRaidDay(day.date)}
+                  onClick={() => setNewRaid({ day: day.date })}
                   className="min-h-11 grow rounded text-xl text-muted transition-colors hover:bg-raised hover:text-ink"
                 >
                   +
@@ -91,37 +107,37 @@ export default function WeekView({ data }: { data: AppData }) {
         <p className="text-soft">No hay raids esta semana. Toca un día para crear la primera.</p>
       )}
       <section aria-label="Raids de la semana" className="grid items-start gap-6 lg:grid-cols-2">
-        {[...upcoming, ...past].map((raid) => (
+        {undecided.map((raids) =>
+          raids.length > 1 ? (
+            <OptionsCard key={raids[0].instance} raids={raids} data={data} />
+          ) : (
+            <RaidCard key={raids[0].id} raid={raids[0]} data={data} />
+          ),
+        )}
+        {done.map((raid) => (
           <RaidCard key={raid.id} raid={raid} data={data} />
         ))}
       </section>
+      {skipped.length > 0 && <SkippedRaids raids={skipped} data={data} />}
 
-      {newRaidDay && (
-        <RaidForm
-          title="Crear raid"
-          instances={meta.instances}
-          initial={{ instance: 'barrow_deeps', starts_at: `${newRaidDay}T21:30`, notes: '' }}
-          onClose={() => setNewRaidDay(null)}
-          onSubmit={async (values) => {
-            const raid = await api.createRaid({ ...values, player_id: data.me.id })
-            setNewRaidDay(null)
-            // The chosen date can belong to another week
-            if (raid.week !== week.week) navigate(`/?semana=${raid.week}`)
-            else await data.refresh()
-          }}
-        />
+      {newRaid && (
+        <CreateRaidDialog data={data} day={newRaid.day} onClose={() => setNewRaid(null)} />
       )}
     </>
   )
 }
 
-function DayRaid({ raid, date, data }: { raid: Raid; date: string; data: AppData }) {
+type DayRaidProps = { raid: Raid; date: string; isBest: boolean; data: AppData }
+
+function DayRaid({ raid, date, isBest, data }: DayRaidProps) {
   const { meta, instances, players } = data
   const instance = instances.get(raid.instance)!
   const { count } = getRoster(raid, players)
-  const over = isOver(raid.starts_at)
+  const over = isOver(raid.starts_at) || wasDone(raid)
   const summary = raid.was_skipped
-    ? 'No se hizo'
+    ? raid.is_retired
+      ? 'Retirada'
+      : 'No se hizo'
     : over
       ? `${deadBosses(raid).size}/${instance.bosses.length} bosses`
       : `${count} de ${instance.size}`
@@ -129,7 +145,9 @@ function DayRaid({ raid, date, data }: { raid: Raid; date: string; data: AppData
   return (
     <Link
       to={`/raid/${raid.id}`}
-      className={`flex grow flex-wrap items-baseline gap-x-3 rounded-sm px-3 py-2 text-ground hover:brightness-110 md:flex-col md:gap-0.5 ${INSTANCE_BG[raid.instance]}`}
+      className={`flex grow flex-wrap items-baseline gap-x-3 rounded-sm px-3 py-2 text-ground hover:brightness-110 md:flex-col md:gap-0.5 ${INSTANCE_BG[raid.instance]} ${
+        isBest ? 'outline-2 outline-offset-2 outline-accent' : ''
+      }`}
     >
       <strong className="font-display text-xl leading-tight">{raidTitle(raid, instance)}</strong>
       <span>
@@ -157,25 +175,19 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
 
   return (
     <article className="flex flex-col gap-5 overflow-hidden rounded bg-panel p-5 sm:p-6">
-      <div className="relative -mx-5 -mt-5 flex min-h-40 items-end justify-between gap-4 px-5 pb-4 sm:-mx-6 sm:-mt-6 sm:px-6">
-        <RaidScene instance={raid.instance} isBand />
-        {/* Dark at the bottom, where the text is, to melt into the card */}
-        <div className="absolute inset-0 bg-linear-to-t from-panel via-panel/60 to-transparent" />
-        <div className="relative">
-          <h2 className="font-display text-3xl leading-none font-semibold">
-            <Link to={`/raid/${raid.id}`} className={`hover:underline ${INSTANCE_TEXT[raid.instance]}`}>
-              {raidTitle(raid, instance)}
-            </Link>
-          </h2>
-          <p className="mt-1.5 text-ink first-letter:uppercase">
-            {formatWhen(raid.starts_at, meta.timezone)}
-          </p>
-          {raid.was_skipped && <p className="text-soft">No se hizo: solo la ves tú</p>}
-        </div>
-        <strong className="relative font-display text-3xl leading-none whitespace-nowrap">
-          {roster.count} / {instance.size}
-        </strong>
-      </div>
+      <RaidBand
+        instance={raid.instance}
+        title={
+          <Link to={`/raid/${raid.id}`} className="hover:underline">
+            {raidTitle(raid, instance)}
+          </Link>
+        }
+        aside={`${roster.count} / ${instance.size}`}
+      >
+        <p className="mt-1.5 text-ink first-letter:uppercase">
+          {formatWhen(raid.starts_at, meta.timezone)}
+        </p>
+      </RaidBand>
       {raid.notes && <p className="wrap-anywhere whitespace-pre-line text-soft">{raid.notes}</p>}
       <dl className="flex flex-col divide-y divide-line">
           {roster.groups.map((group) => (
@@ -228,8 +240,11 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
         </span>
         <span className="text-accent underline">Ver la raid</span>
       </Link>
-      {!over && (
+      {!over && !wasDone(raid) && (
         <SignupPanel raid={raid} me={me} saves={week.saves} onChange={refresh} />
+      )}
+      {meta.is_admin && !wasDone(raid) && raid.part > 1 && (
+        <FinishButton raid={raid} refresh={refresh} />
       )}
     </article>
   )

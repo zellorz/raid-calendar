@@ -1,10 +1,11 @@
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from raid_calendar.core.db import Base
 from raid_calendar.core.instances import Instance
+from raid_calendar.core.weeks import is_past_week
 from raid_calendar.models.enums import Role, SignupStatus, WowClass, enum_column
 from raid_calendar.models.player import Character, Player
 from raid_calendar.models.sheet import Picture
@@ -23,6 +24,8 @@ class Raid(Base):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     notes: Mapped[str] = mapped_column(String(1000), default="")
     log_url: Mapped[str | None] = mapped_column(String(300))
+    # It stays even if the log is removed: once there was a log, the raid is history
+    was_logged: Mapped[bool] = mapped_column(default=False, server_default=false())
     log_seconds: Mapped[int | None]  # from the first pull to the end of the last one
     # Empty in the raids from before we wrote it down
     created_by_id: Mapped[int | None] = mapped_column(
@@ -32,14 +35,20 @@ class Raid(Base):
     discord_channel_id: Mapped[str | None] = mapped_column(String(22))
     discord_event_id: Mapped[str | None] = mapped_column(String(22))
     discord_details: Mapped[str | None] = mapped_column(Text)  # what the event says now
-    # A raid left unfinished can go on another day. Unique: each raid has one continuation at most
+    # A raid left unfinished can go on another day, and there can be several dates to choose from
     continues_id: Mapped[int | None] = mapped_column(
-        ForeignKey("raids.id", ondelete="SET NULL"), unique=True
+        ForeignKey("raids.id", ondelete="SET NULL"), index=True
     )
+    # A date that is not needed any more, because the raid was finished on another one
+    is_retired: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # The admin says that the group will not go on this week, although there are bosses alive
+    is_finished: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     # A table related to itself: remote_side marks which end is the earlier raid
-    continues: Mapped["Raid | None"] = relationship(remote_side=[id], back_populates="continued_by")
-    continued_by: Mapped["Raid | None"] = relationship(back_populates="continues")
+    continues: Mapped["Raid | None"] = relationship(
+        remote_side=[id], back_populates="continuations"
+    )
+    continuations: Mapped[list["Raid"]] = relationship(back_populates="continues")
 
     signups: Mapped[list["Signup"]] = relationship(
         order_by="Signup.id", cascade="all, delete-orphan"
@@ -60,14 +69,19 @@ class Raid(Base):
     )
 
     @property
-    def has_log(self) -> bool:
-        return bool(self.log_url or self.pulls)
+    def is_closed(self) -> bool:
+        """Only the admin can change it."""
+        return self.was_logged or is_past_week(self.starts_at)
+
+    @property
+    def was_done(self) -> bool:
+        return bool(self.was_logged or self.kills or self.loot)
 
     @property
     def was_skipped(self) -> bool:
-        """An option that did not win: its day has passed and there is no trace of it."""
+        """An option that did not win: not needed, or its day has passed, with no trace of it."""
         is_past = self.starts_at < datetime.now(UTC) - GONE_AFTER
-        return is_past and not (self.has_log or self.kills or self.loot)
+        return (is_past or self.is_retired) and not self.was_done
 
     def earlier_parts(self) -> list["Raid"]:
         """The raids this one continues, starting with the closest."""
@@ -208,6 +222,7 @@ class RaidLook(Base):
         ForeignKey("guests.id", ondelete="CASCADE"), index=True
     )
     picture_id: Mapped[str | None] = mapped_column(ForeignKey("pictures.id"))
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     picture: Mapped[Picture | None] = relationship()
 

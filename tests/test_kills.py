@@ -139,7 +139,8 @@ def test_the_log_arrives_after_blizzard(client, db, character):
     assert read_saves(client, character)["onyxias_lair"]["reports"] == ["abc"]
 
 
-def test_raids_of_a_character(client, db, make_raid, character):
+def test_raids_of_a_character(client, db, make_raid, character, admin):
+    client.headers.update(admin)  # weeks that have passed
     url = f"/api/characters/{character['id']}/raids"
     past, future = make_raid("2026-12-10T21:30"), make_raid("2099-12-10T21:30")
     for raid in (past, future):

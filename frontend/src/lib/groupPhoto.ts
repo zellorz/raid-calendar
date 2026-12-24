@@ -8,6 +8,7 @@ export type Person = {
   wowClass?: WowClass | null
   picture: Picture | null // null: a silhouette
   isMaybe: boolean
+  isGuest: boolean
   depth: number // 0 goes in front
 }
 
@@ -41,6 +42,7 @@ export function getPeople(
       wowClass: character.wow_class,
       picture: frozen.get(character.id) ?? sheets.get(character.id)?.portrait ?? null,
       isMaybe: signup.status === 'maybe',
+      isGuest: false,
       depth: depthOf(signup.role ?? character.role, character.wow_class),
     })
   }
@@ -51,6 +53,7 @@ export function getPeople(
       wowClass: guest.wow_class,
       picture: frozen.get(`g${guest.id}`) ?? null,
       isMaybe: false,
+      isGuest: true,
       depth: depthOf(guest.role, guest.wow_class),
     })
   }

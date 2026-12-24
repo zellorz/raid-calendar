@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { api } from '../lib/api'
-import { ROLES, ROLE_LABEL, activeCharacters, findSave, raidCharacters } from '../lib/roster'
+import { ROLES, ROLE_LABEL, activeCharacters, hasOtherSave, raidCharacters } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Player, Raid, Role, Save, Status } from '../lib/types'
 import { useAction } from '../lib/useAction'
@@ -28,11 +28,7 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
   const signup = raid.signups.find((s) => s.player_id === me.id && s.status !== 'no')
   const signed = activeCharacters(me).find((c) => c.id === signup?.character_id)
 
-  // A save matters only when it comes from another raid, not from this one or its first part
-  const hasSave = (character: Character) =>
-    raid.kills.length === 0 &&
-    !raid.earlier_character_ids.includes(character.id) &&
-    findSave(saves, character.id, raid.instance) !== undefined
+  const hasSave = (character: Character) => hasOtherSave(raid, saves, character)
   const free = characters.find((c) => !hasSave(c))
 
   if (characters.length === 0 && activeCharacters(me).length > 0) {

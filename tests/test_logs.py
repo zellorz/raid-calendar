@@ -198,7 +198,8 @@ def pull(boss: str, seconds: int) -> dict:
     }
 
 
-def test_progress(client, make_raid):
+def test_progress(client, make_raid, admin):
+    client.headers.update(admin)  # weeks that have passed
     first, second = make_raid("2026-12-19T21:30"), make_raid("2026-12-26T21:30")
     client.put(f"/api/raids/{second['id']}/kills", json={"bosses": ["Chillhowl", "Amethrax"]})
     client.put(f"/api/raids/{first['id']}/kills", json={"bosses": ["Chillhowl"]})
@@ -371,7 +372,7 @@ def test_a_raid_with_a_log_is_only_for_the_admin(client, admin, make_player, mak
     ]
     assert [attempt().status_code for attempt in attempts] == [403] * 5
     # Going on another day is fine, but it doesn't remove what died
-    body = {"starts_at": "2026-12-27T21:30", "bosses": []}
+    body = {"dates": ["2026-12-27T21:30"], "bosses": []}
     assert client.post(f"{url}/continue", json=body).status_code == 201
     result = client.get(url).json()
     assert (len(result["signups"]), result["kills"]) == (1, ["Chillhowl"])

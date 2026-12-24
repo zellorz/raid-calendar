@@ -42,7 +42,6 @@ const MESSAGES: Record<string, string> = {
   'This device already created a player':
     'Desde este dispositivo ya se ha creado un nick. Elígelo en la lista: puedes cambiarle el nombre arriba a la derecha.',
   'Only the admin can do this': 'Eso solo lo puede hacer el admin',
-  'This raid already has a continuation': 'Esta raid ya tiene una continuación',
   'The continuation must be later': 'La continuación tiene que ser después de la primera parte',
   'The continuation must be before the reset':
     'Tiene que ser antes del reset del miércoles a las 05:00: después ya es otro save',
@@ -64,7 +63,7 @@ const MESSAGES: Record<string, string> = {
     'Blizzard no encuentra este personaje. Revisa el nombre y el apellido. Si es nuevo, sale después de desconectar del juego.',
   'The character needs its surname': 'Falta el apellido. Edita el personaje y pon el nombre completo.',
   'That save comes from a log or a raid': 'Ese save sale de un log o de una raid: no se cambia a mano',
-  'This raid is closed': 'Esta raid ya tiene log: solo la puede cambiar el admin',
+  'This raid is closed': 'Esta raid está cerrada: solo la puede cambiar el admin',
   'Only level 60 can raid': 'A las raids solo pueden ir personajes de nivel 60',
   'That Discord user is already connected': 'Ese usuario de Discord ya está conectado con otra persona',
   'Character sheets are disabled': 'Las fichas no están activadas',
@@ -72,6 +71,8 @@ const MESSAGES: Record<string, string> = {
   'Too many attempts': 'Demasiados intentos. Espera un minuto.',
   'Character not found': 'Ese personaje ya no existe',
   'Two characters for the same person': 'Hay dos personajes asignados a la misma persona',
+  'That week is over': 'Esa semana ya pasó: el save no sirve para seguir',
+  'Nobody has gone yet': 'Todavía no se ha hecho ninguna raid esta semana',
   'Raid not found': 'Esa raid ya no existe',
 }
 
@@ -166,20 +167,24 @@ export const api = {
   getSheet: (id: number) => request<Sheet>('GET', `/characters/${id}/sheet`),
   refreshSheet: (id: number) => request<Sheet>('POST', `/characters/${id}/sheet/refresh`),
 
-  createRaid: (data: {
+  createRaids: (data: {
     instance: InstanceSlug
-    starts_at: string
+    dates: string[]
     notes: string
     player_id: number
   }) =>
-    request<Raid>('POST', '/raids', data),
+    request<Raid[]>('POST', '/raids', data),
   updateRaid: (id: number, data: { starts_at?: string; notes?: string; log_url?: string | null }) =>
     request<Raid>('PATCH', `/raids/${id}`, data),
   deleteRaid: (id: number) => request<void>('DELETE', `/raids/${id}`),
   setKills: (id: number, bosses: string[]) => request<Raid>('PUT', `/raids/${id}/kills`, { bosses }),
 
-  continueRaid: (id: number, data: { starts_at: string; bosses: string[]; player_id: number }) =>
-    request<Raid>('POST', `/raids/${id}/continue`, data),
+  continueRaid: (id: number, data: { dates: string[]; bosses: string[]; player_id: number }) =>
+    request<Raid[]>('POST', `/raids/${id}/continue`, data),
+
+  finishRaid: (id: number) => request<void>('POST', `/raids/${id}/finish`),
+  reopenRaid: (id: number) => request<void>('DELETE', `/raids/${id}/finish`),
+  restoreRaid: (id: number) => request<Raid>('POST', `/raids/${id}/restore`),
 
   setSignup: (
     raidId: number,

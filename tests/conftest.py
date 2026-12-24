@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -59,6 +60,15 @@ def no_background(monkeypatch):
     monkeypatch.setattr(raid_helper, "refresh", lambda raid_id=None: None)
 
 
+@pytest.fixture(autouse=True)
+def week_of_the_tests(monkeypatch):
+    """The raids of the tests are in the week of 2026-12-23. For them, it is always that week."""
+    from raid_calendar.core import weeks
+
+    now = datetime(2026, 12, 24, 12, tzinfo=UTC)
+    monkeypatch.setattr(weeks, "utc_now", lambda: now)
+
+
 @pytest.fixture
 def anonymous(db):
     """API client without the invite key."""
@@ -105,8 +115,8 @@ def make_player(client):
 @pytest.fixture
 def make_raid(client):
     def make(starts_at: str = "2026-12-26T21:30", instance: str = "barrow_deeps") -> dict:
-        response = client.post("/api/raids", json={"instance": instance, "starts_at": starts_at})
+        response = client.post("/api/raids", json={"instance": instance, "dates": [starts_at]})
         assert response.status_code == 201, response.text
-        return response.json()
+        return response.json()[0]
 
     return make

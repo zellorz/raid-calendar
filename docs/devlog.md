@@ -28,6 +28,7 @@ src/raid_calendar/
 ├── services/log_import.py     compara el log con la raid
 ├── services/blizzard.py   pregunta a Blizzard por un personaje
 ├── services/sheets.py     guarda las fichas y decide cuándo volver a preguntar
+├── services/options.py    fechas de una misma raid: enlaza las partes y retira las que sobran
 ├── services/pictures.py   recorta y guarda las imágenes
 ├── services/raid_photo.py congela la foto de las raids pasadas
 └── api/routes/            players, raids, weeks
@@ -67,7 +68,11 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
 - **Guía de las raids:** los textos están en `frontend/src/data/raids.ts` y `bosses.ts`.
 - **Otros grupos, algún día:** hoy cada grupo sería otra copia de la app con su `.env` y su base de datos. Para compartir una sola, harían falta una tabla de grupos y su ID en `players` y `raids`; las guías, los items y los talentos ya son iguales para todos. Por eso la guía de las raids no enseña datos del grupo.
 - **Un nick por dispositivo:** el navegador guarda un ID al azar y la API solo acepta un jugador con cada uno. Es un freno, no seguridad de verdad. Por IP no sirve: en una casa se comparte y en el móvil cambia.
-- **Continuaciones:** `raids.continues_id` apunta a otra fila de la misma tabla (*self-referential foreign key*). Los bosses muertos no se copian: la segunda parte los lee de la primera, así que corregir una corrige la otra. Las dos partes tienen que ser de la misma semana, porque comparten save.
+- **Las raids son convocatorias:** se proponen varias fechas de golpe y la gente marca las que le van bien. Cada fecha es una fila de `raids`; no hay tabla de votaciones. Las de la misma raid y semana son un grupo, porque comparten save (`services/options.py`), y la web las junta en una tarjeta (`OptionsCard.tsx`).
+- **Continuaciones:** `raids.continues_id` apunta a otra fila de la misma tabla (*self-referential foreign key*), y varias fechas pueden continuar la misma raid. Se enlazan solas (`arrange`): cada fecha pendiente sigue a la última raid hecha antes que ella, si le quedaban bosses. Los bosses muertos no se copian: cada parte los lee de las anteriores, así que corregir una corrige las demás.
+- **Fechas que sobran:** cuando mueren todos los bosses, o si el admin la da por acabada, las demás fechas de la semana se retiran (`raids.is_retired`): salen de la web y de Discord, pero no se borran. El admin puede recuperarlas, y si a una le llega un log vuelve a salir. Limitación: un segundo grupo o una raid de alts en la misma semana se toma por otra fecha de la misma raid.
+- **Dar por acabada:** `raids.is_finished`, en la última raid hecha de la semana. Retira las demás fechas; al reabrirla vuelven las que aún no han pasado.
+- **Raids cerradas** (`Raid.is_closed`): tras el reset, o desde que tienen log, solo las cambia el admin. `was_logged` no se apaga nunca: si se quita el log se van el enlace, los wipes y los tiempos, pero los bosses, los asistentes y el loot se quedan. Tras el reset nadie puede crear una continuación. Un log que llega tarde lo puede añadir cualquiera.
 - **Roles sin cupo:** cada boss pide una cosa distinta, así que solo se cuenta quién hay. `flex` es para quien se adapta.
 - **Loot:** los logs de combate no lo traen; sale de Gargul. Solo se importa lo repartido entre 1 hora antes y 8 horas después de empezar la raid.
 - **Versión nueva:** cada respuesta de la API lleva `X-App-Version`. Si cambia, la pestaña abierta es vieja y sale un aviso para recargar.
@@ -159,7 +164,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 
 - **Imágenes propias** (tabla `pictures`): Blizzard usa siempre la misma dirección y cambia la imagen de dentro. Se recortan con Pillow, se guardan en WebP (unos 20-40 KB) y su ID es el *hash* del contenido, así que la misma ropa en diez raids ocupa lo de una. `GET /api/pictures/{id}` va sin invitación: una etiqueta `<img>` no puede mandar cabeceras.
 - **Congelada:** a las 5 horas de empezar la raid, `services/raid_photo.py` guarda en `raid_looks` qué imagen llevaba cada uno. Lo ya guardado no cambia. Se hace la próxima vez que alguien abre la web, y se sigue intentando 14 días por si el log llega tarde.
-- **Invitados:** se busca su imagen por nombre y apellido, una sola vez.
+- **Invitados:** se busca su imagen por nombre y apellido desde que se añaden, y se renueva cada día hasta que pasa la raid. Si no aparece, se vuelve a intentar cada hora durante 14 días.
 - **Colocación** (`lib/groupPhoto.ts`): tanks delante, casters y healers detrás, de 1 a 4 filas. Cada fila mira entre los huecos de la de delante, los altos van a los lados, y las diferencias de tamaño se reducen a la mitad para que los grandes no tapen. Los fondos son SVG dibujados aquí (`RaidScene.tsx`).
 - **Espacio:** las imágenes viejas no se borran. Si la base de datos crece demasiado, se pueden limpiar las que no use nadie.
 

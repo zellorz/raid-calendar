@@ -61,6 +61,8 @@ export const formatFight = (seconds: number) =>
 /** A raid counts as finished five hours after it starts. */
 export const isOver = (startsAt: string) => Date.now() > Date.parse(startsAt) + 5 * 60 * 60 * 1000
 
+export const hasStarted = (startsAt: string) => Date.now() > Date.parse(startsAt)
+
 /** What people type as a time: "21:30", "21.30", "2130" and "21" are all fine. Null if it is not. */
 export function parseTime(text: string): string | null {
   const match = text.trim().match(/^(\d{1,2}?)[:.h]?(\d{2})?$/i)
@@ -69,3 +71,15 @@ export function parseTime(text: string): string | null {
   if (hours > 23 || minutes > 59) return null
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 }
+
+/** Days chosen in a week, each with its time. */
+export type Dates = Record<string, string>
+
+/** When most raids start, to not have to type it. */
+export const USUAL_TIME = '22:00'
+
+/** At 01:00 we are still in the night of the day before, like in the calendar. */
+export const isLateTime = (time: string) => time < '05:00'
+
+export const toDateTimes = (dates: Dates): string[] =>
+  Object.entries(dates).map(([day, time]) => `${isLateTime(time) ? addDays(day, 1) : day}T${time}`)

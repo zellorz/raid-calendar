@@ -19,6 +19,15 @@ def week_start_of(moment: datetime) -> date:
     return shifted.date() - timedelta(days=(shifted.weekday() - RESET_WEEKDAY) % 7)
 
 
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def is_past_week(moment: datetime) -> bool:
+    """The reset has come since then: the save is gone, and that week is history."""
+    return week_start_of(moment) < week_start_of(utc_now())
+
+
 def week_bounds(week: date) -> tuple[datetime, datetime]:
     """Return the first moment of the week and the first moment of the next one."""
     start = datetime.combine(week, RESET_TIME)
