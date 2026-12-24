@@ -73,6 +73,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Tanks', 'Apartad al boss de quien vaya hacia él, para ganar tiempo.'],
       ['Vida compartida', 'Da igual a cuál peguéis. Id al que quede más cómodo.'],
     ],
+    guide: 'barrow-deeps/ravus/',
   },
   'Elder Tangleclaw': {
     id: 3486,
@@ -118,6 +119,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Inexorable Advance', 'Se teletransporta con sus copias y deja charcos. Salid de ellos y no peguéis a las copias.'],
       ['Time Stop', 'Os para a todos unos segundos. Llegad con la vida alta.'],
     ],
+    guide: 'barrow-deeps/dellynar/',
   },
   'Sonya Darkhallow': {
     id: 3490,
@@ -132,6 +134,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Avatar of Vengeance', 'Aparece tras el último salto. Todo el daño ahí: si cae, ella queda aturdida.'],
       ['Al terminar', 'Si la resucitáis y habláis con ella, se abre el camino a Umbrinoth.'],
     ],
+    guide: 'barrow-deeps/sonya/',
   },
   Umbrinoth: {
     id: 3488,
@@ -147,6 +150,7 @@ export const BOSSES: Record<string, BossInfo> = {
       ['Rain of Chaos', 'Fuego en una zona. Salid sin dejar de pegar.'],
       ['Al 20 %', 'Olvidad los adds y todo a él. Tiene enrage.'],
     ],
+    guide: 'barrow-deeps/umbrinoth/',
   },
 
   // Hyjal Summit
