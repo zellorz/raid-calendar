@@ -188,3 +188,4 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - Histórico del grupo y asistencia, si la app se usa a largo plazo.
 - Bot de Telegram.
 - Specs: hablarlo antes con el grupo.
+- **Varias raids ganan a la misma hora**, porque la gente vota lo mismo en todas. Dos ideas del grupo, sin decidir: dar prioridad (10, 20, 40: si empatan, la de 20 pasa a su segunda opción) o votar solo días, sin decir qué raid, y elegirla después.

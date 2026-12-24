@@ -7,6 +7,7 @@ import ContinueDialog from '../components/ContinueDialog'
 import FinishButton from '../components/FinishButton'
 import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
+import RaidDates from '../components/RaidDates'
 import RaidForm from '../components/RaidForm'
 import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
@@ -18,6 +19,7 @@ import type { AppData } from '../lib/context'
 import { formatDuration, formatWhen, hasStarted, isOver, toLocalInput } from '../lib/dates'
 import {
   CLASSES,
+  INSTANCE_BORDER,
   INSTANCE_TEXT,
   ROLES,
   ROLE_LABEL,
@@ -45,11 +47,6 @@ export default function RaidView({ raid, data }: Props) {
   const isClosed = raid.is_closed
   const isPastWeek = hasStarted(week.ends_at)
   const creator = players.find((player) => player.id === raid.created_by_id)
-  const group = week.raids.filter((other) => other.id !== raid.id && other.instance === raid.instance)
-  const followings = group.filter((other) => other.continues_id === raid.id && wasDone(other))
-  const others = group.filter(
-    (other) => !wasDone(other) && !other.was_skipped && !isOver(other.starts_at),
-  )
   const [isEditing, setIsEditing] = useState(false)
   const { busy, error, run } = useAction()
 
@@ -67,11 +64,21 @@ export default function RaidView({ raid, data }: Props) {
           <Link to={`/?semana=${raid.week}`} className="text-accent underline">
             Volver a la semana
           </Link>
-          <h1
-            className={`mt-3 font-display text-4xl leading-none font-bold sm:text-5xl ${INSTANCE_TEXT[raid.instance]}`}
-          >
-            {raidTitle(raid, instance)}
-          </h1>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1
+              className={`font-display text-4xl leading-none font-bold sm:text-5xl ${INSTANCE_TEXT[raid.instance]}`}
+            >
+              {raidTitle(raid, instance)}
+            </h1>
+            {wasDone(raid) ? (
+              <span className={`${tag} ${INSTANCE_BORDER[raid.instance]}`}>Hecha</span>
+            ) : (
+              !over &&
+              !raid.was_skipped && (
+                <span className={`${tag} border-accent bg-accent text-ground`}>En votación</span>
+              )
+            )}
+          </div>
           <p className="mt-2 text-soft first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
@@ -112,30 +119,7 @@ export default function RaidView({ raid, data }: Props) {
       {raid.notes && (
         <p className="max-w-prose wrap-anywhere whitespace-pre-line text-soft">{raid.notes}</p>
       )}
-      {(raid.continues_id || followings.length > 0 || others.length > 0) && (
-        <p className="flex flex-wrap gap-x-6">
-          {raid.continues_id && (
-            <Link to={`/raid/${raid.continues_id}`} className="text-accent underline">
-              Ver la parte {raid.part - 1}
-            </Link>
-          )}
-          {followings.map((other) => (
-            <Link key={other.id} to={`/raid/${other.id}`} className="text-accent underline">
-              Ver la parte {other.part}
-            </Link>
-          ))}
-          {others.length > 0 && (
-            <span className="flex flex-wrap gap-x-4 text-soft">
-              {wasDone(raid) ? 'Para seguir:' : 'Otras fechas:'}
-              {others.map((other) => (
-                <Link key={other.id} to={`/raid/${other.id}`} className="text-accent underline">
-                  {formatWhen(other.starts_at, meta.timezone)}
-                </Link>
-              ))}
-            </span>
-          )}
-        </p>
-      )}
+      <RaidDates raid={raid} data={data} />
 
       <GroupPhoto raid={raid} players={players} />
 
@@ -184,6 +168,7 @@ export default function RaidView({ raid, data }: Props) {
   )
 }
 
+const tag = 'rounded-sm border-2 px-2.5 py-0.5 font-semibold'
 const panel = 'rounded bg-panel p-5 sm:p-6'
 const heading = 'font-display text-3xl leading-none font-semibold'
 
@@ -208,14 +193,16 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
 
   return (
     <section className={panel}>
-      <div className="mb-2 flex items-baseline justify-between gap-4">
-        <h2 className={heading}>Bosses</h2>
-        <Link to={`/guia/${raidSlug(raid.instance)}`} className="mr-auto text-accent underline">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h2 className={heading}>
+          Bosses <span className="text-soft">{dead}/{instance.bosses.length}</span>
+        </h2>
+        <Link
+          to={`/guia/${raidSlug(raid.instance)}`}
+          className="flex min-h-11 items-center rounded border border-edge px-4 transition-colors hover:bg-raised"
+        >
           Ver la guía
         </Link>
-        <strong className="font-display text-3xl leading-none">
-          {dead}/{instance.bosses.length}
-        </strong>
       </div>
       {raid.log_seconds !== null && (
         <p className="mb-1 font-semibold">

@@ -138,6 +138,23 @@ export const deadBosses = (raid: Raid) => new Set([...raid.earlier_kills, ...rai
 export const wasDone = (raid: Raid) =>
   raid.kills.length > 0 || raid.log_urls.length > 0 || raid.loot.length > 0
 
+/** A date to vote for, still to come, that this person has not answered. */
+export const needsAnswer = (raid: Raid, me: Player, sheets: Map<number, SheetSummary>) =>
+  !wasDone(raid) &&
+  !raid.was_skipped &&
+  !isOver(raid.starts_at) &&
+  raidCharacters(me, sheets).length > 0 &&
+  !raid.signups.some((signup) => signup.player_id === me.id)
+
+/** How a raid looks among the others of its week: done, winning, or only one more date. */
+export function raidLook(raid: Raid, isBest: boolean): string {
+  if (wasDone(raid)) return `border-2 ${INSTANCE_BORDER[raid.instance]} hover:bg-raised`
+  if (isOver(raid.starts_at)) return 'border border-dashed border-edge text-muted hover:bg-raised'
+  return isBest
+    ? `${INSTANCE_BG[raid.instance]} text-ground hover:brightness-110`
+    : `${INSTANCE_TINT[raid.instance]} text-ink hover:brightness-130`
+}
+
 /** A save matters only when it comes from another raid, not from this one or its earlier parts. */
 export const hasOtherSave = (raid: Raid, saves: Save[], character: Character) =>
   raid.kills.length === 0 &&
@@ -155,8 +172,9 @@ export function bestOptions(raids: Raid[], players: Player[]): Set<number> {
     })
   const most = Math.max(...votes.map((vote) => vote.points))
   const best = votes.filter((vote) => vote.points === most)
-  // With one date, or all the same, nobody is winning
-  return new Set(most > 0 && best.length < votes.length ? best.map((vote) => vote.id) : [])
+  // With all the same, nobody is winning. With only one date there is nothing to choose
+  const isDecided = votes.length === 1 || (most > 0 && best.length < votes.length)
+  return new Set(isDecided ? best.map((vote) => vote.id) : [])
 }
 
 export const raidTitle = (raid: Raid, instance: Instance) =>

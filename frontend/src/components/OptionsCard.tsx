@@ -8,6 +8,7 @@ import {
   deadBosses,
   getRoster,
   hasOtherSave,
+  needsAnswer,
   raidCharacters,
   raidTitle,
   type Member,
@@ -19,6 +20,7 @@ import AnswerButtons from './AnswerButtons'
 import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
 import FinishButton from './FinishButton'
+import PendingDot from './PendingDot'
 import RaidBand from './RaidBand'
 import RoleIcon from './RoleIcon'
 import SignupPanel from './SignupPanel'
@@ -71,7 +73,6 @@ export default function OptionsCard({ raids, data }: Props) {
       />
       {open.length > 0 && character && (
         <div className="flex flex-col gap-3">
-          <p className="text-soft">Di qué fechas te van bien y cuáles no.</p>
           <div className="flex items-center gap-3">
             <CharacterFace
               characterId={character.id}
@@ -142,6 +143,7 @@ type RowProps = {
 function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
   const { me, players, instances, refresh } = data
   const { busy, error, run } = useAction()
+  const sheets = useContext(SheetsContext)
   const roster = getRoster(raid, players)
   const over = isOver(raid.starts_at)
   const mine = raid.signups.find((signup) => signup.player_id === me.id)
@@ -168,7 +170,10 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
         <span className="block font-display text-xl leading-tight font-semibold capitalize group-hover:underline">
           {formatDate(day, { weekday: 'short' })} {formatDate(day, { day: 'numeric' })}
         </span>
-        <span className="text-soft">{formatTime(raid.starts_at, timezone)}</span>
+        <span className="flex items-center gap-1.5 text-soft">
+          {formatTime(raid.starts_at, timezone)}
+          {needsAnswer(raid, me, sheets.byId) && <PendingDot />}
+        </span>
       </Link>
       <div className="min-w-28 grow basis-0 leading-tight">
         <p className="flex flex-wrap items-baseline gap-x-2">

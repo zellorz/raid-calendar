@@ -1,20 +1,21 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { ANSWERS } from '../lib/answers'
 import type { AppData } from '../lib/context'
 import { addDays, dayIndex, formatDate, formatTime, isOver, toLocalInput } from '../lib/dates'
 import {
-  INSTANCE_BG,
-  INSTANCE_BORDER,
   INSTANCE_TEXT,
-  INSTANCE_TINT,
   bestOptions,
   deadBosses,
   getRoster,
+  needsAnswer,
+  raidLook,
   wasDone,
 } from '../lib/roster'
+import { SheetsContext } from '../lib/sheetsContext'
 import type { Instance, InstanceSlug, Raid } from '../lib/types'
 import { useNow } from '../lib/useNow'
 import { AnswerIcon } from './AnswerButtons'
+import PendingDot from './PendingDot'
 import { Link } from './ui'
 
 type Props = { data: AppData; onCreate: (day: string, instance: InstanceSlug) => void }
@@ -54,7 +55,6 @@ export default function WeekBoard({ data, onCreate }: Props) {
       {meta.instances.map((instance) => {
         const raids = shown.filter((raid) => raid.instance === instance.slug)
         const best = bestOptions(raids, players)
-        const open = raids.filter((raid) => !wasDone(raid) && !isOver(raid.starts_at))
         return (
           <div key={instance.slug} className={columns}>
             <h2 className="col-span-full flex items-baseline gap-x-2 leading-tight md:col-span-1 md:flex-col md:justify-center">
@@ -81,8 +81,7 @@ export default function WeekBoard({ data, onCreate }: Props) {
                       raid={raid}
                       instance={instance}
                       day={day}
-                      // With only one date there is nothing to choose: it is the one
-                      isBest={best.has(raid.id) || (open.length === 1 && open[0] === raid)}
+                      isBest={best.has(raid.id)}
                       data={data}
                     />
                   ))}
@@ -111,33 +110,26 @@ type CellProps = { raid: Raid; instance: Instance; day: string; isBest: boolean;
 function Cell({ raid, instance, day, isBest, data }: CellProps) {
   const { meta, me, players } = data
   const { slug } = instance
+  const sheets = useContext(SheetsContext)
   const { count } = getRoster(raid, players)
   const done = wasDone(raid)
   const over = isOver(raid.starts_at)
   const mine = raid.signups.find((signup) => signup.player_id === me.id)
   const isLate = toLocalInput(raid.starts_at, meta.timezone).slice(0, 10) !== day
 
-  let look = `${INSTANCE_TINT[slug]} text-ink hover:brightness-130`
   let summary: ReactNode = (
     <>
       {count}
       <span className="max-md:hidden"> de {instance.size}</span>
     </>
   )
-  if (done) {
-    look = `border-2 ${INSTANCE_BORDER[slug]} hover:bg-raised`
-    summary = `${deadBosses(raid).size}/${instance.bosses.length}`
-  } else if (over) {
-    look = 'border border-dashed border-edge text-muted hover:bg-raised'
-    summary = '¿Log?'
-  } else if (isBest) {
-    look = `${INSTANCE_BG[slug]} text-ground hover:brightness-110`
-  }
+  if (done) summary = `${deadBosses(raid).size}/${instance.bosses.length}`
+  else if (over) summary = '¿Log?'
 
   return (
     <Link
       to={`/raid/${raid.id}`}
-      className={`flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${look}`}
+      className={`relative flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${raidLook(raid, isBest)}`}
     >
       <span className="flex w-full justify-between gap-1 max-md:justify-center max-md:text-sm">
         {done ? (
@@ -155,6 +147,10 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
           </span>
         )}
       </span>
+      {needsAnswer(raid, me, sheets.byId) && (
+        // Over a solid color, yellow needs an edge
+        <PendingDot className="absolute top-1 right-1 ring-2 ring-ground max-md:-top-1 max-md:-right-1 md:top-2.5 md:right-2.5" />
+      )}
       <strong className="mt-auto font-display text-xl leading-tight font-semibold">
         <span className="sr-only">{done ? 'Bosses: ' : over ? '' : 'Van: '}</span>
         {summary}
