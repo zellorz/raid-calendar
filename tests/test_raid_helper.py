@@ -425,3 +425,20 @@ def test_retired_dates_leave_discord_and_can_come_back(client, admin, db, discor
     client.post(f"/api/raids/{other['id']}/restore", headers=admin)
     raid_helper.sync_upcoming(db)
     assert discord.channel_names("40") == ["vie-25-dic-21h30", "sab-26-dic-21h30"]
+
+
+def test_the_title_fits_in_big_letters(client, db, discord, raid):
+    """More than 19 characters and Raid-Helper writes it with normal letters."""
+    body = {"dates": ["2099-12-27T21:30"], "bosses": ["Chillhowl"]}
+    client.post(f"{raid.url}/continue", json=body)
+    raid_helper.sync_upcoming(db)
+    titles = [event["title"] for event in discord.events.values()]
+    assert "Barrow Deeps part 2" in titles
+    assert max(map(len, titles)) <= 19
+
+
+def test_no_from_someone_without_discord(client, discord, raid, make_player):
+    player, _ = make_player("Laia")
+    client.put(f"{raid.url}/signups/{player['id']}", json={"status": "no"})
+    raid()
+    assert discord.names() == {"Laia": ("Absence", None)}

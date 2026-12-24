@@ -201,10 +201,11 @@ def to_spec(
 
 
 def describe(raid: Raid) -> dict[str, str]:
-    """Title and text of the event."""
+    """Title and text of the event. Up to 19 characters, Raid-Helper writes the title with big
+    letters: "Barrow Deeps part 2" is just that, so no comma and in English."""
     title = INSTANCES[raid.instance].name
     if part := len(raid.earlier_parts()):
-        title += f", parte {part + 1}"
+        title += f" part {part + 1}"
     link = f"{settings.site_url}/raid/{raid.id}" if settings.site_url else ""
     return {"title": title, "description": "\n\n".join(filter(None, [raid.notes, link]))}
 
@@ -460,7 +461,7 @@ def sync_without_discord(db: Session, raid: Raid, now: datetime, present: set[st
     wanted: dict[tuple[str, int], tuple[str, str, str | None]] = {}
     signups = db.scalars(select(Signup).where(Signup.raid_id == raid.id))
     for signup in signups:
-        if signup.player.discord_id is None and signup.status != SignupStatus.NO:
+        if signup.player.discord_id is None:
             wanted["player", signup.player_id] = place(db, signup, signup.player.name)
     for guest in raid.guests:
         wanted["guest", guest.id] = (guest.name, *to_spec(guest.wow_class, guest.role))

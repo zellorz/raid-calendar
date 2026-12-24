@@ -413,20 +413,26 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             </ul>
           </div>
         ))}
-        {roster.maybe.length > 0 && (
-          <div>
-            <h3 className="text-muted">Quizá</h3>
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              {roster.maybe.map((member) => (
-                <ClassName
-                  key={member.key}
-                  name={member.name}
-                  wowClass={member.wowClass}
-                  characterId={member.characterId}
-                />
-              ))}
-            </p>
-          </div>
+        {[
+          { title: 'Quizá', members: roster.maybe },
+          { title: 'No van', members: over ? [] : roster.absent },
+        ].map(
+          ({ title, members }) =>
+            members.length > 0 && (
+              <div key={title}>
+                <h3 className="text-muted">{title}</h3>
+                <p className="flex flex-wrap gap-x-4 gap-y-1">
+                  {members.map((member) => (
+                    <ClassName
+                      key={member.key}
+                      name={member.name}
+                      wowClass={member.wowClass}
+                      characterId={member.characterId}
+                    />
+                  ))}
+                </p>
+              </div>
+            ),
         )}
         {camePreviously.length > 0 && (
           <div>

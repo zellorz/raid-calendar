@@ -15,13 +15,14 @@ import {
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Raid, Status } from '../lib/types'
 import { useAction } from '../lib/useAction'
+import AnswerButtons from './AnswerButtons'
 import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
 import FinishButton from './FinishButton'
 import RaidBand from './RaidBand'
 import RoleIcon from './RoleIcon'
 import SignupPanel from './SignupPanel'
-import { Button, ErrorText, Link, fieldClass } from './ui'
+import { ErrorText, Link, fieldClass } from './ui'
 
 type Props = { raids: Raid[]; data: AppData }
 
@@ -70,7 +71,7 @@ export default function OptionsCard({ raids, data }: Props) {
       />
       {open.length > 0 && character && (
         <div className="flex flex-col gap-3">
-          <p className="text-soft">Marca todas las fechas que te vayan bien.</p>
+          <p className="text-soft">Di qué fechas te van bien y cuáles no.</p>
           <div className="flex items-center gap-3">
             <CharacterFace
               characterId={character.id}
@@ -153,7 +154,10 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
       else {
         // Someone who had changed their role for this date keeps it
         const role = mine?.character_id === character!.id ? (mine.role ?? undefined) : undefined
-        await api.setSignup(raid.id, me.id, { status, character_id: character!.id, role })
+        await api.setSignup(raid.id, me.id, {
+          status,
+          ...(status !== 'no' && { character_id: character!.id, role }),
+        })
       }
       await refresh()
     })
@@ -171,7 +175,8 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
           <strong className={`font-display text-2xl leading-none ${isBest ? 'text-accent' : ''}`}>
             {roster.count} de {instances.get(raid.instance)!.size}
           </strong>
-          {roster.maybe.length > 0 && <span className="text-soft">+{roster.maybe.length} quizá</span>}
+          {roster.maybe.length > 0 && <span className="text-soft">{roster.maybe.length} quizá</span>}
+          {roster.absent.length > 0 && <span className="text-soft">{roster.absent.length} no</span>}
           {isBest && <span className="font-semibold text-accent">Va ganando</span>}
         </p>
         <p className="mt-1.5 flex gap-x-3.5 text-soft">
@@ -193,28 +198,21 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
         </Link>
       ) : (
         character && (
-          <div className="flex gap-2 max-sm:w-full max-sm:*:grow">
-            {(['yes', 'maybe'] as const).map((status) => (
-              <Button
-                key={status}
-                variant={mine?.status === status ? 'selected' : 'secondary'}
-                aria-pressed={mine?.status === status}
-                aria-label={`${status === 'yes' ? 'Voy' : 'Quizá'} el ${longDay}`}
-                disabled={busy}
-                onClick={() => answer(status)}
-              >
-                {status === 'yes' ? 'Voy' : 'Quizá'}
-              </Button>
-            ))}
-          </div>
+          <AnswerButtons
+            value={mine?.status}
+            disabled={busy}
+            about={`el ${longDay}`}
+            onChoose={answer}
+          />
         )
       )}
-      {roster.count + roster.maybe.length > 0 && (
+      {roster.count + roster.maybe.length + roster.absent.length > 0 && (
         <details className="w-full">
-          <summary className="w-fit cursor-pointer text-soft hover:text-ink">Quién va</summary>
+          <summary className="w-fit cursor-pointer text-soft hover:text-ink">Respuestas</summary>
           <div className="mt-2 flex flex-col gap-1">
             <Names members={roster.groups.flatMap((group) => group.members)} />
-            {roster.maybe.length > 0 && <Names label="Quizá:" members={roster.maybe} />}
+            <Names label="Quizá:" members={roster.maybe} />
+            <Names label="No van:" members={roster.absent} />
           </div>
         </details>
       )}

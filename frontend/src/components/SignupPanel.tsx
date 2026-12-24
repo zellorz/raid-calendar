@@ -1,9 +1,11 @@
 import { useContext, useState } from 'react'
+import { ANSWERS } from '../lib/answers'
 import { api } from '../lib/api'
 import { ROLES, ROLE_LABEL, activeCharacters, hasOtherSave, raidCharacters } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Player, Raid, Role, Save, Status } from '../lib/types'
 import { useAction } from '../lib/useAction'
+import AnswerButtons, { AnswerIcon } from './AnswerButtons'
 import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
 import RoleIcon from './RoleIcon'
@@ -18,18 +20,19 @@ type Props = {
 }
 
 /** The answer of the person using this browser. Before answering, their characters, each one with its
- * buttons; afterwards only the answer, with the rest behind "Editar". Whoever can't come says
- * nothing. A "no" can still arrive from Discord, and here it is the same as not answering. */
+ * buttons; afterwards only the answer, with the rest behind "Editar". A "no" is of the person, not of
+ * a character. */
 export default function SignupPanel({ raid, me, saves, onChange, large = false }: Props) {
   const { busy, error, run } = useAction()
   const [isEditing, setIsEditing] = useState(false)
   const sheets = useContext(SheetsContext)
   const characters = raidCharacters(me, sheets.byId)
-  const signup = raid.signups.find((s) => s.player_id === me.id && s.status !== 'no')
+  const signup = raid.signups.find((s) => s.player_id === me.id)
   const signed = activeCharacters(me).find((c) => c.id === signup?.character_id)
 
   const hasSave = (character: Character) => hasOtherSave(raid, saves, character)
   const free = characters.find((c) => !hasSave(c))
+  const hasOne = characters.length === 1
 
   if (characters.length === 0 && activeCharacters(me).length > 0) {
     return (
@@ -61,8 +64,14 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
       setIsEditing(false)
     })
 
-  const send = (status: Status, character: Character, role?: Role) =>
-    change(() => api.setSignup(raid.id, me.id, { status, character_id: character.id, role }))
+  const send = (status: Status, character?: Character, role?: Role) =>
+    change(() =>
+      api.setSignup(
+        raid.id,
+        me.id,
+        status === 'no' ? { status } : { status, character_id: character?.id, role },
+      ),
+    )
 
   const warning = signup?.status === 'yes' && signed && hasSave(signed) && (
     <p className="text-accent">
@@ -71,31 +80,35 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
     </p>
   )
 
-  if (signup && signed && !isEditing) {
-    const answer = ANSWER[signup.status === 'yes' ? 'yes' : 'maybe']
+  if (signup && (signed || signup.status === 'no') && !isEditing) {
+    const answer = ANSWERS[signup.status]
     return (
       <div className="flex flex-col gap-3">
         <div
           className={`flex items-center gap-3 rounded border-l-4 bg-raised py-2.5 pr-3 pl-3.5 ${answer.border}`}
         >
-          <CharacterFace
-            characterId={signed.id}
-            wowClass={signed.wow_class}
-            className={large ? 'size-14' : 'size-11'}
-          />
+          {signed ? (
+            <CharacterFace
+              characterId={signed.id}
+              wowClass={signed.wow_class}
+              className={large ? 'size-14' : 'size-11'}
+            />
+          ) : (
+            <AnswerIcon status="no" className="size-6 text-no" />
+          )}
           <div className="min-w-0 grow leading-tight">
-            <p className={`font-semibold ${answer.text}`}>
-              {answer.label}
-            </p>
-            <p className="flex flex-wrap items-center gap-x-3">
-              <ClassName
-                name={signed.name}
-                wowClass={signed.wow_class}
-                hasLink={false}
-                className="font-semibold"
-              />
-              <RoleName role={signup.role ?? signed.role} />
-            </p>
+            <p className={`font-semibold ${answer.text}`}>{answer.label}</p>
+            {signed && (
+              <p className="flex flex-wrap items-center gap-x-3">
+                <ClassName
+                  name={signed.name}
+                  wowClass={signed.wow_class}
+                  hasLink={false}
+                  className="font-semibold"
+                />
+                <RoleName role={signup.role ?? signed.role} />
+              </p>
+            )}
           </div>
           <Button onClick={() => setIsEditing(true)}>Editar</Button>
         </div>
@@ -131,31 +144,29 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
                   {hasSave(character) && <span className="text-accent">, con save</span>}
                 </p>
               </div>
-              <div className="flex gap-2 max-sm:w-full max-sm:*:grow">
-                {(['yes', 'maybe'] as const).map((status) => (
-                  <Button
-                    key={status}
-                    // Yellow is for what to do next, so once answered only the choice stands out
-                    variant={
-                      answer?.status === status
-                        ? 'selected'
-                        : status === 'yes' && !signup
-                          ? 'primary'
-                          : 'secondary'
-                    }
-                    aria-pressed={answer?.status === status}
-                    aria-label={`${status === 'yes' ? 'Voy' : 'Quizá'} con ${character.name}`}
-                    disabled={busy}
-                    onClick={() => send(status, character, answer?.role ?? undefined)}
-                  >
-                    {status === 'yes' ? 'Voy' : 'Quizá'}
-                  </Button>
-                ))}
-              </div>
+              <AnswerButtons
+                value={answer?.status ?? (hasOne && signup?.status === 'no' ? 'no' : undefined)}
+                options={hasOne ? undefined : ['yes', 'maybe']}
+                disabled={busy}
+                about={`con ${character.name}`}
+                onChoose={(status) => send(status, character, answer?.role ?? undefined)}
+              />
             </li>
           )
         })}
       </ul>
+      {!hasOne && (
+        <div className="flex items-center justify-between gap-3 pr-2.5 pl-1">
+          <span className="text-soft">No puedo con ninguno</span>
+          <AnswerButtons
+            value={signup?.status === 'no' ? 'no' : undefined}
+            options={['no']}
+            disabled={busy}
+            about="con ninguno"
+            onChoose={(status) => send(status)}
+          />
+        </div>
+      )}
       {signup && (
         <div className="flex flex-wrap items-center gap-2">
           {signed && (
@@ -181,7 +192,7 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
             disabled={busy}
             onClick={() => change(() => api.deleteSignup(raid.id, me.id))}
           >
-            Quitarme
+            Quitar mi respuesta
           </Button>
           {isEditing && (
             <Button className="ml-auto" onClick={() => setIsEditing(false)}>
@@ -194,11 +205,6 @@ export default function SignupPanel({ raid, me, saves, onChange, large = false }
       <ErrorText>{error}</ErrorText>
     </div>
   )
-}
-
-const ANSWER = {
-  yes: { label: 'Apuntado', text: 'text-[#3ddc3d]', border: 'border-[#3ddc3d]' },
-  maybe: { label: 'Quizá vengas', text: 'text-accent', border: 'border-accent' },
 }
 
 function RoleName({ role }: { role: Role }) {

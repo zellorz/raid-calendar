@@ -39,6 +39,18 @@ export const INSTANCE_TEXT: Record<InstanceSlug, string> = {
   onyxias_lair: 'text-onyxia',
 }
 
+// For the dates that are not winning
+export const INSTANCE_TINT: Record<InstanceSlug, string> = {
+  barrow_deeps: 'bg-barrow/18',
+  hyjal_summit: 'bg-hyjal/18',
+  onyxias_lair: 'bg-onyxia/18',
+}
+export const INSTANCE_BORDER: Record<InstanceSlug, string> = {
+  barrow_deeps: 'border-barrow',
+  hyjal_summit: 'border-hyjal',
+  onyxias_lair: 'border-onyxia',
+}
+
 const MAX_LEVEL = 60
 
 export const activeCharacters = (player: Player) => player.characters.filter((c) => !c.is_archived)
@@ -79,7 +91,8 @@ export function getRoster(raid: Raid, players: Player[]) {
         const character = characters.get(signup.character_id ?? 0)
         return {
           key: `p${signup.player_id}`,
-          name: character?.name ?? '?',
+          // Whoever is not coming does it with no character
+          name: character?.name ?? players.find((p) => p.id === signup.player_id)?.name ?? '?',
           wowClass: character?.wow_class,
           playerId: signup.player_id,
           characterId: signup.character_id ?? undefined,
@@ -107,6 +120,7 @@ export function getRoster(raid: Raid, players: Player[]) {
     groups: groups.filter((group) => group.members.length > 0 || MAIN_ROLES.includes(group.role)),
     count: groups.reduce((total, group) => total + group.members.length, 0),
     maybe: membersOf(() => true, 'maybe'),
+    absent: membersOf(() => true, 'no'),
   }
 }
 
@@ -130,13 +144,14 @@ export const hasOtherSave = (raid: Raid, saves: Save[], character: Character) =>
   !raid.earlier_character_ids.includes(character.id) &&
   findSave(saves, character.id, raid.instance) !== undefined
 
-/** IDs of the dates with more people, among the ones still to come. "Maybe" breaks a tie. */
+/** IDs of the dates with more people, among the ones still to come. A tie goes to the one with
+ * more "maybe", and then to the one with fewer "no". */
 export function bestOptions(raids: Raid[], players: Player[]): Set<number> {
   const votes = raids
     .filter((raid) => !isOver(raid.starts_at) && !wasDone(raid) && !raid.was_skipped)
     .map((raid) => {
-      const { count, maybe } = getRoster(raid, players)
-      return { id: raid.id, points: count * 1000 + maybe.length }
+      const { count, maybe, absent } = getRoster(raid, players)
+      return { id: raid.id, points: count * 10_000 + maybe.length * 100 - absent.length }
     })
   const most = Math.max(...votes.map((vote) => vote.points))
   const best = votes.filter((vote) => vote.points === most)
