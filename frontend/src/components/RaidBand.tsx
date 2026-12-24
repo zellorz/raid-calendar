@@ -14,13 +14,13 @@ export default function RaidBand({ instance, title, aside, children }: Props) {
       <div className="absolute inset-0 bg-linear-to-t from-panel via-panel/60 to-transparent" />
       <div className="relative">
         <h2
-          className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[instance]}`}
+          className={`font-display text-2xl leading-none font-semibold @md:text-3xl ${INSTANCE_TEXT[instance]}`}
         >
           {title}
         </h2>
         {children}
       </div>
-      <strong className="relative font-display text-3xl leading-none whitespace-nowrap">{aside}</strong>
+      <strong className="relative font-display text-2xl leading-none @md:text-3xl whitespace-nowrap">{aside}</strong>
     </div>
   )
 }

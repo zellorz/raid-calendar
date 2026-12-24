@@ -37,7 +37,7 @@ export default function AnswerButtons({
   options = ['yes', 'maybe', 'no'],
 }: Props) {
   return (
-    <div className="flex gap-1.5">
+    <div className="flex gap-1 @md:gap-1.5">
       {options.map((status) => {
         const { label, text, on } = ANSWERS[status]
         return (
@@ -48,7 +48,7 @@ export default function AnswerButtons({
             aria-label={`${label} ${about}`}
             disabled={disabled}
             onClick={() => onChoose(status)}
-            className={`group relative flex size-11 items-center justify-center rounded border transition-colors disabled:opacity-60 ${
+            className={`group relative flex size-11 items-center pointer-fine:size-10 justify-center rounded border transition-colors disabled:opacity-60 ${
               value === status ? on : `border-edge hover:bg-raised ${text}`
             }`}
           >

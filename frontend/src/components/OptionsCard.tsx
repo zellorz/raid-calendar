@@ -59,7 +59,7 @@ export default function OptionsCard({ raids, data }: Props) {
   }
 
   return (
-    <article className="flex flex-col gap-4 overflow-hidden rounded bg-panel p-5 sm:p-6">
+    <article className="@container flex flex-col gap-4 overflow-hidden rounded bg-panel p-5 sm:p-6">
       <RaidBand
         instance={next.instance}
         title={raidTitle(next, instance)}
@@ -163,21 +163,21 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
     })
 
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 py-3.5 last:pb-0">
-      <Link to={`/raid/${raid.id}`} className="group w-20 shrink-0 leading-tight">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3.5 @md:gap-x-4 last:pb-0">
+      <Link to={`/raid/${raid.id}`} className="group w-16 shrink-0 leading-tight @md:w-20">
         <span className="block font-display text-xl leading-tight font-semibold capitalize group-hover:underline">
           {formatDate(day, { weekday: 'short' })} {formatDate(day, { day: 'numeric' })}
         </span>
         <span className="text-soft">{formatTime(raid.starts_at, timezone)}</span>
       </Link>
-      <div className="min-w-36 grow basis-0 leading-tight">
+      <div className="min-w-28 grow basis-0 leading-tight">
         <p className="flex flex-wrap items-baseline gap-x-2">
           <strong className={`font-display text-2xl leading-none ${isBest ? 'text-accent' : ''}`}>
             {roster.count} de {instances.get(raid.instance)!.size}
           </strong>
           {roster.maybe.length > 0 && <span className="text-soft">{roster.maybe.length} quizá</span>}
           {roster.absent.length > 0 && <span className="text-soft">{roster.absent.length} no</span>}
-          {isBest && <span className="font-semibold text-accent">Va ganando</span>}
+          {isBest && <span className="font-semibold text-accent">Favorita</span>}
         </p>
         <p className="mt-1.5 flex gap-x-3.5 text-soft">
           {roster.groups.map(

@@ -52,7 +52,7 @@ export default function WeekView({ data }: { data: AppData }) {
         <p className="text-soft">No hay raids esta semana. Toca el + de un día para proponer la primera.</p>
       )}
       {undecided.length > 0 && (
-        <section aria-label="Raids por decidir" className="grid items-start gap-6 lg:grid-cols-2">
+        <section aria-label="Raids por decidir" className={cards(undecided.length)}>
           {undecided.map((raids) =>
             raids.length > 1 ? (
               <OptionsCard key={raids[0].instance} raids={raids} data={data} />
@@ -67,7 +67,7 @@ export default function WeekView({ data }: { data: AppData }) {
           <h2 id="done" className="mb-4 font-display text-3xl leading-none font-semibold">
             Raids hechas
           </h2>
-          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className={cards(done.length)}>
             {done.map((raid) => (
               <DoneCard key={raid.id} raid={raid} data={data} />
             ))}
@@ -88,11 +88,18 @@ export default function WeekView({ data }: { data: AppData }) {
   )
 }
 
+/** The three raids in one row. Without room for that, the third one goes right under the first. */
+function cards(count: number): string {
+  const three =
+    'xl:grid-cols-3 lg:max-xl:grid-rows-[auto_1fr] lg:max-xl:[&>:nth-child(2)]:row-span-2'
+  return `grid items-start gap-6 lg:grid-cols-2 ${count === 3 ? three : count > 3 ? 'xl:grid-cols-3' : ''}`
+}
+
 const rosterRow = 'flex gap-x-4 py-2 first:pt-0 last:pb-0 max-sm:flex-col'
 const rosterTitle =
   'flex w-28 shrink-0 items-center gap-1.5 self-start py-1 font-display text-xl leading-6 font-semibold'
 const rosterNames =
-  'grid min-w-0 grow grid-cols-2 gap-x-4 *:min-h-8 max-sm:text-[0.9375rem]'
+  'grid min-w-0 grow gap-x-4 *:min-h-8 max-sm:grid-cols-2 max-sm:text-[0.9375rem] @md:grid-cols-2'
 
 /** A raid with only one date, so there is room for who goes. */
 function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
@@ -102,7 +109,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
   const over = isOver(raid.starts_at)
 
   return (
-    <article className="flex flex-col gap-5 overflow-hidden rounded bg-panel p-5 sm:p-6">
+    <article className="@container flex flex-col gap-5 overflow-hidden rounded bg-panel p-5 sm:p-6">
       <RaidBand
         instance={raid.instance}
         title={

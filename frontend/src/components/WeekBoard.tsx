@@ -55,7 +55,6 @@ export default function WeekBoard({ data, onCreate }: Props) {
         const raids = shown.filter((raid) => raid.instance === instance.slug)
         const best = bestOptions(raids, players)
         const open = raids.filter((raid) => !wasDone(raid) && !isOver(raid.starts_at))
-        const part = open[0]?.part ?? 1
         return (
           <div key={instance.slug} className={columns}>
             <h2 className="col-span-full flex items-baseline gap-x-2 leading-tight md:col-span-1 md:flex-col md:justify-center">
@@ -64,7 +63,6 @@ export default function WeekBoard({ data, onCreate }: Props) {
               >
                 {instance.name}
               </span>
-              {part > 1 && <span className="text-soft">Falta la parte {part}</span>}
             </h2>
             {days.map((day, index) => {
               const here = raids.filter(
