@@ -98,6 +98,7 @@ export type Raid = {
   is_retired: boolean // not needed, because the raid was finished on another date
   kills: string[]
   boss_logs: BossLog[]
+  boss_links: Record<string, string> // its kill, or the last try, in Warcraft Logs
   log_seconds: number | null
   loot: Loot[]
   looks: Look[]
@@ -172,6 +173,7 @@ export type Pull = {
   ended_at: string
   is_kill: boolean
   boss_percent: number | null
+  fight_id: number | null // its number in the log
 }
 
 export type LogPreview = {

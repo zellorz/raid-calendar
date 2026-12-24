@@ -20,9 +20,9 @@ import AdminView from './views/AdminView'
 import BossView from './views/BossView'
 import CharacterView from './views/CharacterView'
 import CharactersView from './views/CharactersView'
+import GuideView from './views/GuideView'
 import ProgressView from './views/ProgressView'
 import RaidView from './views/RaidView'
-import RaidsView from './views/RaidsView'
 import SavesView from './views/SavesView'
 import WeekView from './views/WeekView'
 import Welcome from './views/Welcome'
@@ -152,8 +152,8 @@ export default function App() {
           <NavLink to="/" current={route.view === 'week'}>
             Semana
           </NavLink>
-          <NavLink to="/raids" current={route.view === 'raids' || route.view === 'boss'}>
-            Raids
+          <NavLink to="/guia" current={route.view === 'guide' || route.view === 'boss'}>
+            Guía
           </NavLink>
           <NavLink to="/progreso" current={route.view === 'progress'}>
             Progreso
@@ -216,7 +216,7 @@ export default function App() {
           {appData && route.view === 'saves' && <SavesView data={appData} />}
           {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
           {appData && route.view === 'progress' && <ProgressView data={appData} />}
-          {appData && route.view === 'raids' && <RaidsView slug={route.slug} data={appData} />}
+          {appData && route.view === 'guide' && <GuideView slug={route.slug} data={appData} />}
           {appData && route.view === 'boss' && (
             <BossView key={route.slug} slug={route.slug} data={appData} />
           )}

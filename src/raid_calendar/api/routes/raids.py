@@ -47,7 +47,7 @@ from raid_calendar.schemas.raid import (
 )
 from raid_calendar.services import options, raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
-from raid_calendar.services.log_import import add_pulls, match_log, summarize
+from raid_calendar.services.log_import import add_pulls, link_bosses, match_log, summarize
 from raid_calendar.services.sheets import can_raid
 from raid_calendar.services.warcraft_logs import (
     LogError,
@@ -148,6 +148,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         is_closed=raid.is_closed,
         kills=raid.kills,
         boss_logs=raid.boss_logs,
+        boss_links=link_bosses(raid),
         log_seconds=raid.log_seconds,
         loot=raid.loot,
         looks=raid.looks,

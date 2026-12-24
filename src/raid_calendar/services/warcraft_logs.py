@@ -147,6 +147,10 @@ def report_url(code: str) -> str:
     return f"{HOST}/reports/{code}"
 
 
+def fight_url(code: str, fight_id: int | None) -> str:
+    return report_url(code) + (f"?fight={fight_id}" if fight_id is not None else "")
+
+
 def fetch_fights(url: str) -> list[LogFight]:
     """Return every boss attempt in the report behind a Warcraft Logs link."""
     try:

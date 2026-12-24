@@ -6,7 +6,7 @@ export type Route =
   | { view: 'week' | 'saves'; week: string }
   | { view: 'raid' | 'character'; id: number }
   | { view: 'boss'; slug: string }
-  | { view: 'raids'; slug: string | null }
+  | { view: 'guide'; slug: string | null }
   | { view: 'characters' | 'progress' | 'admin' }
 
 function subscribe(onChange: () => void) {
@@ -32,8 +32,9 @@ export function useRoute(): Route {
   if (character) return { view: 'character', id: Number(character[1]) }
   const boss = url.pathname.match(/^\/boss\/([a-z-]+)$/)
   if (boss) return { view: 'boss', slug: boss[1] }
-  const guide = url.pathname.match(/^\/raids(?:\/([a-z-]+))?$/)
-  if (guide) return { view: 'raids', slug: guide[1] ?? null }
+  // It was called /raids before
+  const guide = url.pathname.match(/^\/(?:guia|raids)(?:\/([a-z-]+))?$/)
+  if (guide) return { view: 'guide', slug: guide[1] ?? null }
   if (url.pathname === '/admin') return { view: 'admin' }
   if (url.pathname === '/progreso') return { view: 'progress' }
   if (url.pathname === '/personajes') return { view: 'characters' }

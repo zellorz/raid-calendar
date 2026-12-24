@@ -2,8 +2,10 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import delete, select
 
-from raid_calendar.services import warcraft_logs
+from raid_calendar.models import BossPull
+from raid_calendar.services import kills, warcraft_logs
 from raid_calendar.services.warcraft_logs import LogError, fetch_fights
 
 URL = "https://forever.warcraftlogs.com/reports/aBcDeFgH12345678?fight=3"
@@ -379,3 +381,57 @@ def test_a_raid_with_a_log_is_only_for_the_admin(client, admin, make_player, mak
 
     for attempt in reversed(attempts):
         assert attempt(headers=admin).status_code in (200, 201)
+
+
+def test_bosses_link_to_their_fight(client, db, answer, group, monkeypatch):
+    url, _ = group
+    answer["fights"] = [
+        fight(3491, 40, [1]),
+        fight(3484, 50, [1], left=30) | {"id": 7},
+        fight(3484, 60, [1], left=70) | {"id": 9},
+    ]
+    preview = client.post(f"{url}/log/preview", json={"url": URL}).json()
+    raid = apply(client, url, preview).json()
+    report = URL.split("#")[0].split("?")[0]
+    kill_id = answer["fights"][0]["id"]
+    links = {"Chillhowl": f"{report}?fight={kill_id}", "Amethrax": f"{report}?fight=9"}
+    assert raid["boss_links"] == links  # the last try, not the best one
+
+    # The next part keeps them, and a kill there is better than an old try
+    body = {"dates": ["2026-12-27T21:30"], "bosses": []}
+    following = client.post(f"{url}/continue", json=body).json()[0]
+    assert following["boss_links"] == links
+
+    # Imported before we kept the number: it is found later
+    for pull in db.scalars(select(BossPull)):
+        pull.fight_id = None
+    db.commit()
+    assert client.get(url).json()["boss_links"] == dict.fromkeys(links, report)
+    monkeypatch.setattr(kills, "_asked_fights", {})
+    kills.fill_fights(db)
+    db.expire_all()
+    assert client.get(url).json()["boss_links"] == links
+
+    # And even before that, when we kept no pulls
+    db.execute(delete(BossPull))
+    db.commit()
+    db.expire_all()
+    before = client.get(url).json()
+    assert before["boss_links"] == {"Chillhowl": report}
+    kills.fill_fights(db)  # it asked a moment ago
+    assert client.get(url).json() == before
+    monkeypatch.setattr(kills, "_asked_fights", {})
+    kills.fill_fights(db)
+    db.expire_all()
+    after = client.get(url).json()
+    assert after["boss_links"] == links
+    assert after["kills"] == before["kills"]
+    assert after["boss_logs"] == before["boss_logs"]
+
+
+def test_no_log_no_links(client, make_raid):
+    url = f"/api/raids/{make_raid()['id']}"
+    raid = client.put(f"{url}/kills", json={"bosses": ["Chillhowl"]}).json()
+    assert raid["boss_links"] == {}
+    raid = client.patch(url, json={"log_url": URL}).json()
+    assert raid["boss_links"] == {"Chillhowl": URL.split("?")[0]}

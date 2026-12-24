@@ -8,13 +8,13 @@ import { INSTANCE_TEXT } from '../lib/roster'
 import type { Instance } from '../lib/types'
 
 /** The guide: every raid with its bosses, without needing an event. */
-export default function RaidsView({ slug, data }: { slug: string | null; data: AppData }) {
+export default function GuideView({ slug, data }: { slug: string | null; data: AppData }) {
   const { instances } = data.meta
   const instance = instances.find((entry) => raidSlug(entry.slug) === slug) ?? instances[0]
 
   return (
     <>
-      <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Raids</h1>
+      <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Guía</h1>
       <nav aria-label="Raids" className="grid grid-cols-3 gap-2 sm:gap-4">
         {instances.map((entry) => (
           <RaidTab key={entry.slug} instance={entry} isCurrent={entry === instance} />
@@ -28,7 +28,7 @@ export default function RaidsView({ slug, data }: { slug: string | null; data: A
 function RaidTab({ instance, isCurrent }: { instance: Instance; isCurrent: boolean }) {
   return (
     <Link
-      to={`/raids/${raidSlug(instance.slug)}`}
+      to={`/guia/${raidSlug(instance.slug)}`}
       current={isCurrent}
       className={`relative flex min-h-24 flex-col justify-end overflow-hidden rounded p-3 transition sm:min-h-36 sm:p-5 ${
         isCurrent ? '' : 'opacity-60 hover:opacity-100 focus-visible:opacity-100'

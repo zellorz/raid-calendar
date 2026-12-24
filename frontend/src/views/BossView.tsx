@@ -42,7 +42,7 @@ function BossPage({ name, info, data }: { name: string; info: BossInfo; data: Ap
           className="size-20 shrink-0 rounded border-2 border-edge sm:size-28"
         />
         <div>
-          <Link to={`/raids/${raidSlug(info.instance)}`} className="text-accent underline">
+          <Link to={`/guia/${raidSlug(info.instance)}`} className="text-accent underline">
             Ver todos los bosses
           </Link>
           <h1 className="mt-1.5 font-display text-4xl leading-none font-bold text-balance sm:text-5xl">

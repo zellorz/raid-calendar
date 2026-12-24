@@ -7,11 +7,14 @@ from datetime import datetime, timedelta
 from raid_calendar.core.instances import INSTANCES
 from raid_calendar.models import BossPull, Character, Player, Raid, SignupStatus
 from raid_calendar.services.warcraft_logs import (
+    REPORT_CODE,
     LogError,
     LogFight,
     LogPlayer,
+    fight_url,
     loose_name,
     normalize_name,
+    report_url,
 )
 
 # A report can hold several raids: only what happened around this one counts
@@ -34,6 +37,7 @@ class Pull:
     ended_at: datetime
     is_kill: bool
     boss_percent: float | None
+    fight_id: int | None = None  # inside its report
 
 
 @dataclass(frozen=True)
@@ -94,6 +98,7 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
                 ended_at=fight.ended_at,
                 is_kill=fight.is_kill,
                 boss_percent=fight.boss_percent,
+                fight_id=fight.id,
             )
             for fight in fights
         ],
@@ -129,6 +134,22 @@ def add_pulls[T: (BossPull, Pull)](others: list[T], new: list[T]) -> list[T]:
         best = max([pull, *same], key=lambda p: (p.is_kill, p.ended_at - p.started_at))
         result = [other for other in result if other not in same] + [best]
     return sorted(result, key=lambda pull: pull.started_at)
+
+
+def link_bosses(raid: Raid) -> dict[str, str]:
+    """Where to see each boss in Warcraft Logs: its kill or, if it is alive, the last try. What
+    was done in the earlier parts counts too."""
+    links: dict[str, str] = {}
+    parts = [raid, *raid.earlier_parts()]
+    pulls = sorted((pull for part in parts for pull in part.pulls), key=lambda p: p.started_at)
+    for pull in sorted(pulls, key=lambda pull: pull.is_kill):  # the kill, at the end, wins
+        links[pull.boss] = fight_url(pull.report, pull.fight_id)
+    for part in parts:  # imported before we kept every pull, or only linked
+        if part.log_url and not part.pulls:
+            code = REPORT_CODE.search(part.log_url)  # without the fight that was open when copied
+            link = report_url(code[1]) if code else part.log_url
+            links = {kill.boss: link for kill in part.kills} | links
+    return links
 
 
 def summarize(pulls: list[Pull] | list[BossPull]) -> tuple[list[BossSummary], int]:

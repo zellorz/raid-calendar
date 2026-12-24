@@ -11,6 +11,7 @@ import RaidForm from '../components/RaidForm'
 import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
+import { raidSlug } from '../data/raids'
 import { api } from '../lib/api'
 import { itemUrl } from '../lib/sheet'
 import type { AppData } from '../lib/context'
@@ -209,6 +210,9 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
     <section className={panel}>
       <div className="mb-2 flex items-baseline justify-between gap-4">
         <h2 className={heading}>Bosses</h2>
+        <Link to={`/guia/${raidSlug(raid.instance)}`} className="mr-auto text-accent underline">
+          Ver la guía
+        </Link>
         <strong className="font-display text-3xl leading-none">
           {dead}/{instance.bosses.length}
         </strong>
@@ -227,6 +231,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
           kills={raid.kills}
           earlier={raid.earlier_kills}
           logs={raid.boss_logs}
+          links={raid.boss_links}
         />
       </div>
       {canEdit && (

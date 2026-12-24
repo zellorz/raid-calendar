@@ -6,6 +6,7 @@ PAGES = {
     "assets",
     "boss",
     "bosses",
+    "guia",
     "logos",
     "personajes",
     "raids",

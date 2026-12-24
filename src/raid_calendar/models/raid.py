@@ -179,6 +179,8 @@ class BossPull(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"), index=True)
     report: Mapped[str] = mapped_column(String(40))  # code of the log in Warcraft Logs
+    # Its number inside the log. Empty in the oldest ones until fill_fights() finds it
+    fight_id: Mapped[int | None]
     boss: Mapped[str] = mapped_column(String(60))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

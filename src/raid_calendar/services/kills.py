@@ -1,6 +1,7 @@
 """Find out what each character has killed, also in raids outside the group."""
 
 import logging
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from threading import Lock
 
@@ -11,8 +12,17 @@ from sqlalchemy.orm import Session
 from raid_calendar.core.db import SessionLocal
 from raid_calendar.core.instances import INSTANCES, Instance
 from raid_calendar.core.weeks import WEEK, week_start_of
-from raid_calendar.models import Character, CharacterKill, CharacterSheet
-from raid_calendar.services.warcraft_logs import LogError, fetch_kills, is_configured
+from raid_calendar.models import BossPull, Character, CharacterKill, CharacterSheet, Raid
+from raid_calendar.services.log_import import match_log
+from raid_calendar.services.warcraft_logs import (
+    REPORT_CODE,
+    LogError,
+    LogFight,
+    fetch_fights,
+    fetch_kills,
+    is_configured,
+    report_url,
+)
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -26,6 +36,7 @@ ENCOUNTERS: dict[int, tuple[Instance, str]] = {
 }
 
 _refreshing = Lock()
+_asked_fights: dict[str, datetime] = {}  # when we looked for the fights of each report
 
 
 def add_kill(
@@ -68,6 +79,7 @@ def refresh_kills() -> None:
         return
     try:
         with SessionLocal() as db:
+            fill_fights(db)  # first, because it is quick and the rest asks for each character
             refresh_old(db)
     except Exception:
         logger.exception("Could not look for kills in Warcraft Logs")
@@ -88,3 +100,49 @@ def refresh_old(db: Session) -> None:
             logger.warning("No kills of %s from Warcraft Logs: %s", character.name, error)
         character.logs_checked_at = now  # also after an error, to not insist
         db.commit()
+
+
+def fill_fights(db: Session) -> None:
+    """Complete the logs imported by older versions, to link each boss to its fight. The first
+    ones kept no pulls at all, and the next ones not their number."""
+    for raid in db.scalars(select(Raid).where(Raid.log_url.is_not(None), ~Raid.pulls.any())).all():
+        code = REPORT_CODE.search(raid.log_url)
+        if code and (fights := ask_fights(code[1])):
+            try:
+                pulls = match_log(raid, fights, []).pulls
+            except LogError as error:
+                logger.warning("The log of raid %s does not fit: %s", raid.id, error)
+                continue
+            raid.pulls = [BossPull(report=code[1], **asdict(pull)) for pull in pulls]
+            db.commit()
+            logger.info("Found the %s pulls of raid %s", len(pulls), raid.id)
+
+    missing = BossPull.fight_id.is_(None)
+    for report in db.scalars(select(BossPull.report).where(missing).distinct()).all():
+        fights = ask_fights(report)
+        pulls = db.scalars(select(BossPull).where(missing, BossPull.report == report)).all()
+        for pull in pulls:
+            for fight in fights:
+                _, boss = ENCOUNTERS.get(fight.encounter_id, (None, None))
+                if (
+                    boss == pull.boss
+                    and fight.started_at < pull.ended_at
+                    and pull.started_at < fight.ended_at
+                ):
+                    pull.fight_id = fight.id
+        db.commit()
+        found = sum(pull.fight_id is not None for pull in pulls)
+        logger.info("Found %s of %s fights in the log %s", found, len(pulls), report)
+
+
+def ask_fights(report: str) -> list[LogFight]:
+    """The fights of a log, or nothing if it fails or we have just asked."""
+    now = datetime.now(UTC)
+    if report in _asked_fights and now - _asked_fights[report] < CHECK_EVERY:
+        return []
+    _asked_fights[report] = now
+    try:
+        return fetch_fights(report_url(report))
+    except LogError as error:
+        logger.warning("No fights of the log %s: %s", report, error)
+        return []

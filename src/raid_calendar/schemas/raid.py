@@ -160,6 +160,7 @@ class PullItem(BaseModel):
     ended_at: AwareDatetime
     is_kill: bool
     boss_percent: float | None = None
+    fight_id: int | None = None
 
 
 class LogPreview(BaseModel):
@@ -212,6 +213,7 @@ class RaidRead(BaseModel):
     is_closed: bool  # only the admin can change it
     kills: list[str]
     boss_logs: list[BossLogItem]
+    boss_links: dict[str, str]  # boss -> its kill, or else the last try, in Warcraft Logs
     log_seconds: int | None
     loot: list[LootRead]
     looks: list[LookRead]  # the group picture, once the raid is over
