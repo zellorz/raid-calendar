@@ -54,7 +54,6 @@ export type Schedule = {
   player_id: number
   usual: number[] | null
   week: number[] | null // it replaces the usual one
-  raids: number[] // around the raids where they said yes
 }
 
 export type DiscordUser = { id: string; name: string }

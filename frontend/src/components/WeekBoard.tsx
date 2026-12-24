@@ -12,7 +12,7 @@ import {
   wasDone,
 } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
-import type { Instance, InstanceSlug, Raid } from '../lib/types'
+import type { Instance, Raid } from '../lib/types'
 import { useNow } from '../lib/useNow'
 import { AnswerIcon } from './AnswerButtons'
 import BossBar from './BossBar'
@@ -21,13 +21,11 @@ import PeopleCount from './PeopleCount'
 import RaidScene from './RaidScene'
 import { Link } from './ui'
 
-type Props = { data: AppData; onCreate: (day: string, instance: InstanceSlug) => void }
-
 const columns = 'grid grid-cols-7 gap-1 md:grid-cols-[8.5rem_repeat(7,minmax(0,1fr))] md:gap-2'
 
 /** The week as a poll: a row for each raid and a column for each day. What was done shows its
  * place and how many bosses fell, and among the dates to vote for the one with more people is the only solid one. */
-export default function WeekBoard({ data, onCreate }: Props) {
+export default function WeekBoard({ data }: { data: AppData }) {
   const { meta, week, players } = data
   // Like the reset, a day lasts until 05:00: at 01:00 we are still in the raid of last night
   const today = dayIndex(new Date(useNow()).toISOString(), week.starts_at)
@@ -89,16 +87,6 @@ export default function WeekBoard({ data, onCreate }: Props) {
                       data={data}
                     />
                   ))}
-                  {here.length === 0 && (
-                    <button
-                      type="button"
-                      aria-label={`Proponer ${instance.name} el ${formatDate(day, { weekday: 'long', day: 'numeric' }).replace(',', '')}`}
-                      onClick={() => onCreate(day, instance.slug)}
-                      className="grow rounded-sm text-xl text-edge transition-colors hover:bg-raised hover:text-ink"
-                    >
-                      {index < today ? '' : '+'}
-                    </button>
-                  )}
                 </div>
               )
             })}

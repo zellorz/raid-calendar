@@ -18,9 +18,8 @@ class ScheduleWrite(BaseModel):
 
 
 class ScheduleRead(BaseModel):
-    """What we know about when a person can come, from the least to the most certain."""
+    """What we know about when a person can come, in hours of the grid."""
 
     player_id: int
     usual: list[int] | None = None
     week: list[int] | None = None  # it replaces the usual one
-    raids: list[int] = []  # around the raids of this week where they said yes

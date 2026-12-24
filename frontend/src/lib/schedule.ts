@@ -16,15 +16,17 @@ export const dayOf = (hour: number) => Math.floor((hour - HOURS[0]) / 24)
 export const localMoment = (week: string, hour: number) =>
   `${addDays(week, Math.floor(hour / 24))}T${hourText(hour)}`
 
-/** What someone has marked for a week, without counting the raids. */
 export const markedHours = (schedule: Schedule) => schedule.week ?? schedule.usual
 
 export const isAvailable = (schedule: Schedule, hour: number) =>
-  schedule.raids.includes(hour) || (markedHours(schedule)?.includes(hour) ?? false)
+  markedHours(schedule)?.includes(hour) ?? false
 
 /** Only because of the usual week: nobody has said it about this one. */
-export const isUsualOnly = (schedule: Schedule, hour: number) =>
-  schedule.week === null && !schedule.raids.includes(hour)
+export const isUsualOnly = (schedule: Schedule) => schedule.week === null
+
+/** The hour of the grid where a raid starts, from "2026-12-25T22:30". */
+export const hourOf = (week: string, local: string) =>
+  Math.floor((Date.parse(`${local}Z`) - Date.parse(`${week}T00:00Z`)) / 3_600_000)
 
 /** All the hours in the rectangle between two of them, like when choosing cells in a spreadsheet. */
 export function hoursBetween(from: number, to: number): number[] {

@@ -9,29 +9,29 @@ import { Button, Dialog, ErrorText, Field, fieldClass } from './ui'
 
 type Props = {
   data: AppData
+  week?: string // by default, the one on the screen
   day: string | null
   time?: string
-  instance?: InstanceSlug // the row that was tapped
   onClose: () => void
 }
 
 /** One raid, or several dates of the same one to see which suits people best. */
 export default function CreateRaidDialog({
   data,
+  week = data.week.week,
   day,
   time = USUAL_TIME,
-  instance: first = 'barrow_deeps',
   onClose,
 }: Props) {
-  const { meta, week, me, refresh } = data
-  const [instance, setInstance] = useState<InstanceSlug>(first)
+  const { meta, me, refresh } = data
+  const [instance, setInstance] = useState<InstanceSlug>('barrow_deeps')
   const [dates, setDates] = useState<Dates>(day ? { [day]: time } : {})
   const [notes, setNotes] = useState('')
   const { busy, error, run } = useAction()
   const count = Object.keys(dates).length
 
   return (
-    <Dialog title="Crear raid" onClose={onClose}>
+    <Dialog title="Proponer fechas" onClose={onClose}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -58,9 +58,9 @@ export default function CreateRaidDialog({
         </Field>
         <div>
           <p className="mb-2 text-soft">
-            Semana del {formatWeek(week.week)}. Para otra, ciérralo y cambia de semana.
+            Semana del {formatWeek(week)}.
           </p>
-          <DatesField week={week.week} value={dates} onChange={setDates} />
+          <DatesField week={week} value={dates} onChange={setDates} />
         </div>
         <Field label={count > 1 ? 'Notas para todas (opcional)' : 'Notas (opcional)'}>
           <textarea
@@ -74,7 +74,7 @@ export default function CreateRaidDialog({
         <ErrorText>{error}</ErrorText>
         <div className="flex gap-2">
           <Button type="submit" variant="primary" disabled={busy || count === 0}>
-            {count > 1 ? `Crear ${count} fechas` : 'Crear raid'}
+            {count > 1 ? `Proponer ${count} fechas` : 'Proponer fecha'}
           </Button>
           <Button onClick={onClose}>Cancelar</Button>
         </div>

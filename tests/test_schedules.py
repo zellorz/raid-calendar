@@ -15,7 +15,7 @@ def write(client, player: dict, hours: list[int], week: str | None = None) -> in
 
 def test_usual_week_and_one_in_particular(client, make_player):
     player, _ = make_player("Pau")
-    empty = {"player_id": player["id"], "usual": None, "week": None, "raids": []}
+    empty = {"player_id": player["id"], "usual": None, "week": None}
     assert read(client, player) == empty
 
     assert write(client, player, [22, 23]) == 204
@@ -36,15 +36,3 @@ def test_what_is_not_valid(client, make_player):
     assert write(client, player, [22], "2026-12-24") == 422  # a Thursday
     assert write(client, player, [22], "2026-12-16") == 409  # already gone
     assert write(client, {"id": 999_999}, [22]) == 404
-
-
-def test_saying_yes_to_a_raid_counts(client, make_player, make_raid):
-    (pau, pauchar), (laia, _) = make_player("Pau"), make_player("Laia")
-    raid = make_raid("2026-12-25T23:30")
-    url = f"/api/raids/{raid['id']}/signups"
-    yes = {"status": "yes", "character_id": pauchar["id"]}
-    assert client.put(f"{url}/{pau['id']}", json=yes).is_success
-    assert client.put(f"{url}/{laia['id']}", json={"status": "no"}).is_success
-    # Friday is the third day. At 02:00 the grid ends
-    assert read(client, pau)["raids"] == [48 + 23, 48 + 24, 48 + 25]
-    assert read(client, laia)["raids"] == []

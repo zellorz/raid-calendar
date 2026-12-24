@@ -23,14 +23,11 @@ import {
   raidTitle,
   wasDone,
 } from '../lib/roster'
-import type { InstanceSlug, Raid } from '../lib/types'
+import type { Raid } from '../lib/types'
 
 export default function WeekView({ data }: { data: AppData }) {
   const { meta, week } = data
-  // Empty when it comes from the button, without a day
-  const [newRaid, setNewRaid] = useState<{ day: string | null; instance?: InstanceSlug } | null>(
-    null,
-  )
+  const [isCreating, setIsCreating] = useState(false)
 
   // The dates still to decide go together, one card per raid. What was done goes apart, below
   const shown = week.raids.filter((raid) => !raid.was_skipped)
@@ -44,15 +41,15 @@ export default function WeekView({ data }: { data: AppData }) {
   return (
     <>
       <WeekHeader week={week} path="/">
-        <Button variant="primary" onClick={() => setNewRaid({ day: null })}>
-          Crear raid
+        <Button variant="primary" onClick={() => setIsCreating(true)}>
+          Proponer fechas
         </Button>
       </WeekHeader>
 
-      <WeekBoard data={data} onCreate={(day, instance) => setNewRaid({ day, instance })} />
+      <WeekBoard data={data} />
 
       {week.raids.length === 0 && (
-        <p className="text-soft">No hay raids esta semana. Toca el + de un día para proponer la primera.</p>
+        <p className="text-soft">Todavía no hay fechas propuestas para esta semana.</p>
       )}
       {undecided.length > 0 && (
         <section aria-label="Raids por decidir" className={cards(undecided.length)}>
@@ -79,13 +76,8 @@ export default function WeekView({ data }: { data: AppData }) {
       )}
       {skipped.length > 0 && <SkippedRaids raids={skipped} data={data} />}
 
-      {newRaid && (
-        <CreateRaidDialog
-          data={data}
-          day={newRaid.day}
-          instance={newRaid.instance}
-          onClose={() => setNewRaid(null)}
-        />
+      {isCreating && (
+        <CreateRaidDialog data={data} day={null} onClose={() => setIsCreating(false)} />
       )}
     </>
   )

@@ -20,7 +20,7 @@ export default function AnswersPopup({ raid, data, title, children, className = 
 
   function place(event: ToggleEvent<HTMLDivElement>) {
     if (event.newState !== 'open' || !button.current) return
-    placePopup(event.currentTarget, button.current.closest('li')!.getBoundingClientRect(), 480)
+    placePopup(event.currentTarget, button.current.closest('li')!.getBoundingClientRect(), 560)
   }
 
   return (

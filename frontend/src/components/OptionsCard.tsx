@@ -24,7 +24,7 @@ import PeopleCount from './PeopleCount'
 import RaidBand from './RaidBand'
 import RoleIcon from './RoleIcon'
 import SignupPanel from './SignupPanel'
-import { ErrorText, Link, fieldClass } from './ui'
+import { ErrorText, Link } from './ui'
 
 type Props = { raids: Raid[]; data: AppData }
 
@@ -68,36 +68,46 @@ export default function OptionsCard({ raids, data }: Props) {
       />
       {open.length > 0 && character && (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <CharacterFace
-              characterId={character.id}
-              wowClass={character.wow_class}
-              className="size-11"
-            />
-            {characters.length > 1 ? (
-              <select
-                aria-label="Con qué personaje vas"
-                className={fieldClass}
-                value={character.id}
-                disabled={busy}
-                onChange={(event) => choose(Number(event.target.value))}
-              >
-                {characters.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                    {hasOtherSave(next, week.saves, c) ? ' (con save)' : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
+          {characters.length > 1 ? (
+            <div role="group" aria-label="Con qué personaje vas" className="-mx-3 flex flex-wrap gap-2">
+              {characters.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={c.id === character.id}
+                  disabled={busy}
+                  onClick={() => choose(c.id)}
+                  className={`flex min-w-0 grow basis-36 items-center gap-2.5 rounded border p-2 text-left leading-tight transition ${
+                    c.id === character.id
+                      ? 'border-ink bg-raised font-semibold'
+                      : 'border-line opacity-55 hover:opacity-100'
+                  }`}
+                >
+                  <CharacterFace characterId={c.id} wowClass={c.wow_class} className="size-9" />
+                  <span className="min-w-0">
+                    <ClassName name={c.name} wowClass={c.wow_class} hasLink={false} />
+                    {hasOtherSave(next, week.saves, c) && (
+                      <span className="block text-sm font-normal text-accent">Con save</span>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <CharacterFace
+                characterId={character.id}
+                wowClass={character.wow_class}
+                className="size-11"
+              />
               <ClassName
                 name={character.name}
                 wowClass={character.wow_class}
                 hasLink={false}
                 className="font-semibold"
               />
-            )}
-          </div>
+            </div>
+          )}
           {hasOtherSave(next, week.saves, character) && (
             <p className="text-accent">{character.name} ya tiene save de otra raid esta semana.</p>
           )}
