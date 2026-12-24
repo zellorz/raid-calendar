@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 // A few screens don't need a routing library: the address bar is the state
 
 export type Route =
-  | { view: 'week' | 'saves'; week: string }
+  | { view: 'week' | 'saves' | 'schedule'; week: string }
   | { view: 'raid' | 'character'; id: number }
   | { view: 'boss'; slug: string }
   | { view: 'guide'; slug: string | null }
@@ -39,7 +39,8 @@ export function useRoute(): Route {
   if (url.pathname === '/progreso') return { view: 'progress' }
   if (url.pathname === '/personajes') return { view: 'characters' }
   return {
-    view: url.pathname === '/saves' ? 'saves' : 'week',
+    view:
+      url.pathname === '/saves' ? 'saves' : url.pathname === '/horarios' ? 'schedule' : 'week',
     week: url.searchParams.get('semana') ?? 'current',
   }
 }

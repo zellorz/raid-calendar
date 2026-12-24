@@ -49,6 +49,14 @@ export type Player = {
   characters: Character[]
 }
 
+/** When someone could raid, in hours since the Wednesday of the week (see lib/schedule.ts). */
+export type Schedule = {
+  player_id: number
+  usual: number[] | null
+  week: number[] | null // it replaces the usual one
+  raids: number[] // around the raids where they said yes
+}
+
 export type DiscordUser = { id: string; name: string }
 
 /** Someone who only answered in Discord and we don't know who it is. */

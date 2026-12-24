@@ -29,6 +29,7 @@ src/raid_calendar/
 ├── services/blizzard.py   pregunta a Blizzard por un personaje
 ├── services/sheets.py     guarda las fichas y decide cuándo volver a preguntar
 ├── services/options.py    fechas de una misma raid: enlaza las partes y retira las que sobran
+├── services/schedules.py       cuándo está disponible cada uno
 ├── services/performances.py    daño, curación y parse de cada uno en cada boss
 ├── services/pictures.py   recorta y guarda las imágenes
 ├── services/raid_photo.py congela la foto de las raids pasadas
@@ -76,6 +77,11 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
 - **Respuestas:** Voy, Quizá y No voy, en Discord Tentative y Absence. "No voy" es de la persona, no de un personaje. Late y Bench no se usan, pero si llegan de Discord cuentan como Voy y Quizá. Se marcan con ✓ ? ✕, como en un ready check; los bosses muertos llevan una calavera, para que la ✕ signifique una sola cosa.
 - **Nada empuja la página:** quién viene a cada fecha se abre en un popup (`AnswersPopup.tsx`), con el atributo `popover` del navegador: sale por encima de todo y se cierra con Escape o con un clic fuera.
 - **Raids hechas** (`DoneCard.tsx`): van aparte, debajo, acabadas o no. Fuera, lo del grupo: quién vino, la noche en cuatro números y el mejor kill. Lo de cada personaje, dentro de la raid.
+- **Horarios** (`/horarios`, `services/schedules.py`): cada uno marca cuándo está disponible y sale un mapa de calor, para saber qué fechas merece la pena proponer. No apunta a nadie a nada: de momento es una prueba aparte del calendario.
+  - Una fila por persona con su semana normal (`week` vacío) y otra por cada semana distinta, que la sustituye entera. `NULLS NOT DISTINCT` hace que solo pueda haber una normal.
+  - Las horas son números desde las 00:00 del miércoles (22 es el miércoles a las 22:00; 25, la 01:00 de esa noche). Van de 10:00 a 02:00.
+  - Quien ha dicho "Voy" a una raid cuenta como disponible 3 horas desde que empieza, haya puesto su horario o no.
+  - En el popup, "habitual" quiere decir que sale de su semana normal y que esta no la ha confirmado.
 - **Fechas que sobran:** cuando mueren todos los bosses, o si el admin la da por acabada, las demás fechas de la semana se retiran (`raids.is_retired`): salen de la web y de Discord, pero no se borran. El admin puede recuperarlas, y si a una le llega un log vuelve a salir. Limitación: un segundo grupo o una raid de alts en la misma semana se toma por otra fecha de la misma raid.
 - **Dar por acabada:** `raids.is_finished`, en la última raid hecha de la semana. Retira las demás fechas; al reabrirla vuelven las que aún no han pasado.
 - **Raids cerradas** (`Raid.is_closed`): tras el reset, o desde que tienen log, solo las cambia el admin. `was_logged` no se apaga nunca: si se quita el log se van el enlace, los wipes y los tiempos, pero los bosses, los asistentes y el loot se quedan. Tras el reset nadie puede crear una continuación. Un log que llega tarde lo puede añadir cualquiera.

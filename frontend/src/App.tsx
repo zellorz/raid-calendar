@@ -24,6 +24,7 @@ import GuideView from './views/GuideView'
 import ProgressView from './views/ProgressView'
 import RaidView from './views/RaidView'
 import SavesView from './views/SavesView'
+import ScheduleView from './views/ScheduleView'
 import WeekView from './views/WeekView'
 import Welcome from './views/Welcome'
 
@@ -152,6 +153,9 @@ export default function App() {
           <NavLink to="/" current={route.view === 'week'}>
             Semana
           </NavLink>
+          <NavLink to="/horarios" current={route.view === 'schedule'}>
+            Horarios
+          </NavLink>
           <NavLink to="/guia" current={route.view === 'guide' || route.view === 'boss'}>
             Guía
           </NavLink>
@@ -213,6 +217,7 @@ export default function App() {
         <main className="flex flex-col gap-7">
           {!appData && <p className="text-muted">Cargando…</p>}
           {appData && route.view === 'week' && <WeekView data={appData} />}
+          {appData && route.view === 'schedule' && <ScheduleView data={appData} />}
           {appData && route.view === 'saves' && <SavesView data={appData} />}
           {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
           {appData && route.view === 'progress' && <ProgressView data={appData} />}

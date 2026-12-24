@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from raid_calendar.api.deps import require_invite
-from raid_calendar.api.routes import invite, pictures, players, raids, sheets, weeks
+from raid_calendar.api.routes import invite, pictures, players, raids, schedules, sheets, weeks
 from raid_calendar.core.config import settings
 from raid_calendar.services import raid_helper
 
@@ -70,6 +70,7 @@ def health() -> dict[str, str]:
 api = APIRouter(prefix="/api", dependencies=[Depends(require_invite)])
 api.include_router(players.router)
 api.include_router(raids.router)
+api.include_router(schedules.router)
 api.include_router(sheets.router)
 api.include_router(weeks.router)
 app.include_router(api)

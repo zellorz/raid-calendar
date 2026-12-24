@@ -14,6 +14,7 @@ from raid_calendar.models.raid import (
     RaidLook,
     Signup,
 )
+from raid_calendar.models.schedule import Schedule
 from raid_calendar.models.sheet import CharacterSheet, GameItem, Picture
 
 __all__ = [
@@ -34,6 +35,7 @@ __all__ = [
     "Raid",
     "RaidLook",
     "Role",
+    "Schedule",
     "Signup",
     "SignupStatus",
     "WowClass",

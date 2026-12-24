@@ -69,6 +69,7 @@ export type Member = {
   wowClass?: WowClass | null
   playerId?: number
   characterId?: number
+  note?: string // next to the name, in a popup
   guestId?: number // without any of the three, it is someone who only answered in Discord
 }
 

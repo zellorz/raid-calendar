@@ -4,7 +4,13 @@ import type { Week } from '../lib/types'
 import { useNow } from '../lib/useNow'
 import { Link } from './ui'
 
-type Props = { week: Week; path: '/' | '/saves'; title?: string; children?: ReactNode }
+type Props = {
+  week: Week
+  path: '/' | '/saves' | '/horarios'
+  title?: string
+  hasPast?: boolean // false where past weeks say nothing
+  children?: ReactNode
+}
 
 const WEEK = 7 * DAY
 const arrowClass =
@@ -17,7 +23,7 @@ function weekName(offset: number): string {
   return offset > 0 ? `Dentro de ${offset} semanas` : `Hace ${-offset} semanas`
 }
 
-export default function WeekHeader({ week, path, title, children }: Props) {
+export default function WeekHeader({ week, path, title, hasPast = true, children }: Props) {
   const now = useNow()
   const start = Date.parse(week.starts_at)
   const offset = -Math.floor((now - start) / WEEK) // 0 is the week we are in
@@ -45,14 +51,20 @@ export default function WeekHeader({ week, path, title, children }: Props) {
         <div className="flex items-center gap-3 sm:gap-4">
           {/* Before the dates, which can be long, so they stay under the pointer from week to week */}
           <nav aria-label="Cambiar de semana" className="flex gap-1.5">
-            <Link
-              to={to(addDays(week.week, -7))}
-              className={arrowClass}
-              aria-label="Semana anterior"
-              title="Semana anterior"
-            >
-              <Arrow d="m15 5-7 7 7 7" />
-            </Link>
+            {hasPast || offset > 0 ? (
+              <Link
+                to={to(addDays(week.week, -7))}
+                className={arrowClass}
+                aria-label="Semana anterior"
+                title="Semana anterior"
+              >
+                <Arrow d="m15 5-7 7 7 7" />
+              </Link>
+            ) : (
+              <span className={`${arrowClass} pointer-events-none opacity-30`}>
+                <Arrow d="m15 5-7 7 7 7" />
+              </span>
+            )}
             <Link
               to={to(addDays(week.week, 7))}
               className={arrowClass}

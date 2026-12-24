@@ -10,15 +10,22 @@ import { Button, Dialog, ErrorText, Field, fieldClass } from './ui'
 type Props = {
   data: AppData
   day: string | null
+  time?: string
   instance?: InstanceSlug // the row that was tapped
   onClose: () => void
 }
 
 /** One raid, or several dates of the same one to see which suits people best. */
-export default function CreateRaidDialog({ data, day, instance: first = 'barrow_deeps', onClose }: Props) {
+export default function CreateRaidDialog({
+  data,
+  day,
+  time = USUAL_TIME,
+  instance: first = 'barrow_deeps',
+  onClose,
+}: Props) {
   const { meta, week, me, refresh } = data
   const [instance, setInstance] = useState<InstanceSlug>(first)
-  const [dates, setDates] = useState<Dates>(day ? { [day]: USUAL_TIME } : {})
+  const [dates, setDates] = useState<Dates>(day ? { [day]: time } : {})
   const [notes, setNotes] = useState('')
   const { busy, error, run } = useAction()
   const count = Object.keys(dates).length

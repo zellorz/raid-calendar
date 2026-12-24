@@ -17,6 +17,7 @@ import type {
   Player,
   Raid,
   Role,
+  Schedule,
   Sheet,
   SheetSummary,
   Status,
@@ -74,6 +75,7 @@ const MESSAGES: Record<string, string> = {
   'Two characters for the same person': 'Hay dos personajes asignados a la misma persona',
   'That week is over': 'Esa semana ya pasó: el save no sirve para seguir',
   'Nobody has gone yet': 'Todavía no se ha hecho ninguna raid esta semana',
+  'A past week cannot change': 'Esa semana ya pasó',
   'Raid not found': 'Esa raid ya no existe',
 }
 
@@ -144,6 +146,12 @@ export const iconUrl = (name: string) =>
 export const api = {
   getMeta: () => request<Meta>('GET', '/meta'),
   getPlayers: () => request<Player[]>('GET', '/players'),
+  getSchedules: (week: string) => request<Schedule[]>('GET', `/weeks/${week}/schedules`),
+  /** Without a week, the usual one. */
+  setSchedule: (playerId: number, week: string | null, hours: number[]) =>
+    request<void>('PUT', `/players/${playerId}/schedule`, { week, hours }),
+  deleteSchedule: (playerId: number, week: string) =>
+    request<void>('DELETE', `/players/${playerId}/schedule/${week}`),
   getWeek: (week: string) => request<Week>('GET', `/weeks/${week}`),
   getCharacterRaids: (id: number) =>
     request<CharacterRaids>('GET', `/characters/${id}/raids`),
