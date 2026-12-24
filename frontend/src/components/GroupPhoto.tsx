@@ -11,7 +11,7 @@ import { Link } from './ui'
 type Props = { raid: Raid; players: Player[]; isCard?: boolean }
 
 /** The group in front of the raid: who is coming, or who came. In a card it is always there, and
- * everything in it opens the raid. */
+ * it is only a picture: names and links are inside the raid. */
 export default function GroupPhoto({ raid, players, isCard = false }: Props) {
   const sheets = useContext(SheetsContext)
   const over = isOver(raid.starts_at)
@@ -23,8 +23,7 @@ export default function GroupPhoto({ raid, players, isCard = false }: Props) {
       aria-label="Foto del grupo"
       // Everything inside is measured with cqh: percentages of the height of this box
       className={`relative overflow-hidden [container-type:size] ${
-        // Over the link that covers the card, but only the people get the pointer
-        isCard ? 'pointer-events-none z-1 aspect-9/4' : 'aspect-4/3 rounded sm:aspect-2/1 lg:aspect-5/2'
+        isCard ? 'aspect-9/4' : 'aspect-4/3 rounded sm:aspect-2/1 lg:aspect-5/2'
       }`}
     >
       <RaidScene instance={raid.instance} />
@@ -32,15 +31,15 @@ export default function GroupPhoto({ raid, players, isCard = false }: Props) {
         <Figure
           key={person.key}
           person={person}
-          link={isCard ? `/raid/${raid.id}` : person.characterId && `/personajes/${person.characterId}`}
+          isStill={isCard}
         />
       ))}
     </section>
   )
 }
 
-function Figure({ person, link }: { person: Placed; link?: string | 0 }) {
-  const { picture, name, wowClass, isMaybe, isGuest, size } = person
+function Figure({ person, isStill }: { person: Placed; isStill: boolean }) {
+  const { picture, characterId, name, wowClass, isMaybe, isGuest, size } = person
   const { width, height, center } = picture ?? SILHOUETTE
   const color = wowClass ? CLASSES[wowClass].color : '#a9adb4'
   const style = {
@@ -53,28 +52,37 @@ function Figure({ person, link }: { person: Placed; link?: string | 0 }) {
   }
   // The pointer only finds the body (see below): a staff can reach over the person next to it
   const className = `group pointer-events-none absolute hover:z-10 focus-visible:z-10 ${isMaybe ? 'opacity-45 hover:opacity-100 focus-visible:opacity-100' : ''}`
+  // A guest has a thin light around, like someone selected in the game
+  const body = (
+    <span
+      className="block size-full"
+      style={
+        isGuest
+          ? { filter: `drop-shadow(0 0 0.2cqh ${color}b0) drop-shadow(0 0 0.7cqh ${color}70)` }
+          : undefined
+      }
+    >
+      {picture ? (
+        <img
+          src={pictureUrl(picture.id)}
+          alt=""
+          className="size-full drop-shadow-[0_0.5cqh_0.8cqh_rgb(0_0_0/0.55)]"
+        />
+      ) : (
+        <Silhouette color={color} />
+      )}
+    </span>
+  )
+  if (isStill)
+    return (
+      <span className={className} style={style}>
+        {body}
+      </span>
+    )
   const content = (
     <>
       <span className="block size-full transition-[filter] duration-150 group-hover:brightness-130 group-focus-visible:brightness-130">
-        {/* A guest has a thin light around, like someone selected in the game */}
-        <span
-          className="block size-full"
-          style={
-            isGuest
-              ? { filter: `drop-shadow(0 0 0.2cqh ${color}b0) drop-shadow(0 0 0.7cqh ${color}70)` }
-              : undefined
-          }
-        >
-          {picture ? (
-            <img
-              src={pictureUrl(picture.id)}
-              alt=""
-              className="size-full drop-shadow-[0_0.5cqh_0.8cqh_rgb(0_0_0/0.55)]"
-            />
-          ) : (
-            <Silhouette color={color} />
-          )}
-        </span>
+        {body}
       </span>
       {/* The name over the head, like in the game */}
       <span
@@ -91,9 +99,9 @@ function Figure({ person, link }: { person: Placed; link?: string | 0 }) {
       />
     </>
   )
-  if (link)
+  if (characterId)
     return (
-      <Link to={link} className={className} style={style}>
+      <Link to={`/personajes/${characterId}`} className={className} style={style}>
         {content}
       </Link>
     )

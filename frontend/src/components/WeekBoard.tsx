@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext } from 'react'
 import { ANSWERS } from '../lib/answers'
 import type { AppData } from '../lib/context'
 import { addDays, dayIndex, formatDate, formatTime, isOver, toLocalInput } from '../lib/dates'
@@ -15,15 +15,18 @@ import { SheetsContext } from '../lib/sheetsContext'
 import type { Instance, InstanceSlug, Raid } from '../lib/types'
 import { useNow } from '../lib/useNow'
 import { AnswerIcon } from './AnswerButtons'
+import BossBar from './BossBar'
 import PendingDot from './PendingDot'
+import PeopleCount from './PeopleCount'
+import RaidScene from './RaidScene'
 import { Link } from './ui'
 
 type Props = { data: AppData; onCreate: (day: string, instance: InstanceSlug) => void }
 
 const columns = 'grid grid-cols-7 gap-1 md:grid-cols-[8.5rem_repeat(7,minmax(0,1fr))] md:gap-2'
 
-/** The week as a poll: a row for each raid and a column for each day. What was done is an outline,
- * and among the dates to vote for the one with more people is the only solid one. */
+/** The week as a poll: a row for each raid and a column for each day. What was done shows its
+ * place and how many bosses fell, and among the dates to vote for the one with more people is the only solid one. */
 export default function WeekBoard({ data, onCreate }: Props) {
   const { meta, week, players } = data
   // Like the reset, a day lasts until 05:00: at 01:00 we are still in the raid of last night
@@ -44,7 +47,8 @@ export default function WeekBoard({ data, onCreate }: Props) {
             }`}
           >
             <span className={`capitalize max-md:text-sm ${index === today ? 'font-semibold' : ''}`}>
-              {index === today ? 'Hoy' : formatDate(day, { weekday: 'short' })}
+              {formatDate(day, { weekday: 'short' })}
+              {index === today && <span className="sr-only">, hoy</span>}
             </span>
             <span className="font-display text-2xl leading-none font-semibold">
               {formatDate(day, { day: 'numeric' })}
@@ -117,14 +121,29 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
   const mine = raid.signups.find((signup) => signup.player_id === me.id)
   const isLate = toLocalInput(raid.starts_at, meta.timezone).slice(0, 10) !== day
 
-  let summary: ReactNode = (
-    <>
-      {count}
-      <span className="max-md:hidden"> de {instance.size}</span>
-    </>
-  )
-  if (done) summary = `${deadBosses(raid).size}/${instance.bosses.length}`
-  else if (over) summary = '¿Log?'
+  if (done) {
+    const dead = deadBosses(raid).size
+    const total = instance.bosses.length
+    return (
+      <Link
+        to={`/raid/${raid.id}`}
+        className="group relative isolate flex grow flex-col overflow-hidden rounded-sm p-1 leading-tight max-md:text-center md:px-2.5 md:py-1.5"
+      >
+        <span className="absolute inset-0 -z-1 transition group-hover:brightness-140">
+          <RaidScene instance={slug} isBand />
+          <span className="absolute inset-0 bg-ground/65" />
+        </span>
+        <span className={`font-semibold max-md:text-sm ${INSTANCE_TEXT[slug]}`}>
+          {/* The other text doesn't fit in a phone */}
+          <span className={dead === total ? 'md:hidden' : ''}>Hecha</span>
+          {dead === total && <span className="max-md:hidden">Raid cleared!</span>}
+        </span>
+        <span className="mt-auto">
+          <BossBar instance={slug} dead={dead} total={total} />
+        </span>
+      </Link>
+    )
+  }
 
   return (
     <Link
@@ -132,15 +151,11 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
       className={`relative flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${raidLook(raid, isBest)}`}
     >
       <span className="flex w-full justify-between gap-1 max-md:justify-center max-md:text-sm">
-        {done ? (
-          <span className={`font-semibold ${INSTANCE_TEXT[slug]}`}>Hecha</span>
-        ) : (
-          <span>
-            {formatTime(raid.starts_at, meta.timezone)}
-            {isLate && <span className="block text-sm">madrugada</span>}
-          </span>
-        )}
-        {!done && !over && mine && (
+        <span>
+          {formatTime(raid.starts_at, meta.timezone)}
+          {isLate && <span className="block text-sm">madrugada</span>}
+        </span>
+        {!over && mine && (
           <span className={`max-md:hidden ${isBest ? '' : ANSWERS[mine.status].text}`}>
             <span className="sr-only">Tu respuesta: {ANSWERS[mine.status].label}. </span>
             <AnswerIcon status={mine.status} className="size-4" />
@@ -152,8 +167,7 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
         <PendingDot className="absolute top-1 right-1 ring-2 ring-ground max-md:-top-1 max-md:-right-1 md:top-2.5 md:right-2.5" />
       )}
       <strong className="mt-auto font-display text-xl leading-tight font-semibold">
-        <span className="sr-only">{done ? 'Bosses: ' : over ? '' : 'Van: '}</span>
-        {summary}
+        {over ? '¿Log?' : <PeopleCount count={count} size={instance.size} isTight />}
       </strong>
     </Link>
   )

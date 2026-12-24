@@ -154,7 +154,7 @@ export const needsAnswer = (raid: Raid, me: Player, sheets: Map<number, SheetSum
 
 /** How a raid looks among the others of its week: done, winning, or only one more date. */
 export function raidLook(raid: Raid, isBest: boolean): string {
-  if (wasDone(raid)) return `border-2 ${INSTANCE_BORDER[raid.instance]} hover:bg-raised`
+  if (wasDone(raid)) return 'bg-raised hover:brightness-120'
   if (isOver(raid.starts_at)) return 'border border-dashed border-edge text-muted hover:bg-raised'
   return isBest
     ? `${INSTANCE_BG[raid.instance]} text-ground hover:brightness-110`

@@ -108,7 +108,7 @@ export default function OptionsCard({ raids, data }: Props) {
         // It explains what is missing
         <SignupPanel raid={next} me={me} saves={week.saves} onChange={refresh} />
       )}
-      <ul className="flex flex-col divide-y divide-line border-t border-line">
+      <ul className="-mx-3 flex flex-col gap-2">
         {raids.map((raid) => (
           <OptionRow
             key={raid.id}
@@ -160,12 +160,16 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
     })
 
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-2.5 py-3.5 @xs:gap-x-3 @md:gap-x-4 last:pb-0">
+    <li
+      className={`flex flex-wrap items-center gap-x-2 gap-y-2.5 rounded border px-3 py-2.5 @xs:gap-x-3 @md:gap-x-4 ${
+        isBest ? 'border-accent/70 bg-accent/5' : 'border-line'
+      }`}
+    >
       <AnswersPopup
         raid={raid}
         data={data}
         title={`el ${longDay}`}
-        className="group -my-2 -ml-2.5 flex min-w-0 grow basis-0 items-center gap-x-2.5 rounded py-2 pr-1.5 pl-2.5 text-left leading-tight transition-colors hover:bg-raised @md:gap-x-4"
+        className="group -my-1.5 -ml-2 flex min-w-0 grow basis-0 items-center gap-x-2.5 rounded py-1.5 pr-1.5 pl-2 text-left leading-tight transition-colors hover:bg-raised @md:gap-x-4"
       >
         <span className="w-14 shrink-0 @xs:w-16 @md:w-20">
           <span className="block font-display text-xl leading-tight font-semibold capitalize">
