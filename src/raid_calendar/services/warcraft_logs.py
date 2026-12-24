@@ -43,6 +43,13 @@ query ($code: String!, $fights: [Int]) {
 }
 """
 
+# Only the kills have rankings. The answer is JSON, not fields that we can choose
+RANKINGS_QUERY = """
+query ($code: String!, $metric: ReportRankingMetricType) {
+  reportData { report(code: $code) { rankings(compare: Parses, playerMetric: $metric) } }
+}
+"""
+
 # The latest logs where a character appears, whoever recorded them
 KILLS_QUERY = """
 query ($name: String!, $ruleset: String!) {
@@ -174,6 +181,15 @@ def fetch_kills(name: str, ruleset: str) -> list[SeenKill]:
         return parse_kills(_ask(KILLS_QUERY, name=name, ruleset=ruleset), name)
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise LogError("Warcraft Logs is not answering") from error
+
+
+def ask_rankings(code: str, metric: str) -> dict:
+    """What everyone did in each kill, and how it compares with the rest of the world."""
+    body = _ask(RANKINGS_QUERY, code=code, metric=metric)
+    report = ((body.get("data") or {}).get("reportData") or {}).get("report")
+    if report is None:
+        raise LogError("The report does not exist or is private")
+    return report["rankings"] or {}
 
 
 def parse_kills(body: dict, name: str) -> list[SeenKill]:

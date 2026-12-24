@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { getAdminKey, getDeviceId, getInviteKey } from './storage'
 import type {
   Boss,
+  CharacterPerformance,
   CharacterRaids,
   Character,
   CharacterInput,
@@ -174,6 +175,8 @@ export const api = {
     player_id: number
   }) =>
     request<Raid[]>('POST', '/raids', data),
+  getPerformances: (characterId: number) =>
+    request<CharacterPerformance[]>('GET', `/characters/${characterId}/performances`),
   updateRaid: (id: number, data: { starts_at?: string; notes?: string; log_url?: string | null }) =>
     request<Raid>('PATCH', `/raids/${id}`, data),
   deleteRaid: (id: number) => request<void>('DELETE', `/raids/${id}`),

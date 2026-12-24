@@ -148,6 +148,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         is_closed=raid.is_closed,
         kills=raid.kills,
         boss_logs=raid.boss_logs,
+        performances=raid.performances,
         boss_links=link_bosses(raid),
         log_seconds=raid.log_seconds,
         loot=raid.loot,
@@ -240,7 +241,8 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
         if log_url != raid.log_url:  # what was read from the old log no longer applies
             raid.log_url, raid.log_seconds = log_url, None
             raid.was_logged = raid.was_logged or log_url is not None
-            raid.boss_logs, raid.pulls = [], []
+            raid.boss_logs, raid.pulls, raid.performances = [], [], []
+            raid.performances_at = None
     db.flush()
     for moment in (before, raid.starts_at):  # it can have moved to another week
         options.arrange(db, raid.instance, moment)
@@ -482,6 +484,7 @@ def apply_log(
     raid.pulls = add_pulls(others, new)
     bosses, raid.log_seconds = summarize(raid.pulls)
     raid.log_url, raid.was_logged = str(data.url), True
+    raid.performances_at = None  # to read them again, now with this log
 
     # Bosses are added, never removed: someone could have marked them by hand
     dead = {boss.boss for boss in bosses if boss.kill_seconds is not None}

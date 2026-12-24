@@ -180,10 +180,16 @@ export function bestOptions(raids: Raid[], players: Player[]): Set<number> {
 export const raidTitle = (raid: Raid, instance: Instance) =>
   raid.part > 1 ? `${instance.name}, parte ${raid.part}` : instance.name
 
+/** "28": the parse of Warcraft Logs, which rounds down so that 99.9 is not a 100. */
+export const parseText = (percent: number | null) =>
+  percent === null ? 'Sin parse' : `Parse ${Math.floor(percent)}`
+
+export const unitOf = (role: Role) => (role === 'healer' ? 'HPS' : 'DPS')
+
 export const wipesText = (wipes: number) => (wipes === 1 ? '1 wipe' : `${wipes} wipes`)
 
 /** "4:12, a la primera", "5:40, 2 wipes" or "5 wipes, mejor intento al 18 %". */
-export function bossLogText(log: BossLog): string {
+export function bossLogText(log: Omit<BossLog, 'deaths'>): string {
   if (log.kill_seconds !== null) {
     return `${formatFight(log.kill_seconds)}, ${log.wipes ? wipesText(log.wipes) : 'a la primera'}`
   }

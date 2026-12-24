@@ -14,6 +14,7 @@ from raid_calendar.core.instances import INSTANCES, Instance
 from raid_calendar.core.weeks import WEEK, week_start_of
 from raid_calendar.models import BossPull, Character, CharacterKill, CharacterSheet, Raid
 from raid_calendar.services.log_import import match_log
+from raid_calendar.services.performances import fill_performances
 from raid_calendar.services.warcraft_logs import (
     REPORT_CODE,
     LogError,
@@ -80,6 +81,7 @@ def refresh_kills() -> None:
     try:
         with SessionLocal() as db:
             fill_fights(db)  # first, because it is quick and the rest asks for each character
+            fill_performances(db)
             refresh_old(db)
     except Exception:
         logger.exception("Could not look for kills in Warcraft Logs")

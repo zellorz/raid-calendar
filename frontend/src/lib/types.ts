@@ -98,6 +98,7 @@ export type Raid = {
   is_retired: boolean // not needed, because the raid was finished on another date
   kills: string[]
   boss_logs: BossLog[]
+  performances: Performance[]
   boss_links: Record<string, string> // its kill, or the last try, in Warcraft Logs
   log_seconds: number | null
   loot: Loot[]
@@ -114,6 +115,22 @@ export type BossLog = {
   wipes: number
   kill_seconds: number | null // null: it did not die
   best_percent: number | null
+  deaths: number | null // of people, in the kill
+}
+
+/** Damage per second, or healing for the healers. */
+export type Performance = {
+  character_id: number
+  boss: string
+  role: Role
+  amount: number
+  percent: number | null // the parse in Warcraft Logs
+}
+
+export type CharacterPerformance = Performance & {
+  raid_id: number
+  instance: InstanceSlug
+  starts_at: string
 }
 
 export type InstanceProgress = {

@@ -10,13 +10,15 @@ from raid_calendar.api.routes.raids import raid_to_read
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES, Instance
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
-from raid_calendar.models import ManualSave, Raid, RaidLook
+from raid_calendar.models import ManualSave, Performance, Raid, RaidLook
 from raid_calendar.schemas.raid import (
     BossRead,
     CharacterRaids,
     InstanceProgress,
     InstanceRead,
     MetaRead,
+    PerformanceItem,
+    PerformanceRead,
     SaveWrite,
     WeekRead,
 )
@@ -73,6 +75,27 @@ def read_character_raids(character_id: int, db: DbSession) -> CharacterRaids:
     return get_character_raids(db, character_id)
 
 
+@router.get("/characters/{character_id}/performances")
+def read_character_performances(character_id: int, db: DbSession) -> list[PerformanceRead]:
+    """What it did in every boss of our raids, from the oldest one."""
+    get_character(db, character_id)
+    rows = db.execute(
+        select(Performance, Raid.instance, Raid.starts_at)
+        .join(Raid, Raid.id == Performance.raid_id)
+        .where(Performance.character_id == character_id)
+        .order_by(Raid.starts_at, Raid.id)
+    )
+    return [
+        PerformanceRead(
+            **PerformanceItem.model_validate(performance).model_dump(),
+            raid_id=performance.raid_id,
+            instance=instance,
+            starts_at=starts_at,
+        )
+        for performance, instance, starts_at in rows
+    ]
+
+
 @router.get("/bosses/{instance}/{boss}")
 def read_one_boss(instance: Instance, boss: str, db: DbSession) -> BossRead:
     """Its loot, and how it went in our raids."""
@@ -105,6 +128,7 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
             selectinload(Raid.loot),
             selectinload(Raid.boss_logs),
             selectinload(Raid.pulls),
+            selectinload(Raid.performances),
             selectinload(Raid.looks).joinedload(RaidLook.picture),
             selectinload(Raid.discord_signups),
         )

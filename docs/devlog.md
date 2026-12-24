@@ -29,6 +29,7 @@ src/raid_calendar/
 ├── services/blizzard.py   pregunta a Blizzard por un personaje
 ├── services/sheets.py     guarda las fichas y decide cuándo volver a preguntar
 ├── services/options.py    fechas de una misma raid: enlaza las partes y retira las que sobran
+├── services/performances.py    daño, curación y parse de cada uno en cada boss
 ├── services/pictures.py   recorta y guarda las imágenes
 ├── services/raid_photo.py congela la foto de las raids pasadas
 └── api/routes/            players, raids, weeks
@@ -119,6 +120,13 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **Quién es quién:** primero por nombre exacto del personaje. Si no, se propone por nombre parecido o por el nick, y una persona confirma. Al confirmar se crea o se corrige el personaje, así que la próxima vez se reconoce solo.
 - **Resumen:** `boss_logs` guarda wipes, duración y mejor intento de cada boss. Sin DPS ni parses a propósito: para eso está el enlace.
 - **Solo cuenta lo cercano a la raid** (3 horas antes y 10 después), porque un log puede llevar varias.
+
+### Números de cada personaje
+
+- **De dónde salen:** `report.rankings` da, por cada kill, la cantidad y el parse de cada uno, y las muertes del grupo (`services/performances.py`). Hacen falta dos preguntas por log: con la de daño, los healers salen con su daño y no con su curación.
+- **La cantidad va primero y el parse, en el tooltip.** El parse es una posición entre todos los que juegan esa spec, y baja si los demás se equipan más rápido, aunque uno mejore.
+- **Cada uno contra sí mismo.** No hay ninguna lista que ordene a la gente. El récord y el porcentaje son solo para DPS: curar más suele significar que la raid recibió más daño.
+- **Cuándo se pide:** una vez por raid, y otra al día siguiente, cuando los parses ya casi no se mueven. Si el log aún no los tiene, cada hora durante tres días. Los logs antiguos se rellenan solos.
 
 ## Fichas de personaje (API de Blizzard)
 

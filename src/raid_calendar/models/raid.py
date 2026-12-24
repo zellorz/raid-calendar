@@ -59,6 +59,10 @@ class Raid(Base):
     pulls: Mapped[list["BossPull"]] = relationship(
         order_by="BossPull.started_at", cascade="all, delete-orphan"
     )
+    performances: Mapped[list["Performance"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
+    performances_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     loot: Mapped[list["LootAward"]] = relationship(
         order_by="LootAward.awarded_at", cascade="all, delete-orphan"
     )
@@ -168,6 +172,24 @@ class BossLog(Base):
     wipes: Mapped[int]
     kill_seconds: Mapped[int | None]  # empty when the boss did not die
     best_percent: Mapped[float | None]  # health left in the best attempt, when it did not die
+    deaths: Mapped[int | None]  # of people, in the kill
+
+
+class Performance(Base):
+    """What a character did in a kill, from a log: damage per second, or healing for the healers."""
+
+    __tablename__ = "performances"
+
+    raid_id: Mapped[int] = mapped_column(
+        ForeignKey("raids.id", ondelete="CASCADE"), primary_key=True
+    )
+    boss: Mapped[str] = mapped_column(String(60), primary_key=True)
+    character_id: Mapped[int] = mapped_column(
+        ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    role: Mapped[Role] = mapped_column(enum_column(Role))
+    amount: Mapped[float]
+    percent: Mapped[float | None]  # the parse in Warcraft Logs, from 0 to 100
 
 
 class BossPull(Base):

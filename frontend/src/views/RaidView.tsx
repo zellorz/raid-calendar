@@ -9,6 +9,7 @@ import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
 import RaidDates from '../components/RaidDates'
 import RaidForm from '../components/RaidForm'
+import RaidNumbers from '../components/RaidNumbers'
 import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
@@ -16,7 +17,7 @@ import { raidSlug } from '../data/raids'
 import { api } from '../lib/api'
 import { itemUrl } from '../lib/sheet'
 import type { AppData } from '../lib/context'
-import { formatDuration, formatWhen, hasStarted, isOver, toLocalInput } from '../lib/dates'
+import { formatWhen, hasStarted, isOver, toLocalInput } from '../lib/dates'
 import {
   CLASSES,
   INSTANCE_BORDER,
@@ -29,7 +30,6 @@ import {
   getRoster,
   groupLabel,
   raidTitle,
-  wipesText,
   wasDone,
   type Member,
 } from '../lib/roster'
@@ -130,6 +130,12 @@ export default function RaidView({ raid, data }: Props) {
           <div className={over ? 'max-lg:order-1' : 'max-lg:order-3'}>
             <Bosses raid={raid} data={data} instance={instance} />
           </div>
+          {wasDone(raid) && raid.boss_logs.length > 0 && (
+            <section className={`${panel} max-lg:order-1`}>
+              <h2 className={`${heading} mb-4`}>Resumen</h2>
+              <RaidNumbers raid={raid} data={data} />
+            </section>
+          )}
           <div className="max-lg:order-5">
             <Loot raid={raid} refresh={refresh} canClear={!isClosed || meta.is_admin} />
           </div>
@@ -182,7 +188,6 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
   const dead = deadBosses(raid).size
   // The log says it. By hand, only the admin, for the day nobody records
   const canEdit = meta.is_admin || !meta.can_read_logs
-  const totalWipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const canContinue =
     instance.bosses.length > 1 &&
     dead < instance.bosses.length &&
@@ -204,11 +209,6 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
           Ver la guía
         </Link>
       </div>
-      {raid.log_seconds !== null && (
-        <p className="mb-1 font-semibold">
-          {formatDuration(raid.log_seconds * 1000)}, {wipesText(totalWipes)}
-        </p>
-      )}
       {over && dead === 0 && meta.can_read_logs && (
         <p className="mb-1 text-muted">Los que cayeron saldrán al añadir el log.</p>
       )}
@@ -585,7 +585,7 @@ function LogLink({ raid, data }: Props) {
               disabled={busy}
               onClick={() => {
                 if (window.confirm(
-                  '¿Quitar los logs de esta raid, con sus wipes y tiempos? Los bosses, los asistentes y el loot se quedan, y la raid sigue cerrada.',
+                  '¿Quitar los logs de esta raid, con sus wipes, tiempos y números? Los bosses, los asistentes y el loot se quedan, y la raid sigue cerrada.',
                 ))
                   saveLink(null)
               }}

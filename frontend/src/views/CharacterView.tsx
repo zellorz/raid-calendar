@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import ClassName from '../components/ClassName'
+import Evolution from '../components/Evolution'
 import ItemTooltip from '../components/ItemTooltip'
 import SiteLink from '../components/SiteLink'
 import TalentTrees from '../components/TalentTrees'
@@ -123,6 +124,12 @@ export default function CharacterView({ characterId, data }: { characterId: numb
               </div>
             </div>
           </section>
+          <Evolution
+            key={characterId}
+            characterId={characterId}
+            color={CLASSES[character.wow_class].color}
+            data={data}
+          />
           <section className={panel}>
             <h2 className={`${heading} mb-4`}>Talentos</h2>
             <TalentTrees data={info} />

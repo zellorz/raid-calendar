@@ -128,6 +128,25 @@ class BossLogItem(BaseModel):
     wipes: int = Field(ge=0, le=1000)
     kill_seconds: int | None = Field(default=None, ge=0, le=86_400)
     best_percent: float | None = Field(default=None, ge=0, le=100)
+    deaths: int | None = None
+
+
+class PerformanceItem(BaseModel):
+    """Damage per second, or healing for the healers, and the parse of that day."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    character_id: int
+    boss: str
+    role: Role
+    amount: float
+    percent: float | None
+
+
+class PerformanceRead(PerformanceItem):
+    raid_id: int
+    instance: Instance
+    starts_at: datetime
 
 
 class LogRead(BaseModel):
@@ -213,6 +232,7 @@ class RaidRead(BaseModel):
     is_closed: bool  # only the admin can change it
     kills: list[str]
     boss_logs: list[BossLogItem]
+    performances: list[PerformanceItem]
     boss_links: dict[str, str]  # boss -> its kill, or else the last try, in Warcraft Logs
     log_seconds: int | None
     loot: list[LootRead]
