@@ -120,8 +120,8 @@ def discord_answers(raid: Raid) -> list[DiscordAnswer]:
 def discord_url(raid: Raid) -> str | None:
     if not raid.discord_event_id or not raid_helper.is_configured():
         return None
-    server, channel = settings.discord_server_id, settings.discord_channel_id
-    return f"https://discord.com/channels/{server}/{channel}/{raid.discord_event_id}"
+    place = f"{settings.discord_server_id}/{raid.discord_channel_id}/{raid.discord_event_id}"
+    return f"https://discord.com/channels/{place}"
 
 
 def raid_to_read(raid: Raid) -> RaidRead:
@@ -141,6 +141,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         guests=raid.guests,
         discord_answers=discord_answers(raid),
         discord_url=discord_url(raid),
+        was_skipped=raid.was_skipped,
         kills=raid.kills,
         boss_logs=raid.boss_logs,
         log_seconds=raid.log_seconds,
@@ -259,8 +260,10 @@ def continue_raid(
 )
 def delete_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> None:
     raid = get_raid(db, raid_id)
-    if raid.discord_event_id:
-        background.add_task(raid_helper.delete_event, raid.discord_event_id)
+    if raid.discord_channel_id:
+        background.add_task(
+            raid_helper.forget, raid.discord_channel_id, raid.discord_event_id, raid.id
+        )
     db.delete(raid)
     db.commit()
 

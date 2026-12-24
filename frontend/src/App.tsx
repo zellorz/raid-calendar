@@ -131,10 +131,14 @@ export default function App() {
     )
   }
 
+  const isAdmin = loaded.meta.is_admin && isAdminMode
   const appData: AppData | null = data && {
     ...data,
     // Without the admin mode, the admin sees the same as everyone else
-    meta: { ...data.meta, is_admin: data.meta.is_admin && isAdminMode },
+    meta: { ...data.meta, is_admin: isAdmin },
+    week: isAdmin
+      ? data.week
+      : { ...data.week, raids: data.week.raids.filter((raid) => !raid.was_skipped) },
     me,
     refresh,
     instances: new Map(data.meta.instances.map((instance) => [instance.slug, instance])),

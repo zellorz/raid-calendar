@@ -1,5 +1,7 @@
 """Keep our raids and the events of Raid-Helper, in Discord, saying the same.
 
+Each raid has its own channel, with its event inside.
+
 The website is the one that creates raids. Answers can come from both sides, so we remember what
 Discord said last time: comparing it with what it says now tells which side has changed.
 """
@@ -28,6 +30,9 @@ from raid_calendar.models import (
     SignupStatus,
     WowClass,
 )
+from raid_calendar.models.raid import GONE_AFTER
+from raid_calendar.services import discord
+from raid_calendar.services.discord import DiscordError, TooManyChangesError
 from raid_calendar.services.sheets import can_raid
 
 logger = logging.getLogger("uvicorn.error")
@@ -37,7 +42,8 @@ TEMPLATE = "wowforever"
 CHECK_EVERY = timedelta(seconds=60)
 REST = timedelta(minutes=5)  # after an error, to not insist
 PAUSE = 0.3  # seconds between changes, to be gentle with their limits
-DELETED = ""  # event ID of the raids whose event someone deleted in Discord
+SETTLE = 2  # seconds for Raid-Helper to notice a new channel
+AGAIN_AFTER = timedelta(minutes=10)  # to not fill Discord with events if something is wrong
 
 # Class in the game, role, and how the template calls it. The first of each role is the default.
 # Two classes with the same spec: the template adds a number to the second one
@@ -89,6 +95,7 @@ OTHER_ANSWERS = {
 ANSWER_CLASS = {SignupStatus.MAYBE: "Tentative", SignupStatus.NO: "Absence"}
 
 _working = Lock()
+_announced: dict[int, datetime] = {}  # when the last event of each raid was created
 _next_check = datetime.min.replace(tzinfo=UTC)
 
 
@@ -121,10 +128,8 @@ class Entry:
 
 
 def is_configured() -> bool:
-    return None not in (
+    return discord.is_configured() and None not in (
         settings.raid_helper_key,
-        settings.discord_server_id,
-        settings.discord_channel_id,
         settings.discord_user_id,
     )
 
@@ -207,10 +212,43 @@ def describe(raid: Raid) -> dict[str, str]:
 # --- Synchronizing
 
 
-def sync_event(db: Session, raid: Raid) -> bool:
-    """Create or edit the event. False if there is nothing to synchronize."""
-    if raid.discord_event_id == DELETED:
-        return False
+def can_announce(raid: Raid) -> bool:
+    last = _announced.get(raid.id)
+    return last is None or datetime.now(UTC) - last > AGAIN_AFTER
+
+
+def sync_channel(db: Session, raid: Raid) -> dict | None:
+    """Create or rename the channel. If someone deleted it, it comes back. None: not now."""
+    name = discord.channel_name(raid)
+    channel = None
+    if raid.discord_channel_id:
+        channel = discord.ask("GET", f"/channels/{raid.discord_channel_id}")
+    if channel is None:
+        if not can_announce(raid):
+            return None
+        if raid.discord_event_id:  # it was in the channel that is gone
+            ask("DELETE", f"/events/{raid.discord_event_id}")
+        channel = discord.create_channel(name, discord.category_of(raid))
+        raid.discord_channel_id = str(channel["id"])
+        forget_event(raid)
+        db.commit()
+        time.sleep(SETTLE)
+    elif channel.get("name") != name:
+        try:
+            discord.ask("PATCH", f"/channels/{raid.discord_channel_id}", {"name": name})
+        except TooManyChangesError:  # the next visit tries again
+            logger.info("The channel of raid %s will get its new name later", raid.id)
+    return channel
+
+
+def forget_event(raid: Raid) -> None:
+    """A new event starts empty: the answers that are here go to it, as if it was the first one."""
+    raid.discord_event_id = raid.discord_details = None
+    raid.discord_signups = []
+
+
+def sync_event(db: Session, raid: Raid) -> None:
+    """Create or edit the event."""
     start = int(raid.starts_at.timestamp())
     details = describe(raid)
     summary = f"{start} {details['title']} {details['description']}"
@@ -218,7 +256,7 @@ def sync_event(db: Session, raid: Raid) -> bool:
         creator = db.get(Player, raid.created_by_id) if raid.created_by_id else None
         data = ask(
             "POST",
-            f"/servers/{settings.discord_server_id}/channels/{settings.discord_channel_id}/event",
+            f"/servers/{settings.discord_server_id}/channels/{raid.discord_channel_id}/event",
             {
                 "leaderId": (creator and creator.discord_id) or settings.discord_user_id,
                 "templateId": TEMPLATE,
@@ -232,24 +270,31 @@ def sync_event(db: Session, raid: Raid) -> bool:
             raise RaidHelperError(f"The event was not created: {str(data)[:200]}")
         raid.discord_event_id, raid.discord_details = str(event_id), summary
         db.commit()
+        _announced[raid.id] = datetime.now(UTC)
     elif raid.discord_details != summary:
         ask("PATCH", f"/events/{raid.discord_event_id}", {"startTime": start, **details})
         raid.discord_details = summary
         db.commit()
-    return True
 
 
-def sync_raid(db: Session, raid: Raid) -> None:
+def sync_raid(db: Session, raid: Raid) -> dict | None:
+    """Returns its channel."""
     now = datetime.now(UTC)
-    if not sync_event(db, raid):
-        return
-    path = f"/events/{raid.discord_event_id}"
-    data = ask("GET", path)
-    if data is None:  # someone deleted it in Discord: we don't bring it back
-        raid.discord_event_id = DELETED
-        raid.discord_signups = []
-        db.commit()
-        return
+    channel = sync_channel(db, raid)
+    if channel is None:
+        return None
+    is_new = raid.discord_event_id is None
+    sync_event(db, raid)
+    data = ask("GET", f"/events/{raid.discord_event_id}")
+    if data is None:
+        if is_new or not can_announce(raid):
+            return channel
+        # Someone deleted it in Discord: it comes back, with the answers that are here
+        forget_event(raid)
+        sync_event(db, raid)
+        data = ask("GET", f"/events/{raid.discord_event_id}")
+        if data is None:
+            return channel
     entries = read_entries(data)
     rows = {row.signup_id: row for row in raid.discord_signups}
     fakes = {row.signup_id for row in raid.discord_signups if row.user_id is None}
@@ -266,6 +311,7 @@ def sync_raid(db: Session, raid: Raid) -> None:
         )
         db.commit()
     sync_without_discord(db, raid, now, {entry.id for entry in entries})
+    return channel
 
 
 def sync_user(
@@ -465,8 +511,39 @@ def sync_upcoming(db: Session, only: int | None = None) -> None:
     )
     if only is not None:
         query = query.where(Raid.id == only)
+    channels, failure = [], None
     for raid in db.scalars(query).all():
-        sync_raid(db, raid)
+        try:
+            if channel := sync_raid(db, raid):
+                channels.append((raid, channel))
+        except (DiscordError, RaidHelperError) as error:  # the others still get their turn
+            db.rollback()
+            failure = failure or error
+    if failure:
+        raise failure
+    if only is None:
+        discord.sort_channels(channels)
+
+
+def clean_up(db: Session) -> None:
+    """Delete the channels of the raids from days ago, done or not."""
+    query = select(Raid).where(
+        Raid.discord_channel_id.is_not(None), Raid.starts_at < datetime.now(UTC) - GONE_AFTER
+    )
+    for raid in db.scalars(query).all():
+        delete_channel(raid.discord_channel_id, raid.discord_event_id)
+        raid.discord_channel_id = raid.discord_event_id = raid.discord_details = None
+        db.commit()
+
+
+def delete_channel(channel_id: str, event_id: str | None) -> None:
+    """The channel with its event. If either is already gone, better."""
+    discord.ask("DELETE", f"/channels/{channel_id}")
+    if event_id:
+        try:
+            ask("DELETE", f"/events/{event_id}")
+        except RaidHelperError as error:  # nobody sees it without its channel
+            logger.info("Raid-Helper still has the event %s: %s", event_id, error)
 
 
 def refresh(raid_id: int | None = None) -> None:
@@ -479,12 +556,14 @@ def refresh(raid_id: int | None = None) -> None:
         return
     try:
         with SessionLocal() as db:
+            if is_visit:
+                clean_up(db)
             sync_upcoming(db, raid_id)
         if is_visit:
             _next_check = datetime.now(UTC) + CHECK_EVERY
-    except RaidHelperError as error:
+    except (DiscordError, RaidHelperError) as error:
         # Whatever is left is done in the next visit
-        logger.warning("Raid-Helper failed: %s", error)
+        logger.warning("Discord is not up to date: %s", error)
         _next_check = datetime.now(UTC) + REST
     except Exception:
         logger.exception("Could not synchronize with Raid-Helper")
@@ -500,10 +579,12 @@ def refresh_all() -> None:
     refresh()
 
 
-def delete_event(event_id: str) -> None:
+def forget(channel_id: str, event_id: str | None, raid_id: int) -> None:
+    """For a raid that was deleted in the website."""
+    _announced.pop(raid_id, None)
     if not is_configured():
         return
     try:
-        ask("DELETE", f"/events/{event_id}")
-    except RaidHelperError as error:
-        logger.warning("The event %s is still in Discord: %s", event_id, error)
+        delete_channel(channel_id, event_id)
+    except DiscordError as error:
+        logger.warning("The channel %s is still in Discord: %s", channel_id, error)

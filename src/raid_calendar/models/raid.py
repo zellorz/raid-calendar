@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -8,6 +8,9 @@ from raid_calendar.core.instances import Instance
 from raid_calendar.models.enums import Role, SignupStatus, WowClass, enum_column
 from raid_calendar.models.player import Character, Player
 from raid_calendar.models.sheet import Picture
+
+# After this long, the channel of a raid is deleted, and a raid that nobody did stops showing
+GONE_AFTER = timedelta(days=2)
 
 
 class Raid(Base):
@@ -25,7 +28,8 @@ class Raid(Base):
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("players.id", ondelete="SET NULL"), index=True
     )
-    # Its event in Discord: null, not created yet; empty, someone deleted it there
+    # Its channel in Discord and the event inside. Empty: not created yet, or already deleted
+    discord_channel_id: Mapped[str | None] = mapped_column(String(22))
     discord_event_id: Mapped[str | None] = mapped_column(String(22))
     discord_details: Mapped[str | None] = mapped_column(Text)  # what the event says now
     # A raid left unfinished can go on another day. Unique: each raid has one continuation at most
@@ -58,6 +62,12 @@ class Raid(Base):
     @property
     def has_log(self) -> bool:
         return bool(self.log_url or self.pulls)
+
+    @property
+    def was_skipped(self) -> bool:
+        """An option that did not win: its day has passed and there is no trace of it."""
+        is_past = self.starts_at < datetime.now(UTC) - GONE_AFTER
+        return is_past and not (self.has_log or self.kills or self.loot)
 
     def earlier_parts(self) -> list["Raid"]:
         """The raids this one continues, starting with the closest."""

@@ -120,6 +120,11 @@ function DayRaid({ raid, date, data }: { raid: Raid; date: string; data: AppData
   const instance = instances.get(raid.instance)!
   const { count } = getRoster(raid, players)
   const over = isOver(raid.starts_at)
+  const summary = raid.was_skipped
+    ? 'No se hizo'
+    : over
+      ? `${deadBosses(raid).size}/${instance.bosses.length} bosses`
+      : `${count} de ${instance.size}`
   const isLateNight = toLocalInput(raid.starts_at, meta.timezone).slice(0, 10) !== date
   return (
     <Link
@@ -132,9 +137,7 @@ function DayRaid({ raid, date, data }: { raid: Raid; date: string; data: AppData
         {isLateNight && ' (madrugada)'}
       </span>
       <span className="font-semibold md:mt-auto">
-        {over
-          ? `${deadBosses(raid).size}/${instance.bosses.length} bosses`
-          : `${count} de ${instance.size}`}
+        {summary}
       </span>
     </Link>
   )
@@ -167,6 +170,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
           <p className="mt-1.5 text-ink first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
+          {raid.was_skipped && <p className="text-soft">No se hizo: solo la ves tú</p>}
         </div>
         <strong className="relative font-display text-3xl leading-none whitespace-nowrap">
           {roster.count} / {instance.size}

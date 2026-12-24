@@ -51,6 +51,8 @@ def get_character_raids(db: Session, character_id: int) -> CharacterRaids:
             Signup.character_id == character_id,
             Signup.status == SignupStatus.YES,
             Raid.starts_at < datetime.now(UTC) - OVER_AFTER,
+            # Not the options that nobody did
+            Raid.log_url.is_not(None) | Raid.kills.any(),
         )
     ).all()
     with_us = select(BossKill.boss).where(BossKill.raid_id.in_(raids))

@@ -2,12 +2,15 @@
 
 import itertools
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from raid_calendar.core.config import settings
 from raid_calendar.models import Raid, Role, WowClass
+from raid_calendar.services import discord as discord_api
 from raid_calendar.services import raid_helper
+from raid_calendar.services.discord import DiscordError, TooManyChangesError
 from raid_calendar.services.raid_helper import SPECS, RaidHelperError, to_answer, to_spec
 
 ME = "100000000000000001"
@@ -19,12 +22,39 @@ class FakeRaidHelper:
         self.events: dict[str, dict] = {}
         self.ids = itertools.count(394094678)
         self.changes: list[tuple[str, str]] = []
+        self.channels: dict[str, dict] = {}
+
+    def ask_discord(self, method: str, path: str, body=None) -> dict | None:
+        """The part of Discord: only channels."""
+        if method != "GET":
+            self.changes.append((method, path))
+        parts = path.strip("/").split("/")
+        if parts[0] == "guilds" and method == "POST":
+            channel_id = str(next(self.ids))
+            self.channels[channel_id] = {"id": channel_id, "position": 0, **body}
+            return dict(self.channels[channel_id])
+        if parts[0] == "guilds":
+            for place in body:
+                self.channels[place["id"]].update(place)
+            return {}
+        if method == "DELETE":
+            return self.channels.pop(parts[1], None)
+        channel = self.channels.get(parts[1])
+        if channel and body:
+            channel.update(body)
+        return channel and dict(channel)
+
+    def channel_names(self, category: str) -> list[str]:
+        """As they show in Discord."""
+        found = [c for c in self.channels.values() if c["parent_id"] == category]
+        return [c["name"] for c in sorted(found, key=lambda c: (c["position"], int(c["id"])))]
 
     def ask(self, method: str, path: str, body: dict | None = None) -> dict | None:
         if method != "GET":
             self.changes.append((method, path))
         parts = path.strip("/").split("/")
         if parts[0] == "servers":
+            assert parts[3] in self.channels
             event_id = str(next(self.ids))
             self.events[event_id] = {"id": event_id, "signUps": [], **body}
             return {"event": self.events[event_id]}
@@ -67,8 +97,13 @@ class FakeRaidHelper:
 def discord(monkeypatch):
     fake = FakeRaidHelper()
     monkeypatch.setattr(raid_helper, "ask", fake.ask)
-    for name in ("raid_helper_key", "discord_server_id", "discord_channel_id"):
+    monkeypatch.setattr(discord_api, "ask", fake.ask_discord)
+    monkeypatch.setattr(raid_helper, "SETTLE", 0)
+    monkeypatch.setattr(raid_helper, "_announced", {})
+    for name in ("raid_helper_key", "discord_server_id", "discord_bot_token"):
         monkeypatch.setattr(settings, name, "1")
+    for size in ("10", "20", "40"):
+        monkeypatch.setattr(settings, f"discord_category_{size}", size)
     monkeypatch.setattr(settings, "discord_user_id", ME)
     monkeypatch.setattr(settings, "site_url", "https://raids.example.com")
     return fake
@@ -221,11 +256,124 @@ def test_one_discord_per_player(client, admin, connected, make_player):
     assert client.put(url, json={"discord_id": None}).status_code == 403
 
 
-def test_an_event_deleted_in_discord_does_not_come_back(discord, raid):
-    discord.events.clear()
-    assert raid()["discord_url"] is None
+def test_what_is_deleted_in_discord_comes_back(client, discord, raid, connected):
+    player, character = connected
+    body = {"status": "yes", "character_id": character["id"]}
+    client.put(f"{raid.url}/signups/{player['id']}", json=body)
     raid()
-    assert discord.events == {}
+    first = discord.event["id"]
+
+    discord.events.clear()
+    raid()
+    assert discord.events == {}  # it was created a moment ago: something could be wrong
+    raid_helper._announced.clear()
+    assert answers(raid()) == [(player["id"], "yes", "healer")]
+    assert discord.event["id"] != first
+    assert set(discord.names()) == {"Pauchar"}
+
+    discord.channels.clear()
+    raid_helper._announced.clear()
+    result = raid()
+    assert answers(result) == [(player["id"], "yes", "healer")]
+    [channel] = discord.channels
+    assert len(discord.events) == 1
+    assert result["discord_url"].endswith(f"/{channel}/{discord.event['id']}")
+    assert set(discord.names()) == {"Pauchar"}
+
+
+def test_channel_follows_the_raid(client, admin, db, discord, raid, monkeypatch):
+    assert discord.channel_names("10") == ["sab-26-dic-21h30"]
+    client.patch(raid.url, json={"starts_at": "2099-12-25T22:00"})
+    raid()
+    assert discord.channel_names("10") == ["vie-25-dic-22h"]
+
+    # Discord makes us wait to rename: the rest goes on, and the name changes later
+    def busy(method, path, body=None):
+        if method == "PATCH":
+            raise TooManyChangesError
+        return discord.ask_discord(method, path, body)
+
+    client.patch(raid.url, json={"starts_at": "2099-12-25T23:00"})
+    monkeypatch.setattr(discord_api, "ask", busy)
+    raid()
+    assert discord.event["startTime"] == int(discord.event["date"]) - 81_000
+    assert discord.channel_names("10") == ["vie-25-dic-22h"]
+    monkeypatch.setattr(discord_api, "ask", discord.ask_discord)
+    raid()
+    assert discord.channel_names("10") == ["vie-25-dic-23h"]
+
+    assert client.delete(raid.url, headers=admin).status_code == 204
+    assert (discord.channels, discord.events) == ({}, {})
+
+
+def test_channels_are_in_order_in_their_category(db, discord, make_raid):
+    make_raid("2099-12-20T21:30")
+    make_raid("2099-12-18T22:00")
+    make_raid("2099-12-19T00:15")
+    make_raid("2099-12-19T21:30", "hyjal_summit")
+    make_raid("2099-12-19T21:30", "onyxias_lair")
+    raid_helper.sync_upcoming(db)
+    assert discord.channel_names("10") == ["vie-18-dic-22h", "sab-19-dic-0h15", "dom-20-dic-21h30"]
+    assert discord.channel_names("20") == discord.channel_names("40") == ["sab-19-dic-21h30"]
+    changes = len(discord.changes)
+    raid_helper.sync_upcoming(db)
+    assert len(discord.changes) == changes
+
+
+def test_a_channel_we_cannot_see_is_not_deleted(discord, raid, monkeypatch):
+    raid_helper._announced.clear()
+
+    def forbidden(method, path, body=None):
+        raise DiscordError("403")
+
+    monkeypatch.setattr(discord_api, "ask", forbidden)
+    with pytest.raises(DiscordError):
+        raid()
+    assert len(discord.channels) == 1
+
+
+def test_one_raid_that_fails_does_not_stop_the_others(db, discord, make_raid, monkeypatch):
+    make_raid("2099-12-18T21:30", "hyjal_summit")
+    make_raid("2099-12-19T21:30")
+
+    def full(method, path, body=None):
+        if body and body.get("parent_id") == "20":
+            raise DiscordError("400: the category is full")
+        return discord.ask_discord(method, path, body)
+
+    monkeypatch.setattr(discord_api, "ask", full)
+    with pytest.raises(DiscordError):
+        raid_helper.sync_upcoming(db)
+    assert discord.channel_names("10") == ["sab-19-dic-21h30"]
+
+
+def test_channels_go_after_two_days(client, db, discord, make_player, make_raid):
+    """And the raids that nobody did stop showing."""
+    player, character = make_player("Pau")
+    raids = [make_raid(f"2099-12-{day}T21:30") for day in (17, 18, 19)]
+    for item in raids:
+        body = {"status": "yes", "character_id": character["id"]}
+        client.put(f"/api/raids/{item['id']}/signups/{player['id']}", json=body)
+    raid_helper.sync_upcoming(db)
+    now = datetime.now(UTC)
+    for item, hours in zip(raids, (49, 49, 47), strict=True):
+        db.get(Raid, item["id"]).starts_at = now - timedelta(hours=hours)
+    db.commit()
+    done, skipped, recent = [f"/api/raids/{item['id']}" for item in raids]
+    client.put(f"{done}/kills", json={"bosses": ["Chillhowl"]})
+
+    raid_helper.clean_up(db)
+    db.expire_all()
+    assert len(discord.channels) == len(discord.events) == 1
+    assert client.get(done).json()["discord_url"] is None
+    assert client.get(recent).json()["discord_url"]
+    shown = [client.get(url).json()["was_skipped"] for url in (done, skipped, recent)]
+    assert shown == [False, True, False]
+    stats = client.get(f"/api/characters/{character['id']}/raids").json()
+    assert stats == {"raids": 1, "bosses": 1}
+
+    raid_helper.sync_upcoming(db)  # and they don't come back
+    assert len(discord.channels) == 1
 
 
 def test_an_error_removes_nobody(client, db, discord, raid, connected, monkeypatch):

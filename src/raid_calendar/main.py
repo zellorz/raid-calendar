@@ -1,17 +1,40 @@
+import asyncio
 import mimetypes
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from hashlib import sha256
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from raid_calendar.api.deps import require_invite
 from raid_calendar.api.routes import invite, pictures, players, raids, sheets, weeks
 from raid_calendar.core.config import settings
+from raid_calendar.services import raid_helper
 
 mimetypes.add_type("font/woff2", ".woff2")
 
+DISCORD_EVERY = 5 * 60  # seconds
+
+
+async def watch_discord() -> None:
+    """Keep Discord up to date even if nobody visits the website."""
+    while True:
+        await asyncio.sleep(DISCORD_EVERY)
+        await run_in_threadpool(raid_helper.refresh)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(watch_discord())
+    yield
+    task.cancel()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     version="0.1.0",
     docs_url="/api/docs",

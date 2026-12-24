@@ -92,6 +92,7 @@ export type Raid = {
   guests: Guest[]
   discord_answers: DiscordAnswer[]
   discord_url: string | null
+  was_skipped: boolean // days have passed and nobody did it
   kills: string[]
   boss_logs: BossLog[]
   log_seconds: number | null

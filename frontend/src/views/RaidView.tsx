@@ -45,7 +45,9 @@ export default function RaidView({ raid, data }: Props) {
   const { busy, error, run } = useAction()
 
   async function remove() {
-    if (!window.confirm('¿Borrar esta raid, con sus asistentes y su loot? No se puede deshacer.')) return
+    if (!window.confirm(
+      `¿Borrar esta raid, con sus asistentes y su loot${raid.discord_url ? ', y su canal de Discord' : ''}? No se puede deshacer.`,
+    )) return
     if (await run(() => api.deleteRaid(raid.id))) navigate(`/?semana=${raid.week}`)
   }
 
@@ -65,6 +67,11 @@ export default function RaidView({ raid, data }: Props) {
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
           {creator && <p className="text-muted">Creada por {creator.name}</p>}
+          {raid.was_skipped && (
+            <p className="text-muted">
+              No sale en la semana porque no se hizo. Si sí se hizo, añade su log.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {raid.discord_url && !over && (

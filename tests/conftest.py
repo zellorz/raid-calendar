@@ -14,6 +14,7 @@ os.environ["ADMIN_KEY"] = ADMIN_KEY
 # No test may call the real Warcraft Logs or Blizzard
 os.environ["WCL_CLIENT_ID"] = "test-client"
 os.environ["WCL_CLIENT_SECRET"] = "test-secret"
+os.environ["DISCORD_BOT_TOKEN"] = ""
 os.environ["RAID_HELPER_KEY"] = ""  # nor create events in a real Discord
 os.environ["BLIZZARD_CLIENT_ID"] = "test-client"
 os.environ["BLIZZARD_CLIENT_SECRET"] = "test-secret"

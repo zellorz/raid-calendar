@@ -22,6 +22,8 @@ src/raid_calendar/
 ├── services/saves.py      calcula los saves
 ├── services/kills.py      busca los kills de cada uno en Warcraft Logs
 ├── services/gargul.py     lee la exportación de loot
+├── services/discord.py    canales de Discord
+├── services/raid_helper.py    eventos de Raid-Helper y sus respuestas
 ├── services/warcraft_logs.py  pregunta a Warcraft Logs (token + GraphQL)
 ├── services/log_import.py     compara el log con la raid
 ├── services/blizzard.py   pregunta a Blizzard por un personaje
@@ -71,18 +73,25 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
 - **Versión nueva:** cada respuesta de la API lleva `X-App-Version`. Si cambia, la pestaña abierta es vieja y sale un aviso para recargar.
 - **Un solo contenedor** para API y front, por la memoria del servidor (1 GB).
 
-## Discord (Raid-Helper)
+## Discord (canales y Raid-Helper)
 
 ```
-cambio en la web ──► evento de Discord          al momento
-visita a la web  ──► leer los eventos ──► web   como mucho una vez por minuto
+cambio en la web ──► canal y evento de Discord          al momento
+visita a la web  ──► leer canales y eventos ──► web     como mucho una vez por minuto
+sin visitas      ──► lo mismo                           cada 5 minutos (`watch_discord` en main.py)
 ```
 
-- **Las raids se crean en la web.** Cada una tiene su evento (`raids.discord_event_id`). Si alguien lo borra en Discord, no se vuelve a crear.
+- **Un canal por raid,** en la categoría de su tamaño (10, 20 o 40), con su evento dentro. Se llama como la fecha (`vie-25-dic-22h`) y hereda los permisos de la categoría.
+- **Dos bots:** Raid-Helper pone el evento, pero no sabe crear canales. De eso se encarga el nuestro (`services/discord.py`), que es solo un token: no hay ningún programa aparte.
+- **Solo toca lo suyo:** el bot solo cambia o borra canales cuyo ID está en `raids.discord_channel_id`. El permiso que tiene es para todo el servidor, así que el token hay que guardarlo bien.
+- **La web manda:** si alguien borra el canal o el evento, vuelve con las respuestas que hay aquí. Como mucho una vez cada 10 minutos, para no llenar Discord si algo falla. Un canal que no se puede ver (403) no cuenta como borrado.
+- **A los 2 días** (`GONE_AFTER`) se borra el canal, se hiciera la raid o no. Y las raids que nadie hizo (sin log, ni bosses, ni loot) dejan de salir en la web, menos en el modo admin: `Raid.was_skipped`. No se borran, por si el log llega tarde.
+- **Renombrar** tiene un límite de 2 veces cada 10 minutos por canal. Si se pasa, se reintenta en la siguiente vuelta.
+- **Comprobarlo todo de verdad:** `python -m raid_calendar.check_discord` crea un canal de prueba en cada categoría, lo usa y lo borra.
 - **Las respuestas van en los dos sentidos.** `discord_signups` guarda lo que decía Discord la última vez (*three-way merge*): comparando eso con lo que dice ahora se sabe qué lado ha cambiado. Si han cambiado los dos, gana lo más nuevo.
 - **Quién es quién:** `players.discord_id`, que pone el admin en su página. Quien no lo hace y los invitados salen en Discord solo por su nombre (`isFake`), y ahí manda la web.
 - **El pasado no se toca:** al empezar la raid, o si ya tiene log, Discord deja de contar. Y una raid con log solo la cambia el admin (`KeepHistory` en `routes/raids.py`); los demás solo pueden sumar logs y loot.
-- **Sin webhooks:** son de pago. Por eso se pregunta al visitar la web.
+- **Sin webhooks:** son de pago. Por eso se pregunta cada cierto tiempo.
 - **Un error nunca borra a nadie:** si la respuesta no trae la lista de apuntados, no se toca nada.
 
 ## Warcraft Logs

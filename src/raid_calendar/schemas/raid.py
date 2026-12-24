@@ -200,6 +200,7 @@ class RaidRead(BaseModel):
     guests: list[GuestRead]
     discord_answers: list[DiscordAnswer]
     discord_url: str | None  # its event
+    was_skipped: bool  # nobody did it, so only the admin sees it
     kills: list[str]
     boss_logs: list[BossLogItem]
     log_seconds: int | None
