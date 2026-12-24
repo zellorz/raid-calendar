@@ -14,6 +14,7 @@ import { SheetsContext } from '../lib/sheetsContext'
 import type { Raid } from '../lib/types'
 import { AnswerIcon } from './AnswerButtons'
 import PendingDot from './PendingDot'
+import PeopleCount from './PeopleCount'
 import { Link } from './ui'
 
 /** The other parts and dates of a raid, with the same look as in the calendar. Once one of the dates
@@ -84,9 +85,11 @@ function DateLink({ raid, isCurrent, isBest, data }: DateLinkProps) {
         {formatTime(raid.starts_at, meta.timezone)}
       </span>
       <span className="font-display text-xl font-semibold whitespace-nowrap">
-        {wasDone(raid)
-          ? `${deadBosses(raid).size}/${instance.bosses.length} bosses`
-          : `${getRoster(raid, players).count} de ${instance.size}`}
+        {wasDone(raid) ? (
+          `${deadBosses(raid).size}/${instance.bosses.length} bosses`
+        ) : (
+          <PeopleCount count={getRoster(raid, players).count} size={instance.size} />
+        )}
       </span>
       {!wasDone(raid) && mine && (
         <span className={isBest ? '' : ANSWERS[mine.status].text}>

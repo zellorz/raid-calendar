@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { AnswerIcon } from '../components/AnswerButtons'
 import ClassName from '../components/ClassName'
 import CreateRaidDialog from '../components/CreateRaidDialog'
 import DoneCard from '../components/DoneCard'
 import FinishButton from '../components/FinishButton'
 import OptionsCard from '../components/OptionsCard'
+import PeopleCount from '../components/PeopleCount'
 import RaidBand from '../components/RaidBand'
 import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
@@ -11,6 +13,7 @@ import SkippedRaids from '../components/SkippedRaids'
 import WeekBoard from '../components/WeekBoard'
 import WeekHeader from '../components/WeekHeader'
 import { Button, Link } from '../components/ui'
+import { ANSWERS } from '../lib/answers'
 import type { AppData } from '../lib/context'
 import { formatWhen, isOver } from '../lib/dates'
 import {
@@ -117,7 +120,7 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
             {raidTitle(raid, instance)}
           </Link>
         }
-        aside={`${roster.count} / ${instance.size}`}
+        aside={<PeopleCount count={roster.count} size={instance.size} />}
       >
         <p className="mt-1.5 text-ink first-letter:uppercase">
           {formatWhen(raid.starts_at, meta.timezone)}
@@ -145,13 +148,14 @@ function RaidCard({ raid, data }: { raid: Raid; data: AppData }) {
             </div>
           ))}
           {[
-            { title: 'Quizá', members: roster.maybe },
-            { title: 'No van', members: roster.absent },
+            { title: 'Quizá', status: 'maybe' as const, members: roster.maybe },
+            { title: 'No van', status: 'no' as const, members: roster.absent },
           ].map(
-            ({ title, members }) =>
+            ({ title, status, members }) =>
               members.length > 0 && (
                 <div key={title} className={rosterRow}>
                   <dt className={rosterTitle}>
+                    <AnswerIcon status={status} className={`size-4 ${ANSWERS[status].text}`} />
                     {title}
                     <span className="text-muted">{members.length}</span>
                   </dt>

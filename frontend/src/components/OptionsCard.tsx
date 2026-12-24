@@ -5,22 +5,22 @@ import { formatDate, formatTime, isOver, toLocalInput } from '../lib/dates'
 import {
   ROLE_PLURAL,
   bestOptions,
-  deadBosses,
   getRoster,
   hasOtherSave,
   needsAnswer,
   raidCharacters,
   raidTitle,
-  type Member,
 } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Raid, Status } from '../lib/types'
 import { useAction } from '../lib/useAction'
-import AnswerButtons from './AnswerButtons'
+import AnswerButtons, { AnswerIcon } from './AnswerButtons'
+import AnswersPopup from './AnswersPopup'
 import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
 import FinishButton from './FinishButton'
 import PendingDot from './PendingDot'
+import PeopleCount from './PeopleCount'
 import RaidBand from './RaidBand'
 import RoleIcon from './RoleIcon'
 import SignupPanel from './SignupPanel'
@@ -65,11 +65,6 @@ export default function OptionsCard({ raids, data }: Props) {
       <RaidBand
         instance={next.instance}
         title={raidTitle(next, instance)}
-        aside={
-          next.earlier_kills.length > 0
-            ? `${deadBosses(next).size}/${instance.bosses.length} bosses`
-            : `${raids.length} fechas`
-        }
       />
       {open.length > 0 && character && (
         <div className="flex flex-col gap-3">
@@ -165,38 +160,59 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
     })
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2.5 py-3.5 @md:gap-x-4 last:pb-0">
-      <Link to={`/raid/${raid.id}`} className="group w-16 shrink-0 leading-tight @md:w-20">
-        <span className="block font-display text-xl leading-tight font-semibold capitalize group-hover:underline">
-          {formatDate(day, { weekday: 'short' })} {formatDate(day, { day: 'numeric' })}
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-2.5 py-3.5 @xs:gap-x-3 @md:gap-x-4 last:pb-0">
+      <AnswersPopup
+        raid={raid}
+        data={data}
+        title={`el ${longDay}`}
+        className="group -my-2 -ml-2.5 flex min-w-0 grow basis-0 items-center gap-x-2.5 rounded py-2 pr-1.5 pl-2.5 text-left leading-tight transition-colors hover:bg-raised @md:gap-x-4"
+      >
+        <span className="w-14 shrink-0 @xs:w-16 @md:w-20">
+          <span className="block font-display text-xl leading-tight font-semibold capitalize">
+            {formatDate(day, { weekday: 'short' })} {formatDate(day, { day: 'numeric' })}
+          </span>
+          <span className="flex items-center gap-2 text-soft">
+            {formatTime(raid.starts_at, timezone)}
+            {needsAnswer(raid, me, sheets.byId) && <PendingDot />}
+          </span>
         </span>
-        <span className="flex items-center gap-1.5 text-soft">
-          {formatTime(raid.starts_at, timezone)}
-          {needsAnswer(raid, me, sheets.byId) && <PendingDot />}
+        <span className="min-w-0 grow">
+          <span className="flex items-center gap-x-2.5">
+            <PeopleCount
+              count={roster.count}
+              size={instances.get(raid.instance)!.size}
+              className={`font-display text-2xl leading-none font-bold ${isBest ? 'text-accent' : ''}`}
+            />
+            {roster.maybe.length > 0 && (
+              <span className="flex items-center gap-1 text-soft @max-xs:hidden">
+                <AnswerIcon status="maybe" className="size-3.5 text-accent" />
+                <span className="sr-only">Quizá</span>
+                {roster.maybe.length}
+              </span>
+            )}
+          </span>
+          {/* In a phone there is no room: it is in the popup */}
+          <span className="mt-1.5 flex gap-x-3 text-soft @max-xs:hidden">
+            {roster.groups.map(
+              (group) =>
+                group.role && (
+                  <span key={group.role} className="flex items-center gap-1">
+                    <RoleIcon role={group.role} className="size-3.5" />
+                    <span className="sr-only">{ROLE_PLURAL[group.role]}</span>
+                    {group.members.length}
+                  </span>
+                ),
+            )}
+          </span>
         </span>
-      </Link>
-      <div className="min-w-28 grow basis-0 leading-tight">
-        <p className="flex flex-wrap items-baseline gap-x-2">
-          <strong className={`font-display text-2xl leading-none ${isBest ? 'text-accent' : ''}`}>
-            {roster.count} de {instances.get(raid.instance)!.size}
-          </strong>
-          {roster.maybe.length > 0 && <span className="text-soft">{roster.maybe.length} quizá</span>}
-          {roster.absent.length > 0 && <span className="text-soft">{roster.absent.length} no</span>}
-          {isBest && <span className="font-semibold text-accent">Favorita</span>}
-        </p>
-        <p className="mt-1.5 flex gap-x-3.5 text-soft">
-          {roster.groups.map(
-            (group) =>
-              group.role && (
-                <span key={group.role} className="flex items-center gap-1">
-                  <RoleIcon role={group.role} className="size-3.5" />
-                  <span className="sr-only">{ROLE_PLURAL[group.role]}</span>
-                  {group.members.length}
-                </span>
-              ),
-          )}
-        </p>
-      </div>
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="hidden size-4 shrink-0 text-muted group-hover:text-ink @md:block"
+        >
+          <path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" strokeWidth="2.500" />
+        </svg>
+      </AnswersPopup>
       {over ? (
         <Link to={`/raid/${raid.id}`} className="text-accent underline">
           ¿Se hizo? Añade el log
@@ -211,38 +227,11 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
           />
         )
       )}
-      {roster.count + roster.maybe.length + roster.absent.length > 0 && (
-        <details className="w-full">
-          <summary className="w-fit cursor-pointer text-soft hover:text-ink">Respuestas</summary>
-          <div className="mt-2 flex flex-col gap-1">
-            <Names members={roster.groups.flatMap((group) => group.members)} />
-            <Names label="Quizá:" members={roster.maybe} />
-            <Names label="No van:" members={roster.absent} />
-          </div>
-        </details>
-      )}
       {error && (
         <div className="w-full">
           <ErrorText>{error}</ErrorText>
         </div>
       )}
     </li>
-  )
-}
-
-function Names({ label, members }: { label?: string; members: Member[] }) {
-  if (members.length === 0) return null
-  return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1">
-      {label && <span className="text-muted">{label}</span>}
-      {members.map((member) => (
-        <ClassName
-          key={member.key}
-          name={member.name}
-          wowClass={member.wowClass}
-          characterId={member.characterId}
-        />
-      ))}
-    </p>
   )
 }

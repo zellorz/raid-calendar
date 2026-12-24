@@ -134,6 +134,12 @@ export const saveLabel = (bosses: number, instance: Instance) =>
 /** Bosses dead so far, counting the earlier parts of the same raid. */
 export const deadBosses = (raid: Raid) => new Set([...raid.earlier_kills, ...raid.kills])
 
+/** The kill of the night that beat more groups of the world, if the log says it. */
+export const fastestKill = (raid: Raid): BossLog | undefined =>
+  raid.boss_logs
+    .filter((log) => log.kill_seconds !== null && log.speed_percent !== null)
+    .sort((a, b) => b.speed_percent! - a.speed_percent!)[0]
+
 /** Before that, a raid is only a date to vote for. */
 export const wasDone = (raid: Raid) =>
   raid.kills.length > 0 || raid.log_urls.length > 0 || raid.loot.length > 0
@@ -189,7 +195,7 @@ export const unitOf = (role: Role) => (role === 'healer' ? 'HPS' : 'DPS')
 export const wipesText = (wipes: number) => (wipes === 1 ? '1 wipe' : `${wipes} wipes`)
 
 /** "4:12, a la primera", "5:40, 2 wipes" or "5 wipes, mejor intento al 18 %". */
-export function bossLogText(log: Omit<BossLog, 'deaths'>): string {
+export function bossLogText(log: Omit<BossLog, 'deaths' | 'speed_percent'>): string {
   if (log.kill_seconds !== null) {
     return `${formatFight(log.kill_seconds)}, ${log.wipes ? wipesText(log.wipes) : 'a la primera'}`
   }

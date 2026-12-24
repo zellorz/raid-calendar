@@ -151,6 +151,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         performances=raid.performances,
         boss_links=link_bosses(raid),
         log_seconds=raid.log_seconds,
+        deaths=raid.deaths,
         loot=raid.loot,
         looks=raid.looks,
         part=len(earlier) + 1,
@@ -242,7 +243,7 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
             raid.log_url, raid.log_seconds = log_url, None
             raid.was_logged = raid.was_logged or log_url is not None
             raid.boss_logs, raid.pulls, raid.performances = [], [], []
-            raid.performances_at = None
+            raid.performances_at, raid.deaths = None, None
     db.flush()
     for moment in (before, raid.starts_at):  # it can have moved to another week
         options.arrange(db, raid.instance, moment)

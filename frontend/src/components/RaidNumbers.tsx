@@ -6,10 +6,11 @@ import { formatNumber } from '../lib/sheet'
 import type { Raid } from '../lib/types'
 import { tooltipBox } from '../lib/useTooltip'
 import BossPortrait from './BossPortrait'
+import Stat from './Stat'
 import { fieldClass } from './ui'
 
 const columns =
-  'grid grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2.25rem] items-center gap-x-2.5 @lg:gap-x-3 @lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_4rem_4rem]'
+  'grid grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_2.25rem] items-center gap-x-2.5 @lg:gap-x-3 @lg:grid-cols-[minmax(0,1.4fr)_3.5rem_minmax(0,1fr)_4rem_3.5rem]'
 
 /** A night in numbers: how each boss went for the group, and what one of the characters did. It
  * starts with yours. There is no list with everyone, because this is not a competition. */
@@ -33,8 +34,7 @@ export default function RaidNumbers({ raid, data }: { raid: Raid; data: AppData 
 
   const wipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const hasDeaths = raid.boss_logs.some((log) => log.deaths !== null)
-  const deaths = raid.boss_logs.reduce((total, log) => total + (log.deaths ?? 0), 0)
-  const longest = Math.max(1, ...raid.boss_logs.map((log) => log.kill_seconds ?? 0))
+  const hasSpeed = raid.boss_logs.some((log) => log.speed_percent !== null)
   // What was tried or killed today. The rest say nothing of this night
   const bosses = instance.bosses.filter(
     (boss) => raid.kills.includes(boss) || raid.boss_logs.some((log) => log.boss === boss),
@@ -49,13 +49,14 @@ export default function RaidNumbers({ raid, data }: { raid: Raid; data: AppData 
             <Stat label="Duración" value={formatDuration(raid.log_seconds * 1000)} />
           )}
           <Stat label="Wipes" value={wipes} />
-          {hasDeaths && <Stat label="Muertes" value={deaths} />}
+          {raid.deaths !== null && <Stat label="Muertes, con los wipes" value={raid.deaths} />}
         </dl>
       )}
       <div>
         <div className={`${columns} pb-1.5 text-sm text-muted`} aria-hidden="true">
           <span>Boss</span>
           <span>Tiempo</span>
+          <span className="hidden @lg:block">{hasSpeed && 'Más rápido que el'}</span>
           <span className="text-right">{hasDeaths && 'Muertes'}</span>
           <span className="text-right">{numbers.size > 0 && unit}</span>
         </div>
@@ -92,17 +93,26 @@ export default function RaidNumbers({ raid, data }: { raid: Raid; data: AppData 
                   <span className="flex items-center gap-2.5">{name}</span>
                 )}
                 {log?.kill_seconds != null ? (
-                  <span className="flex items-center gap-2.5">
-                    <span className="hidden grow @lg:block">
-                      <span
-                        className="block h-2 rounded-xs bg-edge"
-                        style={{ width: `${(log.kill_seconds / longest) * 100}%` }}
-                      />
-                    </span>
+                  <>
                     <span className="tabular-nums">{formatFight(log.kill_seconds)}</span>
-                  </span>
+                    <span className="hidden items-center gap-2.5 @lg:flex">
+                      {log.speed_percent !== null && (
+                        <>
+                          <span className="h-2 grow rounded-xs bg-raised">
+                            <span
+                              className="block h-full rounded-xs bg-edge"
+                              style={{ width: `${log.speed_percent}%` }}
+                            />
+                          </span>
+                          <span className="w-10 text-right tabular-nums">
+                            {Math.floor(log.speed_percent)}&nbsp;%
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </>
                 ) : (
-                  <span className="col-span-2 text-soft">
+                  <span className="col-span-2 text-soft @lg:col-span-3">
                     {isDead
                       ? 'Muerto'
                       : log?.best_percent != null
@@ -155,15 +165,6 @@ export default function RaidNumbers({ raid, data }: { raid: Raid; data: AppData 
           </select>
         </label>
       )}
-    </div>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div>
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className="font-display text-2xl leading-tight font-semibold">{value}</dd>
     </div>
   )
 }

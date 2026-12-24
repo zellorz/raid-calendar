@@ -27,6 +27,7 @@ class Raid(Base):
     # It stays even if the log is removed: once there was a log, the raid is history
     was_logged: Mapped[bool] = mapped_column(default=False, server_default=false())
     log_seconds: Mapped[int | None]  # from the first pull to the end of the last one
+    deaths: Mapped[int | None]  # of people, in all the bosses and with the wipes
     # Empty in the raids from before we wrote it down
     created_by_id: Mapped[int | None] = mapped_column(
         ForeignKey("players.id", ondelete="SET NULL"), index=True
@@ -173,6 +174,7 @@ class BossLog(Base):
     kill_seconds: Mapped[int | None]  # empty when the boss did not die
     best_percent: Mapped[float | None]  # health left in the best attempt, when it did not die
     deaths: Mapped[int | None]  # of people, in the kill
+    speed_percent: Mapped[float | None]  # how many groups of the world were slower
 
 
 class Performance(Base):

@@ -73,8 +73,9 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
 - **Las raids son convocatorias:** se proponen varias fechas de golpe y la gente marca las que le van bien. Cada fecha es una fila de `raids`; no hay tabla de votaciones. Las de la misma raid y semana son un grupo, porque comparten save (`services/options.py`), y la web las junta en una tarjeta (`OptionsCard.tsx`).
 - **Continuaciones:** `raids.continues_id` apunta a otra fila de la misma tabla (*self-referential foreign key*), y varias fechas pueden continuar la misma raid. Se enlazan solas (`arrange`): cada fecha pendiente sigue a la última raid hecha antes que ella, si le quedaban bosses. Los bosses muertos no se copian: cada parte los lee de las anteriores, así que corregir una corrige las demás.
 - **La semana es una encuesta** (`WeekBoard.tsx`): una fila por raid y una columna por día, en vez de raids metidas en días, que parecían tres raids cada día. Lo hecho es solo un contorno; de las fechas por votar, la que va ganando es la única con el color entero. Con el + de un hueco se propone esa raid ese día.
-- **Respuestas:** Voy, Quizá y No voy, en Discord Tentative y Absence. "No voy" es de la persona, no de un personaje. Late y Bench no se usan, pero si llegan de Discord cuentan como Voy y Quizá.
-- **Raids hechas** (`DoneCard.tsx`): van aparte, debajo, acabadas o no.
+- **Respuestas:** Voy, Quizá y No voy, en Discord Tentative y Absence. "No voy" es de la persona, no de un personaje. Late y Bench no se usan, pero si llegan de Discord cuentan como Voy y Quizá. Se marcan con ✓ ? ✕, como en un ready check; los bosses muertos llevan una calavera, para que la ✕ signifique una sola cosa.
+- **Nada empuja la página:** quién viene a cada fecha se abre en un popup (`AnswersPopup.tsx`), con el atributo `popover` del navegador: sale por encima de todo y se cierra con Escape o con un clic fuera.
+- **Raids hechas** (`DoneCard.tsx`): van aparte, debajo, acabadas o no. Fuera, lo del grupo: quién vino, la noche en cuatro números y el mejor kill. Lo de cada personaje, dentro de la raid.
 - **Fechas que sobran:** cuando mueren todos los bosses, o si el admin la da por acabada, las demás fechas de la semana se retiran (`raids.is_retired`): salen de la web y de Discord, pero no se borran. El admin puede recuperarlas, y si a una le llega un log vuelve a salir. Limitación: un segundo grupo o una raid de alts en la misma semana se toma por otra fecha de la misma raid.
 - **Dar por acabada:** `raids.is_finished`, en la última raid hecha de la semana. Retira las demás fechas; al reabrirla vuelven las que aún no han pasado.
 - **Raids cerradas** (`Raid.is_closed`): tras el reset, o desde que tienen log, solo las cambia el admin. `was_logged` no se apaga nunca: si se quita el log se van el enlace, los wipes y los tiempos, pero los bosses, los asistentes y el loot se quedan. Tras el reset nadie puede crear una continuación. Un log que llega tarde lo puede añadir cualquiera.
@@ -118,7 +119,7 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **Vista previa y luego guardar:** son dos endpoints. El primero no toca la base de datos; el segundo guarda todo junto o nada.
 - **Roles:** se piden en una segunda consulta (`playerDetails`), para que si falla no estropee el resto. Quien sale en dos listas cambió de rol entre bosses y queda como `flex`. Si el log no lo dice, el invitado queda «Sin rol».
 - **Quién es quién:** primero por nombre exacto del personaje. Si no, se propone por nombre parecido o por el nick, y una persona confirma. Al confirmar se crea o se corrige el personaje, así que la próxima vez se reconoce solo.
-- **Resumen:** `boss_logs` guarda wipes, duración y mejor intento de cada boss. Sin DPS ni parses a propósito: para eso está el enlace.
+- **Resumen:** `boss_logs` guarda wipes, duración y mejor intento de cada boss.
 - **Solo cuenta lo cercano a la raid** (3 horas antes y 10 después), porque un log puede llevar varias.
 
 ### Números de cada personaje
@@ -127,6 +128,9 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **La cantidad va primero y el parse, en el tooltip.** El parse es una posición entre todos los que juegan esa spec, y baja si los demás se equipan más rápido, aunque uno mejore.
 - **Cada uno contra sí mismo.** No hay ninguna lista que ordene a la gente. El récord y el porcentaje son solo para DPS: curar más suele significar que la raid recibió más daño.
 - **Cuándo se pide:** una vez por raid, y otra al día siguiente, cuando los parses ya casi no se mueven. Si el log aún no los tiene, cada hora durante tres días. Los logs antiguos se rellenan solos.
+
+- **Muertes:** las de cada boss son solo las del kill, y las del total cuentan también los wipes. Vienen de otra pregunta (`count_deaths`); si falla, no sale el total.
+- **Mejor kill:** el que más grupos del mundo dejó atrás en velocidad (`speed.rankPercent`), no el más corto, porque cada boss dura distinto.
 
 ## Fichas de personaje (API de Blizzard)
 

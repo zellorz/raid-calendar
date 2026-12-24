@@ -2,21 +2,24 @@ import { ANSWERS } from '../lib/answers'
 import type { Status } from '../lib/types'
 import { tooltipBox } from '../lib/useTooltip'
 
-const THUMB =
-  'M2 10.500h4V21H2ZM8 10.800 12.300 2c1.800 0 3 1.400 2.700 3.100L14.300 9H20c1.300 0 2.300 1.200 2 2.500l-1.900 7.900c-.2.900-1 1.600-2 1.600H8Z'
+const SHAPES: Record<Status, string[]> = {
+  yes: ['M3.500 12.800 9.400 18.700 20.500 6'],
+  maybe: [
+    'M6.800 8.200C6.800 5 9 3.200 12 3.200s5.200 1.900 5.200 4.700c0 3.900-5.200 3.700-5.200 7.500',
+    'M12 18.200v3.400',
+  ],
+  no: ['M5 5 19 19', 'M19 5 5 19'],
+}
 
-/** A thumb up, a question mark or a thumb down. */
+/** A check, a question mark or a cross, like in a ready check of the game. */
 export function AnswerIcon({ status, className = 'size-5' }: { status: Status; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={`shrink-0 ${className}`}>
-      {status === 'maybe' ? (
-        <g fill="none" stroke="currentColor" strokeWidth="3.400">
-          <path d="M6.800 8.200C6.800 5 9 3.200 12 3.200s5.200 1.900 5.200 4.700c0 3.900-5.200 3.700-5.200 7.500" />
-          <path d="M12 18.200v3.400" />
-        </g>
-      ) : (
-        <path d={THUMB} fill="currentColor" transform={status === 'no' ? 'rotate(180 12 12)' : ''} />
-      )}
+      <g fill="none" stroke="currentColor" strokeWidth="3.600">
+        {SHAPES[status].map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
     </svg>
   )
 }
@@ -48,7 +51,7 @@ export default function AnswerButtons({
             aria-label={`${label} ${about}`}
             disabled={disabled}
             onClick={() => onChoose(status)}
-            className={`group relative flex size-11 items-center pointer-fine:size-10 justify-center rounded border transition-colors disabled:opacity-60 ${
+            className={`group relative flex size-11 items-center @max-xs:w-10 pointer-fine:size-10 justify-center rounded border transition-colors disabled:opacity-60 ${
               value === status ? on : `border-edge hover:bg-raised ${text}`
             }`}
           >

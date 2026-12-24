@@ -7,8 +7,8 @@ import { Link } from './ui'
 type Props = { week: Week; path: '/' | '/saves'; title?: string; children?: ReactNode }
 
 const WEEK = 7 * DAY
-const linkClass =
-  'flex min-h-11 items-center rounded border border-edge px-3 transition-colors hover:bg-raised sm:px-4'
+const arrowClass =
+  'flex size-11 items-center justify-center rounded border border-edge transition-colors hover:bg-raised'
 
 function weekName(offset: number): string {
   if (offset === 0) return 'Semana actual'
@@ -24,52 +24,69 @@ export default function WeekHeader({ week, path, title, children }: Props) {
   const nextReset = start + (1 - offset) * WEEK
   const to = (date: string) => `${path}?semana=${date}`
 
+  const dates = formatWeek(week.week)
+
   return (
-    <header>
-      {/* Above the title, which can be long, so the buttons stay under the finger from week to week */}
-      <div className="mb-6 flex flex-wrap items-center gap-1.5 sm:gap-2">
-        <Link to={to(addDays(week.week, -7))} className={linkClass}>
-          <Arrow d="m15 5-7 7 7 7" />
-          <span className="max-sm:sr-only">Anterior</span>
-        </Link>
-        {offset === 0 ? (
-          // It keeps its place, so the next button doesn't move either
-          <span className={`${linkClass} pointer-events-none opacity-40`}>Semana actual</span>
-        ) : (
-          <Link to={path} className={linkClass}>
-            Semana actual
-          </Link>
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+      <div>
+        {title && (
+          <h1 className="mb-4 font-display text-4xl leading-9 font-bold sm:text-5xl sm:leading-none">
+            {title}
+          </h1>
         )}
-        <Link to={to(addDays(week.week, 7))} className={linkClass}>
-          <span className="max-sm:sr-only">Siguiente</span>
-          <Arrow d="m9 5 7 7-7 7" />
-        </Link>
-        {children && <div className="ml-auto">{children}</div>}
+        <p className="mb-2 flex flex-wrap gap-x-3 font-semibold">
+          <span className={offset === 0 ? 'text-accent' : 'text-soft'}>{weekName(offset)}</span>
+          {offset !== 0 && (
+            <Link to={path} className="text-accent underline">
+              Volver a la semana actual
+            </Link>
+          )}
+        </p>
+        <div className="flex items-center gap-3 sm:gap-4">
+          {/* Before the dates, which can be long, so they stay under the pointer from week to week */}
+          <nav aria-label="Cambiar de semana" className="flex gap-1.5">
+            <Link
+              to={to(addDays(week.week, -7))}
+              className={arrowClass}
+              aria-label="Semana anterior"
+              title="Semana anterior"
+            >
+              <Arrow d="m15 5-7 7 7 7" />
+            </Link>
+            <Link
+              to={to(addDays(week.week, 7))}
+              className={arrowClass}
+              aria-label="Semana siguiente"
+              title="Semana siguiente"
+            >
+              <Arrow d="m9 5 7 7-7 7" />
+            </Link>
+          </nav>
+          {title ? (
+            <p className="font-display text-2xl leading-none font-semibold">{dates}</p>
+          ) : (
+            <h1
+              className={`font-display leading-none font-bold sm:text-5xl ${
+                dates.length > 24 ? 'text-2xl' : 'text-3xl'
+              }`}
+            >
+              {dates}
+            </h1>
+          )}
+        </div>
+        <p className="mt-2.5 text-soft">
+          Próximo reset en{' '}
+          <strong className="font-semibold text-ink">{formatDuration(nextReset - now)}</strong>
+        </p>
       </div>
-      <p className={`mb-1.5 font-semibold ${offset === 0 ? 'text-accent' : 'text-soft'}`}>
-        {weekName(offset)}
-        {title && `, ${formatWeek(week.week)}`}
-      </p>
-      <h1
-        // With two months it is much longer: smaller, it still fits in one line of a phone
-        className={`font-display leading-9 font-bold sm:text-5xl sm:leading-none ${
-          !title && formatWeek(week.week).length > 24 ? 'text-[1.625rem]' : 'text-4xl'
-        }`}
-      >
-        {title ?? formatWeek(week.week)}
-      </h1>
-      <p className="mt-2 text-soft">
-        Próximo reset en{' '}
-        <strong className="font-semibold text-ink">{formatDuration(nextReset - now)}</strong>{' '}
-        <span className="text-muted">(miércoles a las 05:00)</span>
-      </p>
+      {children}
     </header>
   )
 }
 
 function Arrow({ d }: { d: string }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-5 sm:hidden" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
       <path d={d} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   )

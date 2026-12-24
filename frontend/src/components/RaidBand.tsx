@@ -3,7 +3,7 @@ import { INSTANCE_TEXT } from '../lib/roster'
 import type { InstanceSlug } from '../lib/types'
 import RaidScene from './RaidScene'
 
-type Props = { instance: InstanceSlug; title: ReactNode; aside: string; children?: ReactNode }
+type Props = { instance: InstanceSlug; title: ReactNode; aside?: ReactNode; children?: ReactNode }
 
 /** The top of a raid card, with its landscape. */
 export default function RaidBand({ instance, title, aside, children }: Props) {
@@ -20,7 +20,11 @@ export default function RaidBand({ instance, title, aside, children }: Props) {
         </h2>
         {children}
       </div>
-      <strong className="relative font-display text-2xl leading-none @md:text-3xl whitespace-nowrap">{aside}</strong>
+      {aside && (
+        <strong className="relative font-display text-2xl leading-none whitespace-nowrap @md:text-3xl">
+          {aside}
+        </strong>
+      )}
     </div>
   )
 }

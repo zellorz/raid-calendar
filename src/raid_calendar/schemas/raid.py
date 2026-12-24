@@ -129,6 +129,7 @@ class BossLogItem(BaseModel):
     kill_seconds: int | None = Field(default=None, ge=0, le=86_400)
     best_percent: float | None = Field(default=None, ge=0, le=100)
     deaths: int | None = None
+    speed_percent: float | None = None
 
 
 class PerformanceItem(BaseModel):
@@ -235,6 +236,7 @@ class RaidRead(BaseModel):
     performances: list[PerformanceItem]
     boss_links: dict[str, str]  # boss -> its kill, or else the last try, in Warcraft Logs
     log_seconds: int | None
+    deaths: int | None
     loot: list[LootRead]
     looks: list[LookRead]  # the group picture, once the raid is over
     # Only in continuations and in the raids they continue

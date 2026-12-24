@@ -101,6 +101,7 @@ export type Raid = {
   performances: Performance[]
   boss_links: Record<string, string> // its kill, or the last try, in Warcraft Logs
   log_seconds: number | null
+  deaths: number | null // in all the bosses, wipes included
   loot: Loot[]
   looks: Look[]
   part: number // 1, or more when it continues an earlier raid
@@ -116,6 +117,7 @@ export type BossLog = {
   kill_seconds: number | null // null: it did not die
   best_percent: number | null
   deaths: number | null // of people, in the kill
+  speed_percent: number | null // how many groups of the world were slower
 }
 
 /** Damage per second, or healing for the healers. */

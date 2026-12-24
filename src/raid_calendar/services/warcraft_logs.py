@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 import httpx
 
 from raid_calendar.core.config import settings
-from raid_calendar.models.enums import Role
+from raid_calendar.models.enums import Role, WowClass
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -47,6 +47,13 @@ query ($code: String!, $fights: [Int]) {
 RANKINGS_QUERY = """
 query ($code: String!, $metric: ReportRankingMetricType) {
   reportData { report(code: $code) { rankings(compare: Parses, playerMetric: $metric) } }
+}
+"""
+
+# Every death in those fights, wipes included
+DEATHS_QUERY = """
+query ($code: String!, $fights: [Int]) {
+  reportData { report(code: $code) { table(dataType: Deaths, fightIDs: $fights) } }
 }
 """
 
@@ -190,6 +197,18 @@ def ask_rankings(code: str, metric: str) -> dict:
     if report is None:
         raise LogError("The report does not exist or is private")
     return report["rankings"] or {}
+
+
+def count_deaths(code: str, fight_ids: list[int]) -> int | None:
+    """How many times someone of the group died in those fights, or nothing if it is not known."""
+    try:
+        body = _ask(DEATHS_QUERY, code=code, fights=fight_ids)
+        entries = body["data"]["reportData"]["report"]["table"]["data"]["entries"]
+        # Each entry says the class of who died. Pets and guards come too, with other words
+        return sum(entry["type"].lower() in set(WowClass) for entry in entries)
+    except (LogError, ValueError, KeyError, TypeError, AttributeError) as error:
+        logger.warning("Could not read the deaths of a log: %r", error)
+        return None
 
 
 def parse_kills(body: dict, name: str) -> list[SeenKill]:

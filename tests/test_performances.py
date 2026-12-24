@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from raid_calendar.models import BossLog, BossPull, Raid
-from raid_calendar.services import performances
+from raid_calendar.services import performances, warcraft_logs
 from raid_calendar.services.performances import fill_performances
 
 
@@ -16,7 +16,7 @@ def player(name: str, amount: float, percent: float | None = 50) -> dict:
 
 def fight(number: int, deaths: int = 0, **groups: list[dict]) -> dict:
     roles = {name: {"characters": groups.get(name, [])} for name in ("tanks", "healers", "dps")}
-    return {"fightID": number, "deaths": deaths, "roles": roles}
+    return {"fightID": number, "deaths": deaths, "roles": roles, "speed": {"rankPercent": 58}}
 
 
 @pytest.fixture
@@ -29,6 +29,7 @@ def rankings(monkeypatch):
         return {"data": state[metric]}
 
     monkeypatch.setattr(performances, "ask_rankings", ask)
+    monkeypatch.setattr(performances, "count_deaths", lambda code, fights: 7 * len(fights))
     monkeypatch.setattr(performances, "_asked", {})
     return state
 
@@ -66,6 +67,8 @@ def test_each_role_with_its_number(client, db, rankings, raid, make_player):
 
     read = client.get(f"/api/raids/{raid.id}").json()
     assert read["boss_logs"][0]["deaths"] == 2
+    assert read["boss_logs"][0]["speed_percent"] == 58
+    assert read["deaths"] == 14  # also the ones of the wipe
     assert {row["character_id"]: row for row in read["performances"]} == {
         mage["id"]: {
             "character_id": mage["id"],
@@ -131,3 +134,13 @@ def test_they_go_with_the_log(client, admin, db, rankings, raid, make_player):
     assert len(client.get(url).json()["performances"]) == 1
     client.patch(url, json={"log_url": None}, headers=admin)
     assert client.get(url).json()["performances"] == []
+
+
+def test_only_people_count_as_deaths(monkeypatch):
+    entries = [{"type": "Mage"}, {"type": "Pet"}, {"type": "Priest"}, {"type": "NPC"}]
+    table = {"data": {"entries": entries}}
+    body = {"data": {"reportData": {"report": {"table": table}}}}
+    monkeypatch.setattr(warcraft_logs, "_ask", lambda query, **variables: body)
+    assert warcraft_logs.count_deaths("abcdefgh", [3]) == 2
+    monkeypatch.setattr(warcraft_logs, "_ask", lambda query, **variables: {"errors": []})
+    assert warcraft_logs.count_deaths("abcdefgh", [3]) is None

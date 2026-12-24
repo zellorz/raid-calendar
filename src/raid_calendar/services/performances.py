@@ -14,7 +14,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from raid_calendar.models import Character, Performance, Raid, Role
-from raid_calendar.services.warcraft_logs import LogError, ask_rankings, normalize_name
+from raid_calendar.services.warcraft_logs import (
+    LogError,
+    ask_rankings,
+    count_deaths,
+    normalize_name,
+)
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -37,6 +42,7 @@ class Parse:
 @dataclass(frozen=True)
 class RankedFight:
     deaths: int
+    speed_percent: float | None
     parses: list[Parse]
 
 
@@ -60,7 +66,9 @@ def read_rankings(damage: dict, healing: dict) -> dict[int, RankedFight]:
                         player["name"], role, player["amount"] or 0, player.get("rankPercent")
                     )
                     parses.append(parse)
-        fights[fight["fightID"]] = RankedFight(fight.get("deaths") or 0, parses)
+        fights[fight["fightID"]] = RankedFight(
+            fight.get("deaths") or 0, (fight.get("speed") or {}).get("rankPercent"), parses
+        )
     return fights
 
 
@@ -95,8 +103,12 @@ def fill_performances(db: Session) -> None:
 
 def read_raid(db: Session, raid: Raid) -> None:
     kills = defaultdict(dict)  # report -> number of the fight -> boss
+    pulls = defaultdict(list)  # report -> numbers of all its fights
     for pull in raid.pulls:
-        if pull.is_kill and pull.fight_id is not None:
+        if pull.fight_id is None:
+            continue
+        pulls[pull.report].append(pull.fight_id)
+        if pull.is_kill:
             kills[pull.report][pull.fight_id] = pull.boss
 
     characters = {}
@@ -112,6 +124,7 @@ def read_raid(db: Session, raid: Raid) -> None:
                 continue
             if boss in logs:
                 logs[boss].deaths = fights[number].deaths
+                logs[boss].speed_percent = fights[number].speed_percent
             for parse in fights[number].parses:
                 if character_id := characters.get(normalize_name(parse.name)):
                     found[boss, character_id] = Performance(
@@ -122,6 +135,9 @@ def read_raid(db: Session, raid: Raid) -> None:
                         amount=parse.amount,
                         percent=parse.percent,
                     )
+    deaths = [count_deaths(report, numbers) for report, numbers in pulls.items()]
+    if None not in deaths:  # with one log missing, the total would be false
+        raid.deaths = sum(deaths)
     if not found:  # an empty answer never removes what we had
         return
     db.execute(delete(Performance).where(Performance.raid_id == raid.id))

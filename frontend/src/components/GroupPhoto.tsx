@@ -8,29 +8,39 @@ import type { Player, Raid } from '../lib/types'
 import RaidScene from './RaidScene'
 import { Link } from './ui'
 
-/** The group in front of the raid: who is coming, or who came. */
-export default function GroupPhoto({ raid, players }: { raid: Raid; players: Player[] }) {
+type Props = { raid: Raid; players: Player[]; isCard?: boolean }
+
+/** The group in front of the raid: who is coming, or who came. In a card it is always there, and
+ * everything in it opens the raid. */
+export default function GroupPhoto({ raid, players, isCard = false }: Props) {
   const sheets = useContext(SheetsContext)
   const over = isOver(raid.starts_at)
   const people = getPeople(raid, players, sheets.byId, over)
-  if (!sheets.isEnabled || (over && people.length === 0)) return null
+  if (!isCard && (!sheets.isEnabled || (over && people.length === 0))) return null
 
   return (
     <section
       aria-label="Foto del grupo"
       // Everything inside is measured with cqh: percentages of the height of this box
-      className="relative aspect-4/3 overflow-hidden rounded [container-type:size] sm:aspect-2/1 lg:aspect-5/2"
+      className={`relative overflow-hidden [container-type:size] ${
+        // Over the link that covers the card, but only the people get the pointer
+        isCard ? 'pointer-events-none z-1 aspect-9/4' : 'aspect-4/3 rounded sm:aspect-2/1 lg:aspect-5/2'
+      }`}
     >
       <RaidScene instance={raid.instance} />
       {placePeople(people).map((person) => (
-        <Figure key={person.key} person={person} />
+        <Figure
+          key={person.key}
+          person={person}
+          link={isCard ? `/raid/${raid.id}` : person.characterId && `/personajes/${person.characterId}`}
+        />
       ))}
     </section>
   )
 }
 
-function Figure({ person }: { person: Placed }) {
-  const { picture, characterId, name, wowClass, isMaybe, isGuest, size } = person
+function Figure({ person, link }: { person: Placed; link?: string | 0 }) {
+  const { picture, name, wowClass, isMaybe, isGuest, size } = person
   const { width, height, center } = picture ?? SILHOUETTE
   const color = wowClass ? CLASSES[wowClass].color : '#a9adb4'
   const style = {
@@ -81,9 +91,9 @@ function Figure({ person }: { person: Placed }) {
       />
     </>
   )
-  if (characterId)
+  if (link)
     return (
-      <Link to={`/personajes/${characterId}`} className={className} style={style}>
+      <Link to={link} className={className} style={style}>
         {content}
       </Link>
     )

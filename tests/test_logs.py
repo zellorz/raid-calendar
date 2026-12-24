@@ -101,7 +101,7 @@ def test_preview_and_apply(client, admin, answer, group):
     preview = client.post(f"{url}/log/preview", json={"url": URL})
     assert preview.status_code == 200, preview.text
     preview = preview.json()
-    kill = {"kill_seconds": 300, "best_percent": None, "deaths": None}
+    kill = {"kill_seconds": 300, "best_percent": None, "deaths": None, "speed_percent": None}
     assert preview["bosses"] == [
         {"boss": "Chillhowl", "wipes": 0, **kill},
         {"boss": "Amethrax", "wipes": 1, **kill},
@@ -111,6 +111,7 @@ def test_preview_and_apply(client, admin, answer, group):
             "kill_seconds": None,
             "best_percent": 18.2,
             "deaths": None,
+            "speed_percent": None,
         },
     ]
     assert preview["seconds"] == 45 * 60  # from minute 40 to minute 85

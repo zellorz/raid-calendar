@@ -1,109 +1,83 @@
-import type { ReactNode } from 'react'
 import type { AppData } from '../lib/context'
-import { formatWhen } from '../lib/dates'
-import { INSTANCE_TEXT, deadBosses, getRoster, raidTitle } from '../lib/roster'
-import { itemUrl } from '../lib/sheet'
+import { formatDuration, formatFight, formatWhen } from '../lib/dates'
+import { INSTANCE_TEXT, deadBosses, fastestKill, raidTitle } from '../lib/roster'
 import type { Raid } from '../lib/types'
-import ClassName from './ClassName'
-import RaidNumbers from './RaidNumbers'
+import BossPortrait from './BossPortrait'
+import GroupPhoto from './GroupPhoto'
+import Stat from './Stat'
 import { Link } from './ui'
 
-/** A raid that has been done, finished or not: what happened, at hand and without its landscape, to
- * tell it apart from the ones to vote for. */
+/** A raid that has been done, finished or not: who came and how the night went for the group. What
+ * each one did is inside. */
 export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) {
   const { meta, players, instances } = data
   const instance = instances.get(raid.instance)!
-  const roster = getRoster(raid, players)
-  const members = roster.groups.flatMap((group) => group.members)
+  const wipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
+  const best = fastestKill(raid)
 
   return (
-    <article className="flex flex-col gap-4 rounded border border-edge p-5 sm:p-6">
-      <header className="flex items-start justify-between gap-4">
-        <div>
+    <article className="group/card relative flex flex-col overflow-hidden rounded bg-panel transition-colors hover:bg-raised">
+      <GroupPhoto raid={raid} players={players} isCard />
+      <div className="flex grow flex-col gap-4 p-5 sm:p-6">
+        <header>
           <h3
-            className={`font-display text-2xl leading-none font-semibold ${INSTANCE_TEXT[raid.instance]}`}
+            className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[raid.instance]}`}
           >
-            <Link to={`/raid/${raid.id}`} className="hover:underline">
+            {/* The whole card opens the raid */}
+            <Link
+              to={`/raid/${raid.id}`}
+              className="group-hover/card:underline after:absolute after:inset-0"
+            >
               {raidTitle(raid, instance)}
             </Link>
           </h3>
           <p className="mt-1.5 text-soft first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
-        </div>
-        <p className="text-right font-display text-2xl leading-none font-semibold whitespace-nowrap">
-          {deadBosses(raid).size}/{instance.bosses.length} bosses
-        </p>
-      </header>
-
-      <RaidNumbers raid={raid} data={data} />
-
-      <div className="flex flex-col divide-y divide-line border-y border-line">
-        <Fold title="Quién vino" count={members.length}>
-          <p className="flex flex-wrap gap-x-4 gap-y-1">
-            {members.map((member) => (
-              <ClassName
-                key={member.key}
-                name={member.name}
-                wowClass={member.wowClass}
-                characterId={member.characterId}
-              />
-            ))}
-          </p>
-        </Fold>
-        {raid.loot.length > 0 && (
-          <Fold title="Loot" count={raid.loot.length}>
-            <ul className="flex flex-col gap-1">
-              {raid.loot.map((item) => (
-                <li key={item.id} className="flex justify-between gap-4">
-                  <a
-                    href={itemUrl(item.item_id)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="wrap-anywhere underline decoration-edge underline-offset-3 hover:decoration-ink"
-                  >
-                    {item.item_name}
-                  </a>
-                  <span className="text-right wrap-anywhere text-soft">
-                    {item.awarded_to ?? 'Desencantado'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Fold>
+        </header>
+        <dl className="flex flex-wrap gap-x-8 gap-y-3">
+          {raid.log_seconds !== null && (
+            <Stat label="Duración" value={formatDuration(raid.log_seconds * 1000)} />
+          )}
+          <Stat label="Bosses" value={`${deadBosses(raid).size}/${instance.bosses.length}`} />
+          {raid.boss_logs.length > 0 && <Stat label="Wipes" value={wipes} />}
+          {raid.deaths !== null && <Stat label="Muertes" value={raid.deaths} />}
+        </dl>
+        {best && (
+          <div className="flex items-center gap-3.5 border-t border-line pt-4">
+            <BossPortrait boss={best.boss} className="size-12 shrink-0 rounded-sm" />
+            <p className="leading-snug">
+              <span className="block text-sm text-muted">Mejor kill de la noche</span>
+              <strong className="font-semibold">{best.boss}</strong> en {formatFight(best.kill_seconds!)}
+              <span className="block text-soft">
+                Más rápido que el {Math.floor(best.speed_percent!)}&nbsp;% de los grupos
+              </span>
+            </p>
+          </div>
         )}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Link to={`/raid/${raid.id}`} className={action}>
-          Ver la raid
-        </Link>
-        {raid.log_urls.map((url, index) => (
-          <a key={url} href={url} target="_blank" rel="noreferrer" className={action}>
-            <img src="/logos/warcraftlogs.png" alt="" className="size-5 object-cover object-left" />
-            Log{raid.log_urls.length > 1 && ` ${index + 1}`}
-          </a>
-        ))}
-        {raid.log_urls.length === 0 && meta.can_read_logs && (
-          <Link to={`/raid/${raid.id}`} className={action}>
-            Añadir el log
-          </Link>
+        {raid.log_urls.length > 0 ? (
+          <div className="relative mt-auto flex flex-wrap gap-2 self-start">
+            {raid.log_urls.map((url, index) => (
+              <a
+                key={url}
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-11 items-center gap-2 rounded border border-edge bg-panel px-4 transition-colors hover:bg-ground"
+              >
+                <img
+                  src="/logos/warcraftlogs.png"
+                  alt=""
+                  className="size-5 object-cover object-left"
+                />
+                Log{raid.log_urls.length > 1 && ` ${index + 1}`}
+              </a>
+            ))}
+          </div>
+        ) : (
+          meta.can_read_logs && <p className="text-accent">Falta añadir el log</p>
         )}
       </div>
     </article>
-  )
-}
-
-const action =
-  'flex min-h-11 items-center gap-2 rounded border border-edge px-4 transition-colors hover:bg-raised'
-
-function Fold({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
-  return (
-    <details>
-      <summary className="min-h-11 cursor-pointer py-2.5 hover:text-accent">
-        {title} {count !== undefined && <span className="text-muted">{count}</span>}
-      </summary>
-      <div className="pt-1 pb-4">{children}</div>
-    </details>
   )
 }
