@@ -11,7 +11,7 @@ from hashlib import sha256
 from io import BytesIO
 
 import httpx
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ logger = logging.getLogger("uvicorn.error")
 HOST = "https://render.worldofwarcraft.com/"  # the server never downloads from anywhere else
 MAX_BYTES = 8_000_000
 MAX_PIXELS = 4_000_000
+SPECIAL_DAY_SIZE = (600, 1250)  # the column of a day in the calendar, twice as big
 VISIBLE = 24  # out of 255. Fainter pixels are only the soft edge
 
 # Middle and side of the square with the head, in Blizzard's pictures of 1600 pixels. Everyone of
@@ -69,6 +70,20 @@ def save_pictures(db: Session, url: str | None, *cuts: Callable[[bytes], dict]) 
     for picture in pictures:
         db.execute(insert(Picture).values(picture).on_conflict_do_nothing())
     return [picture["id"] for picture in pictures]
+
+
+def save_upload(db: Session, content: bytes) -> str:
+    """Store a picture sent by someone. It is drawn again here, so whatever came inside the file
+    besides the picture is gone."""
+    if len(content) > MAX_BYTES:
+        raise ValueError("The picture is too big")
+    try:
+        image = read_image(content)
+    except (OSError, Image.DecompressionBombError) as error:
+        raise ValueError("That is not a picture") from error
+    picture = to_picture(ImageOps.fit(image, SPECIAL_DAY_SIZE), center=0.5)
+    db.execute(insert(Picture).values(picture).on_conflict_do_nothing())
+    return picture["id"]
 
 
 def cut_out(content: bytes) -> dict:

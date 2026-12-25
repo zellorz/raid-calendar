@@ -17,6 +17,7 @@ from raid_calendar.core.instances import Instance
 from raid_calendar.models.enums import Role, SignupStatus, WowClass
 from raid_calendar.schemas.player import Name
 from raid_calendar.schemas.sheet import PictureRead
+from raid_calendar.schemas.special_day import SpecialDayRead
 
 
 def check_log_url(url: HttpUrl) -> HttpUrl:
@@ -274,6 +275,7 @@ class WeekRead(BaseModel):
     raids: list[RaidRead]
     saves: list[SaveRead]
     previous_saves: list[SaveRead]
+    special_days: list[SpecialDayRead]
 
 
 class BossProgress(BaseModel):

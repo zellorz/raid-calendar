@@ -10,7 +10,7 @@ from raid_calendar.api.routes.raids import raid_to_read
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES, Instance
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
-from raid_calendar.models import ManualSave, Performance, Raid, RaidLook
+from raid_calendar.models import ManualSave, Performance, Raid, RaidLook, SpecialDay
 from raid_calendar.schemas.raid import (
     BossRead,
     CharacterRaids,
@@ -141,6 +141,11 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
         raids=[raid_to_read(raid) for raid in raids],
         saves=get_saves(db, week),
         previous_saves=get_saves(db, week - WEEK),
+        special_days=db.scalars(
+            select(SpecialDay)
+            .where(SpecialDay.day >= week, SpecialDay.day < week + WEEK)
+            .order_by(SpecialDay.day)
+        ).all(),
     )
 
 

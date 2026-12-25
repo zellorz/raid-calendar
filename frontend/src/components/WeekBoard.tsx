@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useState, type MouseEvent } from 'react'
 import { ANSWERS } from '../lib/answers'
 import type { AppData } from '../lib/context'
 import { addDays, dayIndex, formatDate, formatTime, isOver, toLocalInput } from '../lib/dates'
@@ -12,13 +12,14 @@ import {
   wasDone,
 } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
-import type { Instance, Raid } from '../lib/types'
+import type { Instance, InstanceSlug, Raid, SpecialDay } from '../lib/types'
 import { useNow } from '../lib/useNow'
 import { AnswerIcon } from './AnswerButtons'
 import BossBar from './BossBar'
 import PendingDot from './PendingDot'
 import PeopleCount from './PeopleCount'
 import RaidScene from './RaidScene'
+import SpecialDayPopup, { SpecialDayPicture } from './SpecialDays'
 import { Link } from './ui'
 
 const columns = 'grid grid-cols-7 gap-1 md:grid-cols-[8.5rem_repeat(7,minmax(0,1fr))] md:gap-2'
@@ -31,6 +32,13 @@ export default function WeekBoard({ data }: { data: AppData }) {
   const today = dayIndex(new Date(useNow()).toISOString(), week.starts_at)
   const days = Array.from({ length: 7 }, (_, index) => addDays(week.week, index))
   const shown = week.raids.filter((raid) => !raid.was_skipped)
+  const [open, setOpen] = useState<{ day: string; anchor: DOMRect } | null>(null)
+  const openDay = (special: SpecialDay) => (event: MouseEvent<HTMLElement>) =>
+    setOpen({ day: special.day, anchor: event.currentTarget.getBoundingClientRect() })
+  const raidsOn = (day: string, instance: InstanceSlug) =>
+    shown.filter(
+      (raid) => raid.instance === instance && days[dayIndex(raid.starts_at, week.starts_at)] === day,
+    )
 
   return (
     <section aria-label="Calendario de la semana" className="flex flex-col gap-3 md:gap-2">
@@ -54,45 +62,99 @@ export default function WeekBoard({ data }: { data: AppData }) {
           </div>
         ))}
       </div>
-      {meta.instances.map((instance) => {
-        const raids = shown.filter((raid) => raid.instance === instance.slug)
-        const best = bestOptions(raids, players)
-        return (
-          <div key={instance.slug} className={columns}>
-            <h2 className="col-span-full flex items-baseline gap-x-2 leading-tight md:col-span-1 md:flex-col md:justify-center">
-              <span
-                className={`font-display text-xl leading-tight font-semibold ${INSTANCE_TEXT[instance.slug]}`}
+      {/* In a phone there is no room for a column, so they go above the raids */}
+      {week.special_days.map((special) => (
+        <button
+          key={special.day}
+          type="button"
+          onClick={openDay(special)}
+          className="relative isolate flex min-h-16 items-end overflow-hidden rounded px-3 py-2 text-left md:hidden"
+        >
+          <span className="absolute inset-0 -z-1">
+            <SpecialDayPicture special={special} />
+          </span>
+          <span className="font-display text-xl leading-tight font-semibold">
+            <span className="capitalize">{formatDate(special.day, { weekday: 'short' })}</span>{' '}
+            {formatDate(special.day, { day: 'numeric' })}: {special.title}
+          </span>
+        </button>
+      ))}
+      <div className="relative flex flex-col gap-3 md:gap-2">
+        {/* Over the empty cells and under the raids, which are higher */}
+        <div className={`absolute inset-0 max-md:hidden! ${columns}`}>
+          {week.special_days.map((special) => {
+            // The title goes where no raid covers it, as low as possible
+            const free = meta.instances.map(({ slug }) => raidsOn(special.day, slug).length === 0)
+            const row = Math.max(free.lastIndexOf(true), 0)
+            return (
+              <button
+                key={special.day}
+                type="button"
+                onClick={openDay(special)}
+                aria-label={`${special.title}, ${formatDate(special.day, { weekday: 'long', day: 'numeric' })}`}
+                className="group relative z-1 row-start-1 flex flex-col overflow-hidden rounded text-left"
+                style={{ gridColumnStart: days.indexOf(special.day) + 2 }}
               >
-                {instance.name}
-              </span>
-            </h2>
-            {days.map((day, index) => {
-              const here = raids.filter(
-                (raid) => dayIndex(raid.starts_at, week.starts_at) === index,
-              )
-              return (
-                <div
-                  key={day}
-                  className={`flex min-h-20 flex-col gap-1 rounded md:min-h-24 md:p-1 ${
-                    index === today ? 'bg-raised' : index < today ? 'bg-panel/50' : 'bg-panel'
-                  }`}
+                <span className="absolute inset-0 transition group-hover:brightness-115">
+                  <SpecialDayPicture special={special} />
+                </span>
+                {free.map((_, index) => (
+                  <span key={index} className="relative flex min-h-0 w-full grow basis-0 items-end p-3">
+                    {index === row && (
+                      <span className="font-display text-2xl leading-none font-semibold hyphens-auto wrap-break-word [text-shadow:0_1px_4px_#000]">
+                        {special.title}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </button>
+            )
+          })}
+        </div>
+        {meta.instances.map((instance) => {
+          const raids = shown.filter((raid) => raid.instance === instance.slug)
+          const best = bestOptions(raids, players)
+          return (
+            <div key={instance.slug} className={columns}>
+              <h2 className="col-span-full flex items-baseline gap-x-2 leading-tight md:col-span-1 md:flex-col md:justify-center">
+                <span
+                  className={`font-display text-xl leading-tight font-semibold ${INSTANCE_TEXT[instance.slug]}`}
                 >
-                  {here.map((raid) => (
-                    <Cell
-                      key={raid.id}
-                      raid={raid}
-                      instance={instance}
-                      day={day}
-                      isBest={best.has(raid.id)}
-                      data={data}
-                    />
-                  ))}
-                </div>
-              )
-            })}
-          </div>
-        )
-      })}
+                  {instance.name}
+                </span>
+              </h2>
+              {days.map((day, index) => {
+                const here = raidsOn(day, instance.slug)
+                return (
+                  <div
+                    key={day}
+                    className={`flex min-h-20 flex-col gap-1 rounded md:min-h-24 md:p-1 ${
+                      index === today ? 'bg-raised' : index < today ? 'bg-panel/50' : 'bg-panel'
+                    }`}
+                  >
+                    {here.map((raid) => (
+                      <Cell
+                        key={raid.id}
+                        raid={raid}
+                        instance={instance}
+                        day={day}
+                        isBest={best.has(raid.id)}
+                        data={data}
+                      />
+                    ))}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        })}
+      </div>
+      <SpecialDayPopup
+        special={week.special_days.find((special) => special.day === open?.day)}
+        anchor={open?.anchor ?? null}
+        data={data}
+        onClose={() => setOpen(null)}
+      />
     </section>
   )
 }
@@ -115,7 +177,7 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
     return (
       <Link
         to={`/raid/${raid.id}`}
-        className="group relative isolate flex grow flex-col overflow-hidden rounded-sm p-1 leading-tight max-md:text-center md:px-2.5 md:py-1.5"
+        className="group relative isolate z-2 flex grow flex-col overflow-hidden rounded-sm p-1 leading-tight max-md:text-center md:px-2.5 md:py-1.5"
       >
         <span className="absolute inset-0 -z-1 transition group-hover:brightness-140">
           <RaidScene instance={slug} isBand />
@@ -136,7 +198,7 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
   return (
     <Link
       to={`/raid/${raid.id}`}
-      className={`relative flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${raidLook(raid, isBest)}`}
+      className={`relative z-2 flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${raidLook(raid, isBest)}`}
     >
       <span className="flex w-full justify-between gap-1 max-md:justify-center max-md:text-sm">
         <span>

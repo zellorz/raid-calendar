@@ -20,6 +20,7 @@ import type {
   Schedule,
   Sheet,
   SheetSummary,
+  SpecialDay,
   Status,
   Week,
 } from './types'
@@ -76,6 +77,9 @@ const MESSAGES: Record<string, string> = {
   'That week is over': 'Esa semana ya pasó: el save no sirve para seguir',
   'Nobody has gone yet': 'Todavía no se ha hecho ninguna raid esta semana',
   'A past week cannot change': 'Esa semana ya pasó',
+  'The picture is too big': 'La imagen es demasiado grande',
+  'That is not a picture': 'Eso no es una imagen',
+  'Special day not found': 'Ese día ya no está señalado',
   'Raid not found': 'Esa raid ya no existe',
 }
 
@@ -114,9 +118,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       headers: {
         'X-Invite-Key': getInviteKey() ?? '',
         'X-Admin-Key': getAdminKey() ?? '',
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        // A picture goes as it is, and the browser says which kind it is
+        ...(body !== undefined &&
+          !(body instanceof Blob) && { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'No hay conexión con el servidor')
@@ -152,6 +158,13 @@ export const api = {
     request<void>('PUT', `/players/${playerId}/schedule`, { week, hours }),
   deleteSchedule: (playerId: number, week: string) =>
     request<void>('DELETE', `/players/${playerId}/schedule/${week}`),
+  setSpecialDay: (
+    day: string,
+    data: { title: string; message: string; color: string; keep_picture: boolean },
+  ) => request<SpecialDay>('PUT', `/special-days/${day}`, data),
+  setSpecialDayPicture: (day: string, picture: Blob) =>
+    request<SpecialDay>('PUT', `/special-days/${day}/picture`, picture),
+  deleteSpecialDay: (day: string) => request<void>('DELETE', `/special-days/${day}`),
   getWeek: (week: string) => request<Week>('GET', `/weeks/${week}`),
   getCharacterRaids: (id: number) =>
     request<CharacterRaids>('GET', `/characters/${id}/raids`),

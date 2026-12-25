@@ -16,6 +16,7 @@ from raid_calendar.models.raid import (
 )
 from raid_calendar.models.schedule import Schedule
 from raid_calendar.models.sheet import CharacterSheet, GameItem, Picture
+from raid_calendar.models.special_day import SpecialDay
 
 __all__ = [
     "BossKill",
@@ -38,5 +39,6 @@ __all__ = [
     "Schedule",
     "Signup",
     "SignupStatus",
+    "SpecialDay",
     "WowClass",
 ]

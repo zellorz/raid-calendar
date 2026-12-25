@@ -227,6 +227,15 @@ export type Save = {
   reports: string[]
 }
 
+/** A day with something to say about it, like Christmas. */
+export type SpecialDay = {
+  day: string
+  title: string
+  message: string
+  color: string
+  picture_id: string | null
+}
+
 export type Week = {
   week: string
   starts_at: string
@@ -235,6 +244,7 @@ export type Week = {
   raids: Raid[]
   saves: Save[]
   previous_saves: Save[]
+  special_days: SpecialDay[]
 }
 
 export type LootImportResult = { added: number; already_there: number; outside_raid: number }

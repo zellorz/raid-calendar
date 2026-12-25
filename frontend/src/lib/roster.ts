@@ -39,11 +39,11 @@ export const INSTANCE_TEXT: Record<InstanceSlug, string> = {
   onyxias_lair: 'text-onyxia',
 }
 
-// For the dates that are not winning
+// For the dates that are not winning. Solid, because there can be a picture behind
 export const INSTANCE_TINT: Record<InstanceSlug, string> = {
-  barrow_deeps: 'bg-barrow/18',
-  hyjal_summit: 'bg-hyjal/18',
-  onyxias_lair: 'bg-onyxia/18',
+  barrow_deeps: 'bg-[color-mix(in_oklab,var(--color-barrow)_18%,var(--color-panel))]',
+  hyjal_summit: 'bg-[color-mix(in_oklab,var(--color-hyjal)_18%,var(--color-panel))]',
+  onyxias_lair: 'bg-[color-mix(in_oklab,var(--color-onyxia)_18%,var(--color-panel))]',
 }
 export const INSTANCE_BORDER: Record<InstanceSlug, string> = {
   barrow_deeps: 'border-barrow',

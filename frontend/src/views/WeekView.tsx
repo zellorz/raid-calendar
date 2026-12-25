@@ -10,6 +10,7 @@ import RaidBand from '../components/RaidBand'
 import RoleIcon from '../components/RoleIcon'
 import SignupPanel from '../components/SignupPanel'
 import SkippedRaids from '../components/SkippedRaids'
+import SpecialDayDialog from '../components/SpecialDayDialog'
 import WeekBoard from '../components/WeekBoard'
 import WeekHeader from '../components/WeekHeader'
 import { Button, Link } from '../components/ui'
@@ -28,6 +29,7 @@ import type { Raid } from '../lib/types'
 export default function WeekView({ data }: { data: AppData }) {
   const { meta, week } = data
   const [isCreating, setIsCreating] = useState(false)
+  const [isMarking, setIsMarking] = useState(false)
 
   // The dates still to decide go together, one card per raid. What was done goes apart, below
   const shown = week.raids.filter((raid) => !raid.was_skipped)
@@ -41,9 +43,14 @@ export default function WeekView({ data }: { data: AppData }) {
   return (
     <>
       <WeekHeader week={week} path="/">
-        <Button variant="primary" onClick={() => setIsCreating(true)}>
-          Proponer fechas
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {meta.is_admin && (
+            <Button onClick={() => setIsMarking(true)}>Señalar un día</Button>
+          )}
+          <Button variant="primary" onClick={() => setIsCreating(true)}>
+            Proponer fechas
+          </Button>
+        </div>
       </WeekHeader>
 
       <WeekBoard data={data} />
@@ -76,6 +83,7 @@ export default function WeekView({ data }: { data: AppData }) {
       )}
       {skipped.length > 0 && <SkippedRaids raids={skipped} data={data} />}
 
+      {isMarking && <SpecialDayDialog data={data} onClose={() => setIsMarking(false)} />}
       {isCreating && (
         <CreateRaidDialog data={data} day={null} onClose={() => setIsCreating(false)} />
       )}

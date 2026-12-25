@@ -60,7 +60,12 @@ export default function CreateRaidDialog({
           <p className="mb-2 text-soft">
             Semana del {formatWeek(week)}.
           </p>
-          <DatesField week={week} value={dates} onChange={setDates} />
+          <DatesField
+            week={week}
+            specialDays={data.week.special_days}
+            value={dates}
+            onChange={setDates}
+          />
         </div>
         <Field label={count > 1 ? 'Notas para todas (opcional)' : 'Notas (opcional)'}>
           <textarea

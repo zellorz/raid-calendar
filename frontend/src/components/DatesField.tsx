@@ -1,15 +1,17 @@
 import { USUAL_TIME, addDays, formatDate, isLateTime, type Dates } from '../lib/dates'
+import type { SpecialDay } from '../lib/types'
 import TimeField from './TimeField'
 
 type Props = {
   week: string // the Wednesday it starts on
   from?: string // the days before it cannot be chosen
+  specialDays?: SpecialDay[]
   value: Dates
   onChange: (value: Dates) => void
 }
 
 /** Choose one or several days of a week, each with its time. */
-export default function DatesField({ week, from = week, value, onChange }: Props) {
+export default function DatesField({ week, from = week, specialDays = [], value, onChange }: Props) {
   const days = Array.from({ length: 7 }, (_, index) => addDays(week, index))
   const chosen = days.filter((day) => day in value)
 
@@ -51,10 +53,14 @@ export default function DatesField({ week, from = week, value, onChange }: Props
         <ul className="mt-3 flex flex-col gap-2">
           {chosen.map((day) => {
             const name = formatDate(day, { weekday: 'long', day: 'numeric' }).replace(',', '')
+            const special = specialDays.find((other) => other.day === day)
             return (
               <li key={day} className="grid grid-cols-[1fr_7rem] items-center gap-3">
                 <span className="leading-tight">
                   <span className="inline-block first-letter:uppercase">{name}</span>
+                  {special && (
+                    <span className="block text-sm text-accent">Ojo, es {special.title}</span>
+                  )}
                   {isLateTime(value[day]) && (
                     <span className="block text-sm text-muted">
                       De madrugada, ya{' '}
