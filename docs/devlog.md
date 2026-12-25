@@ -131,11 +131,13 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 ### Números de cada personaje
 
 - **De dónde salen:** `report.rankings` da, por cada kill, la cantidad y el parse de cada uno, y las muertes del grupo (`services/performances.py`). Hacen falta dos preguntas por log: con la de daño, los healers salen con su daño y no con su curación.
-- **La cantidad va primero y el parse, en el tooltip.** El parse es una posición entre todos los que juegan esa spec, y baja si los demás se equipan más rápido, aunque uno mejore.
+- **Resumen y rendimiento van aparte** (`RaidNumbers.tsx`, `Performances.tsx`): el primero es del grupo; el segundo, de un personaje, y empieza por el tuyo.
+- **El parse va con el color de Warcraft Logs, pero lo que se compara es la cantidad.** El parse es una posición entre todos los que juegan esa spec, y baja si los demás se equipan más rápido, aunque uno mejore.
 - **Cada uno contra sí mismo.** No hay ninguna lista que ordene a la gente. El récord y el porcentaje son solo para DPS: curar más suele significar que la raid recibió más daño.
 - **Cuándo se pide:** una vez por raid, y otra al día siguiente, cuando los parses ya casi no se mueven. Si el log aún no los tiene, cada hora durante tres días. Los logs antiguos se rellenan solos.
 
-- **Muertes:** las de cada boss son solo las del kill, y las del total cuentan también los wipes. Vienen de otra pregunta (`count_deaths`); si falla, no sale el total.
+- **Muertes:** cuentan también los wipes. Vienen de otra pregunta (`count_deaths`); si falla con un log, no sale ninguna.
+- **Récord:** contra el mejor tiempo del grupo antes de esa raid (`get_records`), así que las raids viejas no cambian.
 - **Mejor kill:** el que más grupos del mundo dejó atrás en velocidad (`speed.rankPercent`), no el más corto, porque cada boss dura distinto.
 
 ## Fichas de personaje (API de Blizzard)

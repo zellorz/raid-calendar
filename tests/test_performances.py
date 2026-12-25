@@ -1,5 +1,6 @@
 """What each character did in each boss."""
 
+from collections import Counter
 from datetime import timedelta
 
 import pytest
@@ -14,9 +15,9 @@ def player(name: str, amount: float, percent: float | None = 50) -> dict:
     return {"name": name, "class": "Mage", "spec": "x", "amount": amount, "rankPercent": percent}
 
 
-def fight(number: int, deaths: int = 0, **groups: list[dict]) -> dict:
+def fight(number: int, **groups: list[dict]) -> dict:
     roles = {name: {"characters": groups.get(name, [])} for name in ("tanks", "healers", "dps")}
-    return {"fightID": number, "deaths": deaths, "roles": roles, "speed": {"rankPercent": 58}}
+    return {"fightID": number, "roles": roles, "speed": {"rankPercent": 58}}
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def rankings(monkeypatch):
         return {"data": state[metric]}
 
     monkeypatch.setattr(performances, "ask_rankings", ask)
-    monkeypatch.setattr(performances, "count_deaths", lambda code, fights: 7 * len(fights))
+    monkeypatch.setattr(performances, "count_deaths", lambda code, fights: Counter({3: 2, 4: 12}))
     monkeypatch.setattr(performances, "_asked", {})
     return state
 
@@ -55,7 +56,6 @@ def test_each_role_with_its_number(client, db, rankings, raid, make_player):
         # Healers come here too, with the little damage they did
         fight(
             3,
-            deaths=2,
             dps=[player(mage["name"], 395.4, 27.7), player("Somebody Else", 900)],
             healers=[player("Laiachar", 1.8, 96)],
         ),
@@ -68,7 +68,7 @@ def test_each_role_with_its_number(client, db, rankings, raid, make_player):
     read = client.get(f"/api/raids/{raid.id}").json()
     assert read["boss_logs"][0]["deaths"] == 2
     assert read["boss_logs"][0]["speed_percent"] == 58
-    assert read["deaths"] == 14  # also the ones of the wipe
+    assert read["deaths"] == 14  # also the wipes at the other boss
     assert {row["character_id"]: row for row in read["performances"]} == {
         mage["id"]: {
             "character_id": mage["id"],
@@ -137,10 +137,20 @@ def test_they_go_with_the_log(client, admin, db, rankings, raid, make_player):
 
 
 def test_only_people_count_as_deaths(monkeypatch):
-    entries = [{"type": "Mage"}, {"type": "Pet"}, {"type": "Priest"}, {"type": "NPC"}]
+    kinds = [("Mage", 3), ("Pet", 3), ("Priest", 3), ("NPC", 4), ("Mage", 4)]
+    entries = [{"type": kind, "fight": fight} for kind, fight in kinds]
     table = {"data": {"entries": entries}}
     body = {"data": {"reportData": {"report": {"table": table}}}}
     monkeypatch.setattr(warcraft_logs, "_ask", lambda query, **variables: body)
-    assert warcraft_logs.count_deaths("abcdefgh", [3]) == 2
+    assert warcraft_logs.count_deaths("abcdefgh", [3, 4]) == {3: 2, 4: 1}
     monkeypatch.setattr(warcraft_logs, "_ask", lambda query, **variables: {"errors": []})
     assert warcraft_logs.count_deaths("abcdefgh", [3]) is None
+
+
+def test_records_are_the_ones_before_that_raid(client, db, make_raid):
+    ids = [make_raid(f"2026-12-{day}T21:30")["id"] for day in (10, 17, 24)]
+    for raid_id, seconds in zip(ids, (200, 180, 190), strict=True):
+        db.add(BossLog(raid_id=raid_id, boss="Chillhowl", wipes=0, kill_seconds=seconds))
+    db.commit()
+    records = [client.get(f"/api/raids/{raid_id}/records").json() for raid_id in ids]
+    assert records == [{}, {"Chillhowl": 200}, {"Chillhowl": 180}]

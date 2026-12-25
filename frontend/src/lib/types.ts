@@ -123,7 +123,7 @@ export type BossLog = {
   wipes: number
   kill_seconds: number | null // null: it did not die
   best_percent: number | null
-  deaths: number | null // of people, in the kill
+  deaths: number | null // of people, wipes included
   speed_percent: number | null // how many groups of the world were slower
 }
 

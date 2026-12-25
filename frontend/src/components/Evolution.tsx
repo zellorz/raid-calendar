@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatWhen } from '../lib/dates'
-import { INSTANCE_TEXT, parseText, unitOf } from '../lib/roster'
+import { INSTANCE_TEXT, unitOf } from '../lib/roster'
 import { formatNumber } from '../lib/sheet'
 import type { CharacterPerformance } from '../lib/types'
 import { tooltipBox } from '../lib/useTooltip'
 import BossPortrait from './BossPortrait'
+import ParseText from './ParseText'
 import { Link } from './ui'
 
 const NIGHTS = 8 // the ones that fit
@@ -127,7 +128,9 @@ function Boss({ entries, color, timezone }: BossProps) {
               <span className="block font-semibold">
                 {formatNumber(Math.round(entry.amount))} {unitOf(entry.role)}
               </span>
-              <span className="block text-soft">{parseText(entry.percent)}</span>
+              <span className="block">
+                <ParseText percent={entry.percent} />
+              </span>
               <span className="block text-sm text-muted first-letter:uppercase">
                 {formatWhen(entry.starts_at, timezone)}
               </span>

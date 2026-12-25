@@ -183,6 +183,8 @@ export const api = {
     player_id: number
   }) =>
     request<Raid[]>('POST', '/raids', data),
+  getRecords: (raidId: number) =>
+    request<Record<string, number>>('GET', `/raids/${raidId}/records`),
   getPerformances: (characterId: number) =>
     request<CharacterPerformance[]>('GET', `/characters/${characterId}/performances`),
   updateRaid: (id: number, data: { starts_at?: string; notes?: string; log_url?: string | null }) =>

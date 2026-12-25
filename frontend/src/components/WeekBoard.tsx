@@ -121,11 +121,11 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
           <RaidScene instance={slug} isBand />
           <span className="absolute inset-0 bg-ground/65" />
         </span>
-        <span className={`font-semibold max-md:text-sm ${INSTANCE_TEXT[slug]}`}>
-          {/* The other text doesn't fit in a phone */}
-          <span className={dead === total ? 'md:hidden' : ''}>Hecha</span>
-          {dead === total && <span className="max-md:hidden">Raid cleared!</span>}
-        </span>
+        <span className="sr-only">Hecha. </span>
+        {dead === total && (
+          // It doesn't fit in a phone, and the whole bar says it too
+          <span className={`font-semibold max-md:hidden ${INSTANCE_TEXT[slug]}`}>Raid cleared!</span>
+        )}
         <span className="mt-auto">
           <BossBar instance={slug} dead={dead} total={total} />
         </span>

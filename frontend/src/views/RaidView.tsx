@@ -7,6 +7,8 @@ import ContinueDialog from '../components/ContinueDialog'
 import FinishButton from '../components/FinishButton'
 import GroupPhoto from '../components/GroupPhoto'
 import LogDialog from '../components/LogDialog'
+import LogButtons from '../components/LogButtons'
+import Performances from '../components/Performances'
 import RaidDates from '../components/RaidDates'
 import RaidForm from '../components/RaidForm'
 import RaidNumbers from '../components/RaidNumbers'
@@ -132,7 +134,10 @@ export default function RaidView({ raid, data }: Props) {
           </div>
           {wasDone(raid) && raid.boss_logs.length > 0 && (
             <section className={`${panel} max-lg:order-1`}>
-              <h2 className={`${heading} mb-4`}>Resumen</h2>
+              <div className="mb-3 flex items-center justify-between gap-4">
+                <h2 className={heading}>Resumen</h2>
+                <LogButtons urls={raid.log_urls} />
+              </div>
               <RaidNumbers raid={raid} data={data} />
             </section>
           )}
@@ -150,6 +155,12 @@ export default function RaidView({ raid, data }: Props) {
           <div className="max-lg:order-2">
             <Roster raid={raid} data={data} instance={instance} />
           </div>
+          {raid.performances.length > 0 && (
+            <section className={`${panel} max-lg:order-3`}>
+              <h2 className={`${heading} mb-4`}>Rendimiento</h2>
+              <Performances raid={raid} data={data} />
+            </section>
+          )}
           <div className="max-lg:order-4">
             <LogLink key={raid.log_urls.join()} raid={raid} data={data} />
           </div>
@@ -554,17 +565,6 @@ function LogLink({ raid, data }: Props) {
           else saveLink(url.trim())
         }}
       >
-        {raid.log_urls.map((link, index) => (
-          <a
-            key={link}
-            href={link}
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold text-accent underline"
-          >
-            Abrir en Warcraft Logs{raid.log_urls.length > 1 && ` (${index + 1})`}
-          </a>
-        ))}
         <Field label={hasLogs && canRead ? 'Sumar otro log de esta raid' : 'Enlace de Warcraft Logs'}>
           <input
             type="url"

@@ -173,7 +173,7 @@ class BossLog(Base):
     wipes: Mapped[int]
     kill_seconds: Mapped[int | None]  # empty when the boss did not die
     best_percent: Mapped[float | None]  # health left in the best attempt, when it did not die
-    deaths: Mapped[int | None]  # of people, in the kill
+    deaths: Mapped[int | None]  # of people, in the kill and in the wipes
     speed_percent: Mapped[float | None]  # how many groups of the world were slower
 
 

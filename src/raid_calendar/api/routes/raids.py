@@ -48,6 +48,7 @@ from raid_calendar.schemas.raid import (
 from raid_calendar.services import options, raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
 from raid_calendar.services.log_import import add_pulls, link_bosses, match_log, summarize
+from raid_calendar.services.progress import get_records
 from raid_calendar.services.sheets import can_raid
 from raid_calendar.services.warcraft_logs import (
     LogError,
@@ -221,6 +222,12 @@ def create_raids(data: RaidCreate, db: DbSession, background: BackgroundTasks) -
 @router.get("/{raid_id}")
 def read_one(raid_id: int, db: DbSession) -> RaidRead:
     return raid_to_read(get_raid(db, raid_id))
+
+
+@router.get("/{raid_id}/records")
+def read_records(raid_id: int, db: DbSession) -> dict[str, int]:
+    """Boss -> best time that the group had before this raid, in seconds."""
+    return get_records(db, get_raid(db, raid_id))
 
 
 @router.patch("/{raid_id}", dependencies=[KeepHistory, TellDiscord])

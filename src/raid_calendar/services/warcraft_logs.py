@@ -8,6 +8,7 @@ import logging
 import re
 import time
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -199,13 +200,15 @@ def ask_rankings(code: str, metric: str) -> dict:
     return report["rankings"] or {}
 
 
-def count_deaths(code: str, fight_ids: list[int]) -> int | None:
-    """How many times someone of the group died in those fights, or nothing if it is not known."""
+def count_deaths(code: str, fight_ids: list[int]) -> Counter[int] | None:
+    """How many times someone of the group died in each fight, or nothing if it is not known."""
     try:
         body = _ask(DEATHS_QUERY, code=code, fights=fight_ids)
         entries = body["data"]["reportData"]["report"]["table"]["data"]["entries"]
         # Each entry says the class of who died. Pets and guards come too, with other words
-        return sum(entry["type"].lower() in set(WowClass) for entry in entries)
+        return Counter(
+            entry["fight"] for entry in entries if entry["type"].lower() in set(WowClass)
+        )
     except (LogError, ValueError, KeyError, TypeError, AttributeError) as error:
         logger.warning("Could not read the deaths of a log: %r", error)
         return None

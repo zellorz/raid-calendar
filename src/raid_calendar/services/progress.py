@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from raid_calendar.core.instances import INSTANCES
@@ -41,6 +41,21 @@ def get_progress(db: Session) -> list[InstanceProgress]:
         )
         for instance, info in INSTANCES.items()
     ]
+
+
+def get_records(db: Session, raid: Raid) -> dict[str, int]:
+    """The best time of the group in each boss, before that raid."""
+    query = (
+        select(BossLog.boss, func.min(BossLog.kill_seconds))
+        .join(Raid, Raid.id == BossLog.raid_id)
+        .where(
+            Raid.instance == raid.instance,
+            Raid.starts_at < raid.starts_at,
+            BossLog.kill_seconds.is_not(None),
+        )
+        .group_by(BossLog.boss)
+    )
+    return {boss: seconds for boss, seconds in db.execute(query)}
 
 
 def get_character_raids(db: Session, character_id: int) -> CharacterRaids:

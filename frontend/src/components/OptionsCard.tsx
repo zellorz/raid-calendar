@@ -17,6 +17,7 @@ import { useAction } from '../lib/useAction'
 import AnswerButtons, { AnswerIcon } from './AnswerButtons'
 import AnswersPopup from './AnswersPopup'
 import CharacterFace from './CharacterFace'
+import CharacterSelect from './CharacterSelect'
 import ClassName from './ClassName'
 import FinishButton from './FinishButton'
 import PendingDot from './PendingDot'
@@ -68,7 +69,21 @@ export default function OptionsCard({ raids, data }: Props) {
       />
       {open.length > 0 && character && (
         <div className="flex flex-col gap-3">
-          {characters.length > 1 ? (
+          {characters.length > 2 ? (
+            <CharacterSelect
+              label="Con qué personaje vas"
+              value={character.id}
+              disabled={busy}
+              onChange={choose}
+              options={characters.map((c) => ({
+                id: c.id,
+                name: c.name,
+                wowClass: c.wow_class,
+                role: c.role,
+                note: hasOtherSave(next, week.saves, c) ? 'Con save' : undefined,
+              }))}
+            />
+          ) : characters.length === 2 ? (
             <div role="group" aria-label="Con qué personaje vas" className="-mx-3 flex flex-wrap gap-2">
               {characters.map((c) => (
                 <button

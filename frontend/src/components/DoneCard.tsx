@@ -5,6 +5,7 @@ import type { Raid } from '../lib/types'
 import BossBar from './BossBar'
 import BossPortrait from './BossPortrait'
 import GroupPhoto from './GroupPhoto'
+import LogButtons from './LogButtons'
 import MemberGroup from './MemberGroup'
 import RoleIcon from './RoleIcon'
 import Stat from './Stat'
@@ -23,7 +24,8 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
     <article className="group/card relative flex flex-col overflow-hidden rounded bg-panel transition-colors hover:bg-raised">
       <GroupPhoto raid={raid} players={players} isCard />
       <div className="flex grow flex-col gap-4 p-5 sm:p-6">
-        <header>
+        <header className="flex items-start justify-between gap-4">
+          <div>
           <h3
             className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[raid.instance]}`}
           >
@@ -38,6 +40,13 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
           <p className="mt-1.5 text-soft first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
           </p>
+          </div>
+          {raid.log_urls.length > 0 ? (
+            // Over the link of the card
+            <LogButtons urls={raid.log_urls} className="relative" />
+          ) : (
+            meta.can_read_logs && <p className="shrink-0 text-accent">Falta el log</p>
+          )}
         </header>
         {raid.log_seconds !== null && (
           <dl className="flex flex-wrap gap-x-8 gap-y-3">
@@ -64,43 +73,19 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
             ))}
           </div>
         )}
-        <footer className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-line pt-4">
-          {best && (
-            <div className="flex items-center gap-3.5">
-              <BossPortrait boss={best.boss} className="size-12 shrink-0 rounded-sm" />
-              <p className="leading-snug">
-                <span className="block text-sm text-muted">Mejor kill de la noche</span>
-                <strong className="font-semibold">{best.boss}</strong> en{' '}
-                {formatFight(best.kill_seconds!)}
-                <span className="block text-soft">
-                  Más rápido que el {Math.floor(best.speed_percent!)}&nbsp;% de los grupos
-                </span>
-              </p>
-            </div>
-          )}
-          {/* Over the link of the card */}
-          <div className="relative ml-auto flex flex-wrap justify-end gap-2">
-            {raid.log_urls.map((url, index) => (
-              <a
-                key={url}
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex min-h-11 items-center gap-2 rounded border border-edge bg-panel px-4 transition-colors hover:bg-ground"
-              >
-                <img
-                  src="/logos/warcraftlogs.png"
-                  alt=""
-                  className="size-5 object-cover object-left"
-                />
-                Log{raid.log_urls.length > 1 && ` ${index + 1}`}
-              </a>
-            ))}
-          </div>
-          {raid.log_urls.length === 0 && meta.can_read_logs && (
-            <p className="text-accent">Falta añadir el log</p>
-          )}
-        </footer>
+        {best && (
+          <footer className="mt-auto flex items-center gap-3.5 border-t border-line pt-4">
+            <BossPortrait boss={best.boss} className="size-12 shrink-0 rounded-sm" />
+            <p className="leading-snug">
+              <span className="block text-sm text-muted">Mejor kill de la noche</span>
+              <strong className="font-semibold">{best.boss}</strong> en{' '}
+              {formatFight(best.kill_seconds!)}
+              <span className="block text-soft">
+                Más rápido que el {Math.floor(best.speed_percent!)}&nbsp;% de los grupos
+              </span>
+            </p>
+          </footer>
+        )}
       </div>
     </article>
   )

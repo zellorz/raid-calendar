@@ -191,6 +191,20 @@ export const raidTitle = (raid: Raid, instance: Instance) =>
 export const parseText = (percent: number | null) =>
   percent === null ? 'Sin parse' : `Parse ${Math.floor(percent)}`
 
+// The colors of Warcraft Logs. Gray, blue and purple are a bit lighter, to be readable here
+const PARSE_COLORS: [number, string][] = [
+  [100, '#e5cc80'],
+  [99, '#e268a8'],
+  [95, '#ff8000'],
+  [75, '#bd63f7'],
+  [50, '#4a96ff'],
+  [25, '#1eff00'],
+  [0, '#9b9b9b'],
+]
+
+export const parseColor = (percent: number | null) =>
+  PARSE_COLORS.find(([from]) => Math.floor(percent ?? 0) >= from)![1]
+
 export const unitOf = (role: Role) => (role === 'healer' ? 'HPS' : 'DPS')
 
 export const wipesText = (wipes: number) => (wipes === 1 ? '1 wipe' : `${wipes} wipes`)
