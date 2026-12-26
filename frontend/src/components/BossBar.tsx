@@ -2,11 +2,11 @@ import { INSTANCE_BG, INSTANCE_TEXT } from '../lib/roster'
 import type { InstanceSlug } from '../lib/types'
 import SkullIcon from './SkullIcon'
 
-type Props = { instance: InstanceSlug; dead: number; total: number; isLarge?: boolean }
+type Props = { instance: InstanceSlug; dead: number; total: number; isLarge?: boolean; isTotal?: boolean }
 
 /** How far a raid got: a piece of the bar for each boss. The small one goes in the calendar, where a
- * phone has no room for the skull. */
-export default function BossBar({ instance, dead, total, isLarge = false }: Props) {
+ * phone has no room for the skull. With `isTotal` it counts several nights, so nobody cleared it. */
+export default function BossBar({ instance, dead, total, isLarge = false, isTotal = false }: Props) {
   return (
     <span className="block">
       <span
@@ -19,7 +19,7 @@ export default function BossBar({ instance, dead, total, isLarge = false }: Prop
           {dead}/{total}
           <span className="sr-only"> bosses</span>
         </span>
-        {isLarge && dead === total && (
+        {isLarge && !isTotal && dead === total && (
           <span className={`ml-auto ${INSTANCE_TEXT[instance]}`}>Raid cleared!</span>
         )}
       </span>

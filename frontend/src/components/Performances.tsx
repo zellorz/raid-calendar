@@ -28,7 +28,8 @@ export default function Performances({ raid, data }: { raid: Raid; data: AppData
   const mine = activeCharacters(me).find((own) => roles.has(own.id))
   const [chosenId, setChosenId] = useState<number | null>(null)
   const id = chosenId ?? mine?.id
-  const [history, setHistory] = useState<{ id: number; entries: CharacterPerformance[] } | null>(null)
+  // By character. The ones already seen are kept, so going back to them changes nothing on the way
+  const [histories, setHistories] = useState<Record<number, CharacterPerformance[]>>({})
 
   useEffect(() => {
     if (id === undefined) return
@@ -36,7 +37,7 @@ export default function Performances({ raid, data }: { raid: Raid; data: AppData
     // Only to compare with the time before, so an error just leaves that out
     api
       .getPerformances(id)
-      .then((entries) => isCurrent && setHistory({ id, entries }))
+      .then((entries) => isCurrent && setHistories((all) => ({ ...all, [id]: entries })))
       .catch(() => undefined)
     return () => {
       isCurrent = false
@@ -44,20 +45,19 @@ export default function Performances({ raid, data }: { raid: Raid; data: AppData
   }, [id])
 
   const entries = raid.performances.filter((entry) => entry.character_id === id)
+  // The same rows for everyone, also the ones of a boss where this one was not
   const bosses = instances
     .get(raid.instance)!
-    .bosses.flatMap((boss) => entries.find((entry) => entry.boss === boss) ?? [])
+    .bosses.filter((boss) => raid.performances.some((entry) => entry.boss === boss))
 
   /** The last time with the same role: healing and damage cannot be compared. */
   const before = (entry: (typeof entries)[number]) =>
-    history?.id === id
-      ? history?.entries.findLast(
-          (other) =>
-            other.boss === entry.boss &&
-            other.role === entry.role &&
-            Date.parse(other.starts_at) < Date.parse(raid.starts_at),
-        )
-      : undefined
+    histories[entry.character_id]?.findLast(
+      (other) =>
+        other.boss === entry.boss &&
+        other.role === entry.role &&
+        Date.parse(other.starts_at) < Date.parse(raid.starts_at),
+    )
 
   return (
     <div className="@container flex flex-col gap-4">
@@ -68,34 +68,44 @@ export default function Performances({ raid, data }: { raid: Raid; data: AppData
         hasRoles
         onChange={setChosenId}
       />
-      {bosses.length > 0 && (
-        <div>
-          <div className={`${columns} pb-1.5 text-sm text-muted`} aria-hidden="true">
-            <span>Boss</span>
-            <span className="text-right">Parse</span>
-            <span className="text-right">{unitOf(bosses[0].role)}</span>
-          </div>
-          <ul>
-            {bosses.map((entry) => (
-              <li key={entry.boss} className={`${columns} min-h-12 border-t border-line py-1.5`}>
-                <BossRow raid={raid} boss={entry.boss} />
-                <span className="text-right tabular-nums">
-                  <ParseText percent={entry.percent} isShort />
-                </span>
-                <span className="text-right leading-tight tabular-nums">
-                  <strong className="font-semibold">{formatNumber(Math.round(entry.amount))}</strong>
-                  {/* More healing usually means that people took more damage: it is no goal */}
-                  {entry.role !== 'healer' && (
-                    <Change now={entry.amount} before={before(entry)?.amount} />
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+      <div>
+        <div className={`${columns} pb-1.5 text-sm text-muted`} aria-hidden="true">
+          <span>Boss</span>
+          <span className="text-right">Parse</span>
+          <span className="text-right">{unitOf(entries[0]?.role ?? 'dps')}</span>
         </div>
-      )}
+        <ul>
+          {bosses.map((boss) => {
+            const entry = entries.find((other) => other.boss === boss)
+            return (
+              // Always as high, with or without a comparison, so nothing jumps between characters
+              <li key={boss} className={`${columns} h-14 border-t border-line`}>
+                <BossRow raid={raid} boss={boss} />
+                {entry ? (
+                  <>
+                    <span className="text-right tabular-nums">
+                      <ParseText percent={entry.percent} isShort />
+                    </span>
+                    <span className="text-right leading-tight tabular-nums">
+                      <strong className="block font-semibold">
+                        {formatNumber(Math.round(entry.amount))}
+                      </strong>
+                      {/* More healing usually means that people took more damage: it is no goal */}
+                      {entry.role !== 'healer' && (
+                        <Change now={entry.amount} before={before(entry)?.amount} />
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  <span className="col-span-2 text-right text-muted">–</span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
       {id !== undefined && (
-        <Link to={`/personajes/${id}`} className="self-start text-accent underline">
+        <Link to={`/personajes/${id}#evolucion`} className="self-start text-accent underline">
           Ver su evolución
         </Link>
       )}

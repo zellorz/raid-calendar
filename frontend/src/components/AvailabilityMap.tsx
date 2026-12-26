@@ -2,30 +2,18 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { AppData } from '../lib/context'
 import { addDays, dayIndex, formatDate, formatTime, toLocalInput } from '../lib/dates'
 import { placePopup, popupBox } from '../lib/popover'
-import {
-  INSTANCE_BG,
-  ROLES,
-  activeCharacters,
-  groupLabel,
-  raidCharacters,
-  raidTitle,
-  type Member,
-} from '../lib/roster'
+import { INSTANCE_BG, raidTitle } from '../lib/roster'
 import { DAYS, HOURS, dayOf, hourOf, hourText, isAvailable, isUsualOnly, localMoment } from '../lib/schedule'
-import type { Role, Schedule, SheetSummary } from '../lib/types'
+import type { Schedule } from '../lib/types'
 import { useNow } from '../lib/useNow'
 import CreateRaidDialog from './CreateRaidDialog'
 import HourGrid from './HourGrid'
-import MemberGroup from './MemberGroup'
-import RoleIcon from './RoleIcon'
 import { Button, Link } from './ui'
 
-type Props = { schedules: Schedule[]; data: AppData; sheets: Map<number, SheetSummary> }
-
-type Person = Member & { role: Role | null }
+type Props = { schedules: Schedule[]; data: AppData }
 
 /** How many people could come at each hour: the more, the brighter. */
-export default function AvailabilityMap({ schedules, data, sheets }: Props) {
+export default function AvailabilityMap({ schedules, data }: Props) {
   const { meta, week, players } = data
   const popup = useRef<HTMLDivElement>(null)
   const cells = useRef(new Map<number, HTMLButtonElement>())
@@ -51,21 +39,16 @@ export default function AvailabilityMap({ schedules, data, sheets }: Props) {
     placePopup(popup.current, cell.getBoundingClientRect(), 416)
   }, [chosen])
 
-  const people = (hour: number): Person[] =>
+  /** The people, not their characters: which one they bring is decided in each raid. */
+  const people = (hour: number) =>
     schedules
       .filter((schedule) => isAvailable(schedule, hour))
-      .map((schedule) => {
-        const player = players.find((other) => other.id === schedule.player_id)!
-        // The one they usually bring: the first one that can raid
-        const character = raidCharacters(player, sheets)[0] ?? activeCharacters(player)[0]
-        return {
-          key: String(player.id),
-          name: character?.name ?? player.name,
-          wowClass: character?.wow_class,
-          role: character?.role ?? null,
-          note: isUsualOnly(schedule) ? 'habitual' : undefined,
-        }
-      })
+      .map((schedule) => ({
+        id: schedule.player_id,
+        name: players.find((player) => player.id === schedule.player_id)?.name ?? '',
+        isUsual: isUsualOnly(schedule),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
 
   const dayName = (hour: number) =>
     formatDate(addDays(week.week, dayOf(hour)), { weekday: 'long', day: 'numeric' }).replace(',', '')
@@ -155,22 +138,21 @@ export default function AvailabilityMap({ schedules, data, sheets }: Props) {
                 <span className="text-soft">{formatTime(raid.starts_at, meta.timezone)}</span>
               </p>
             ))}
-            {here.length === 0 && <p className="text-soft">Nadie ha marcado esta hora.</p>}
-            <div className="flex flex-col divide-y divide-line">
-              {[...ROLES, null].map((role) => {
-                const members = here.filter((person) => person.role === role)
-                return (
-                  members.length > 0 && (
-                    <MemberGroup
-                      key={role}
-                      icon={role && <RoleIcon role={role} className="size-4" />}
-                      label={groupLabel(role)}
-                      members={members}
-                    />
-                  )
-                )
-              })}
-            </div>
+            <p className="text-soft">
+              {here.length === 0
+                ? 'Nadie ha marcado esta hora.'
+                : here.length === 1
+                  ? '1 disponible'
+                  : `${here.length} disponibles`}
+            </p>
+            <ul className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-4 gap-y-1">
+              {here.map((person) => (
+                <li key={person.id} className="min-w-0 wrap-break-word">
+                  <span className="font-semibold">{person.name}</span>
+                  {person.isUsual && <span className="text-sm text-muted"> habitual</span>}
+                </li>
+              ))}
+            </ul>
           </>
         )}
       </div>

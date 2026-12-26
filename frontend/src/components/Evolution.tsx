@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatWhen } from '../lib/dates'
@@ -30,9 +30,16 @@ export default function Evolution({ characterId, color, data }: Props) {
     }
   }, [characterId])
 
-  if (entries.length === 0) return null
+  // The browser looks for the place of a link before all this has arrived, so it is done here
+  const section = useRef<HTMLElement>(null)
+  const hasEntries = entries.length > 0
+  useEffect(() => {
+    if (hasEntries && window.location.hash === '#evolucion') section.current?.scrollIntoView()
+  }, [hasEntries])
+
+  if (!hasEntries) return null
   return (
-    <section className="rounded bg-panel p-5 sm:p-6">
+    <section ref={section} id="evolucion" className="scroll-mt-6 rounded bg-panel p-5 sm:p-6">
       <h2 className="font-display text-3xl leading-none font-semibold">Evolución</h2>
       <p className="mt-2 text-soft">Con el grupo, y siempre comparado consigo mismo.</p>
       <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">

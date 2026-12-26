@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BossBar from '../components/BossBar'
 import BossPortrait from '../components/BossPortrait'
 import { ErrorText, Link } from '../components/ui'
 import { bossSlug } from '../data/bosses'
@@ -37,15 +38,19 @@ export default function ProgressView({ data }: { data: AppData }) {
             key={instance}
             className={`rounded bg-panel p-5 sm:p-6 ${instance === 'hyjal_summit' ? 'lg:row-span-2' : ''}`}
           >
-            <div className="mb-3 flex items-baseline justify-between gap-4">
-              <h2
-                className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[instance]}`}
-              >
-                {instances.get(instance)?.name}
-              </h2>
-              <strong className="font-display text-3xl leading-none">
-                {bosses.filter((entry) => entry.kills > 0).length}/{bosses.length}
-              </strong>
+            <h2
+              className={`font-display text-3xl leading-none font-semibold ${INSTANCE_TEXT[instance]}`}
+            >
+              {instances.get(instance)?.name}
+            </h2>
+            <div className="mt-3 mb-4">
+              <BossBar
+                instance={instance}
+                dead={bosses.filter((entry) => entry.kills > 0).length}
+                total={bosses.length}
+                isLarge
+                isTotal
+              />
             </div>
             <ul>
               {bosses.map((entry) => (

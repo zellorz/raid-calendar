@@ -63,6 +63,14 @@ export default function CharacterView({ characterId, data }: { characterId: numb
 
   if (!character) return <p className="text-soft">Ese personaje ya no existe.</p>
   const info = sheet?.data
+  const evolution = (
+    <Evolution
+      key={characterId}
+      characterId={characterId}
+      color={CLASSES[character.wow_class].color}
+      data={data}
+    />
+  )
 
   return (
     <>
@@ -111,6 +119,9 @@ export default function CharacterView({ characterId, data }: { characterId: numb
       <ErrorText>{loadError ?? (sheet?.error ? explain(sheet.error) : null)}</ErrorText>
       {sheet?.error && info && <p className="text-soft">Esto es lo último que teníamos.</p>}
 
+      {/* It comes from the logs, so it is there even if Blizzard gives nothing */}
+      {!info && (!canLoad || sheet || loadError) && evolution}
+
       {info && (
         <>
           <section className={panel}>
@@ -124,12 +135,7 @@ export default function CharacterView({ characterId, data }: { characterId: numb
               </div>
             </div>
           </section>
-          <Evolution
-            key={characterId}
-            characterId={characterId}
-            color={CLASSES[character.wow_class].color}
-            data={data}
-          />
+          {evolution}
           <section className={panel}>
             <h2 className={`${heading} mb-4`}>Talentos</h2>
             <TalentTrees data={info} />

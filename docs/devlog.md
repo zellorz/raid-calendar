@@ -81,7 +81,7 @@ character_kills           bosses que ha matado cada personaje, con cualquiera (W
   - Una fila por persona con su semana normal (`week` vacío) y otra por cada semana distinta, que la sustituye entera. `NULLS NOT DISTINCT` hace que solo pueda haber una normal.
   - Las horas son números desde las 00:00 del miércoles (22 es el miércoles a las 22:00; 25, la 01:00 de esa noche). Van de 10:00 a 02:00.
   - Las raids ya propuestas no suman gente al mapa: solo dejan una marca de su color en la hora en que empiezan.
-  - En el popup, "habitual" quiere decir que sale de su semana normal y que esta no la ha confirmado.
+  - En el popup salen las personas y no sus personajes: qué rol trae cada uno se decide al apuntarse a la raid. "Habitual" quiere decir que sale de su semana normal y que esta no la ha confirmado.
 - **Días señalados** (`special_days`): los pone el admin y ocupan la columna del día, con título, mensaje, color e imagen. No impiden proponer raids: solo avisan. No van a Discord.
   - La imagen se recorta en el navegador (`lib/crop.ts`, con un `<canvas>`) y se sube ya pequeña, sin formulario: el cuerpo de la petición es el archivo. El servidor la vuelve a dibujar a 600 × 1250 (`save_upload`), así que lo que viniera escondido dentro del archivo se pierde.
 - **Fechas que sobran:** cuando mueren todos los bosses, o si el admin la da por acabada, las demás fechas de la semana se retiran (`raids.is_retired`): salen de la web y de Discord, pero no se borran. El admin puede recuperarlas, y si a una le llega un log vuelve a salir. Limitación: un segundo grupo o una raid de alts en la misma semana se toma por otra fecha de la misma raid.

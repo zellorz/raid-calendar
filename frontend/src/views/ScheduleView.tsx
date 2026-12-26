@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import AvailabilityMap from '../components/AvailabilityMap'
 import ScheduleEditor from '../components/ScheduleEditor'
 import WeekHeader from '../components/WeekHeader'
@@ -7,7 +7,6 @@ import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { activeCharacters } from '../lib/roster'
 import { markedHours } from '../lib/schedule'
-import { SheetsContext } from '../lib/sheetsContext'
 import type { Schedule } from '../lib/types'
 
 const panel = 'rounded bg-panel p-4 sm:p-6'
@@ -16,7 +15,6 @@ const heading = 'font-display text-3xl leading-none font-semibold'
 /** When people could raid, to know which dates are worth proposing. */
 export default function ScheduleView({ data }: { data: AppData }) {
   const { week, me, players } = data
-  const sheets = useContext(SheetsContext)
   const [loaded, setLoaded] = useState<{ week: string; schedules: Schedule[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -65,7 +63,7 @@ export default function ScheduleView({ data }: { data: AppData }) {
                 <span className="text-muted"> Faltan: {missing.join(', ')}.</span>
               )}
             </p>
-            <AvailabilityMap schedules={schedules} data={data} sheets={sheets.byId} />
+            <AvailabilityMap schedules={schedules} data={data} />
           </section>
           {mine && (
             <section className={panel}>
