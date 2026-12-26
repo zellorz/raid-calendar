@@ -1,5 +1,5 @@
 from raid_calendar.models.enums import Role, SignupStatus, WowClass
-from raid_calendar.models.outside import OutsideLog, OutsidePerformance
+from raid_calendar.models.logged_kill import LoggedKill
 from raid_calendar.models.player import Character, Player
 from raid_calendar.models.raid import (
     BossKill,
@@ -31,8 +31,7 @@ __all__ = [
     "Guest",
     "LootAward",
     "ManualSave",
-    "OutsideLog",
-    "OutsidePerformance",
+    "LoggedKill",
     "Performance",
     "Picture",
     "Player",

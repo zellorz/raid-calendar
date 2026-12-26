@@ -17,14 +17,21 @@ type Props = { characterId: number; color: string; data: AppData }
 /** How the numbers of a character change from one raid to the next, always against itself. */
 export default function Evolution({ characterId, color, data }: Props) {
   const [entries, setEntries] = useState<CharacterPerformance[]>([])
+  const [isAsking, setIsAsking] = useState(true)
 
   useEffect(() => {
     let isCurrent = true
+    async function load() {
+      const saved = await api.getPerformances(characterId)
+      if (isCurrent) setEntries(saved)
+      // What we have is shown at once, and in the meantime we ask if there is something newer
+      const latest = await api.refreshPerformances(characterId)
+      if (isCurrent) setEntries(latest)
+    }
     // Without them the rest of the page is still good, so an error only leaves this out
-    api
-      .getPerformances(characterId)
-      .then((found) => isCurrent && setEntries(found))
+    load()
       .catch(() => undefined)
+      .finally(() => isCurrent && setIsAsking(false))
     return () => {
       isCurrent = false
     }
@@ -34,15 +41,19 @@ export default function Evolution({ characterId, color, data }: Props) {
   const section = useRef<HTMLElement>(null)
   const hasEntries = entries.length > 0
   useEffect(() => {
-    if (hasEntries && window.location.hash === '#evolucion') section.current?.scrollIntoView()
+    if (window.location.hash === '#evolucion') section.current?.scrollIntoView()
   }, [hasEntries])
-
-  if (!hasEntries) return null
   return (
     <section ref={section} id="evolucion" className="scroll-mt-6 rounded bg-panel p-5 sm:p-6">
       <h2 className="font-display text-3xl leading-none font-semibold">Evolución</h2>
-      <p className="mt-2 text-soft">Siempre comparado consigo mismo.{entries.some((entry) => entry.raid_id === null) &&
-          ' Los puntos huecos son raids con otra gente.'}</p>
+      <p className="mt-2 text-soft">
+        {hasEntries
+          ? 'Siempre comparado consigo mismo. Los puntos huecos son raids con otra gente.'
+          : isAsking
+            ? 'Buscando sus kills en Warcraft Logs…'
+            : 'No hay kills suyos en logs públicos.'}
+        {hasEntries && isAsking && <span className="text-muted"> Buscando si hay algo nuevo…</span>}
+      </p>
       <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
         {data.meta.instances.map((instance) => {
           const bosses = instance.bosses

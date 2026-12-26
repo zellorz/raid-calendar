@@ -24,7 +24,7 @@ from raid_calendar.schemas.raid import (
 )
 from raid_calendar.services import blizzard, kills, raid_helper
 from raid_calendar.services.bosses import read_boss
-from raid_calendar.services.outside import get_outside
+from raid_calendar.services.history import get_history, refresh_history
 from raid_calendar.services.progress import get_character_raids, get_progress
 from raid_calendar.services.saves import get_saves
 from raid_calendar.services.warcraft_logs import fight_url, is_configured
@@ -103,9 +103,17 @@ def read_character_performances(character_id: int, db: DbSession) -> list[Perfor
             instance=kill.instance,
             starts_at=kill.killed_at,
         )
-        for kill in get_outside(db, character_id)
+        for kill in get_history(db, character_id)
     ]
     return sorted(found, key=lambda entry: entry.starts_at)
+
+
+@router.post("/characters/{character_id}/performances/refresh")
+def refresh_character_performances(character_id: int, db: DbSession) -> list[PerformanceRead]:
+    """The same, but asking Warcraft Logs first. It can take some seconds."""
+    if is_configured():
+        refresh_history(db, get_character(db, character_id))
+    return read_character_performances(character_id, db)
 
 
 @router.get("/bosses/{instance}/{boss}")

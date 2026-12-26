@@ -20,6 +20,7 @@ from raid_calendar.models.enums import Role, WowClass
 logger = logging.getLogger("uvicorn.error")
 
 HOST = "https://forever.warcraftlogs.com"
+DEFAULT_RULESET = "pvp"  # for characters without a sheet, which is what tells the ruleset
 # Only the code is taken from the link, so the server never opens an address typed by someone
 REPORT_CODE = re.compile(r"/reports/((?:a:)?[A-Za-z0-9]{8,32})")
 
@@ -58,6 +59,16 @@ query ($code: String!, $fights: [Int]) {
 }
 """
 
+# Whatever we want to know about a character, and how much of the hour is gone
+CHARACTER_QUERY = """
+query ($name: String!, $ruleset: String!) {
+  rateLimitData { limitPerHour pointsSpentThisHour }
+  characterData {
+    character(name: $name, serverSlug: $ruleset, serverRegion: "eu") { %s }
+  }
+}
+"""
+
 # The latest logs where a character appears, whoever recorded them
 KILLS_QUERY = """
 query ($name: String!, $ruleset: String!) {
@@ -66,7 +77,7 @@ query ($name: String!, $ruleset: String!) {
       recentReports(limit: 20) {
         data {
           code startTime
-          fights(killType: Kills) { id encounterID endTime friendlyPlayers }
+          fights(killType: Kills) { encounterID endTime friendlyPlayers }
           masterData { actors(type: "Player") { id name } }
         }
       }
@@ -102,7 +113,6 @@ class LogFight:
 
 @dataclass(frozen=True)
 class SeenKill:
-    fight_id: int
     encounter_id: int
     killed_at: datetime
     report: str
@@ -201,6 +211,16 @@ def ask_rankings(code: str, metric: str) -> dict:
     return report["rankings"] or {}
 
 
+def ask_character(name: str, ruleset: str, fields: str) -> tuple[dict, float]:
+    """The fields of a character, and the part of the points of this hour that is gone."""
+    data = _ask(CHARACTER_QUERY % fields, name=name, ruleset=ruleset).get("data") or {}
+    limit = data.get("rateLimitData")
+    if limit is None:
+        raise LogError("Warcraft Logs is not answering")
+    character = (data.get("characterData") or {}).get("character")
+    return character or {}, limit["pointsSpentThisHour"] / limit["limitPerHour"]
+
+
 def count_deaths(code: str, fight_ids: list[int]) -> Counter[int] | None:
     """How many times someone of the group died in each fight, or nothing if it is not known."""
     try:
@@ -225,7 +245,6 @@ def parse_kills(body: dict, name: str) -> list[SeenKill]:
         ids = {a["id"] for a in actors if normalize_name(a["name"]) == normalize_name(name)}
         kills += [
             SeenKill(
-                fight_id=fight["id"],
                 encounter_id=fight["encounterID"],
                 killed_at=datetime.fromtimestamp(
                     (report["startTime"] + fight["endTime"]) / 1000, UTC

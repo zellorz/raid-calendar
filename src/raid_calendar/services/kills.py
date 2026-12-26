@@ -13,10 +13,11 @@ from raid_calendar.core.db import SessionLocal
 from raid_calendar.core.instances import ENCOUNTERS, Instance
 from raid_calendar.core.weeks import WEEK, week_start_of
 from raid_calendar.models import BossPull, Character, CharacterKill, CharacterSheet, Raid
+from raid_calendar.services.history import fill_histories
 from raid_calendar.services.log_import import match_log
-from raid_calendar.services.outside import fill_outside, note_kills
 from raid_calendar.services.performances import fill_performances
 from raid_calendar.services.warcraft_logs import (
+    DEFAULT_RULESET,
     REPORT_CODE,
     LogError,
     LogFight,
@@ -29,7 +30,6 @@ from raid_calendar.services.warcraft_logs import (
 logger = logging.getLogger("uvicorn.error")
 
 CHECK_EVERY = timedelta(minutes=30)
-DEFAULT_RULESET = "pvp"  # for characters without a sheet, which is what tells the ruleset
 
 _refreshing = Lock()
 _asked_fights: dict[str, datetime] = {}  # when we looked for the fights of each report
@@ -63,9 +63,7 @@ def check_character(db: Session, character: Character) -> None:
     sheet = db.get(CharacterSheet, character.id)
     ruleset = (sheet.data or {}).get("ruleset") if sheet else None
     oldest = week_start_of(datetime.now(UTC)) - WEEK  # only this week and the one before
-    kills = fetch_kills(character.name, ruleset or DEFAULT_RULESET)
-    note_kills(db, kills, is_new=character.logs_checked_at is None)
-    for kill in kills:
+    for kill in fetch_kills(character.name, ruleset or DEFAULT_RULESET):
         if kill.encounter_id in ENCOUNTERS and week_start_of(kill.killed_at) >= oldest:
             instance, boss = ENCOUNTERS[kill.encounter_id]
             add_kill(db, character.id, instance, boss, kill.killed_at, kill.report)
@@ -80,7 +78,7 @@ def refresh_kills() -> None:
             fill_fights(db)  # first, because it is quick and the rest asks for each character
             fill_performances(db)
             refresh_old(db)
-            fill_outside(db)
+            fill_histories(db)
     except Exception:
         logger.exception("Could not look for kills in Warcraft Logs")
     finally:

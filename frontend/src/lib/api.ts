@@ -199,6 +199,9 @@ export const api = {
     request<Raid[]>('POST', '/raids', data),
   getRecords: (raidId: number) =>
     request<Record<string, number>>('GET', `/raids/${raidId}/records`),
+  /** Asks Warcraft Logs first, so it takes a few seconds. */
+  refreshPerformances: (characterId: number) =>
+    request<CharacterPerformance[]>('POST', `/characters/${characterId}/performances/refresh`),
   getPerformances: (characterId: number) =>
     request<CharacterPerformance[]>('GET', `/characters/${characterId}/performances`),
   updateRaid: (id: number, data: { starts_at?: string; notes?: string; log_url?: string | null }) =>

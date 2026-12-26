@@ -141,8 +141,10 @@ enlace ─► código ─► token ─► consulta GraphQL ─► comparar con l
 - **Cuándo se pide:** una vez por raid, y otra al día siguiente, cuando los parses ya casi no se mueven. Si el log aún no los tiene, cada hora durante tres días. Los logs antiguos se rellenan solos.
 
 - **Muertes:** cuentan también los wipes. Vienen de otra pregunta (`count_deaths`); si falla con un log, no sale ninguna.
-- **Raids con otra gente** (`services/outside.py`): al buscar los saves ya se sabe en qué logs públicos sale cada personaje, así que esos logs también se leen y suman en su evolución (puntos huecos). No cuentan para el grupo: ni progreso, ni récords, ni calendario.
-  - Se leen de 4 en 4 cada 10 minutos, los más nuevos primero, para no gastar los puntos por hora de Warcraft Logs. Cada uno se repasa al día siguiente.
+- **Raids con otra gente** (`services/history.py`): la página de cada personaje en Warcraft Logs da todos sus kills de un boss en una sola consulta (`encounterRankings`), también los que no son nuestros. Suman en su evolución (puntos huecos), pero no cuentan para el grupo: ni progreso, ni récords, ni calendario.
+  - Primero se pregunta cuántas veces ha matado cada boss (`zoneRankings`), y solo se pide el detalle de los que han cambiado.
+  - Se mira al abrir la ficha, como mucho cada media hora, y si no cada 6 horas. Lo que nadie está esperando se para cuando se ha gastado el 60 % de los puntos de la hora.
+  - Antes se leían logs enteros de otra gente: era lento y solo llegaba a los 20 últimos.
   - Si alguien de fuera grabó una raid nuestra no sale dos veces: un boss solo muere una vez por semana para cada personaje.
 - **Récord:** contra el mejor tiempo del grupo antes de esa raid (`get_records`), así que las raids viejas no cambian.
 - **Mejor kill:** el que más grupos del mundo dejó atrás en velocidad (`speed.rankPercent`), no el más corto, porque cada boss dura distinto.

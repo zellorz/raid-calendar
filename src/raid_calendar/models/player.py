@@ -41,6 +41,8 @@ class Character(Base):
     is_archived: Mapped[bool] = mapped_column(default=False)
     # Last time we looked for its kills in Warcraft Logs
     logs_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # And for its numbers in all of them
+    history_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     player: Mapped[Player] = relationship(back_populates="characters")
 
