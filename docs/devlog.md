@@ -107,7 +107,7 @@ sin visitas      ──► lo mismo                           cada 5 minutos (`w
 - **A los 2 días** (`GONE_AFTER`) se borra el canal, se hiciera la raid o no. Las fechas que nadie hizo (sin log, ni bosses, ni loot) dejan de salir en la web, menos en el modo admin: `Raid.was_skipped`. No se borran, por si el log llega tarde.
 - **Si esa noche se hizo otra raid**, las fechas que no salieron se van a las 6:00, con su canal (`night_end`). Si no se hizo ninguna esperan los 2 días, porque a lo mejor sí se hizo y falta el log.
 - **Fechas pasadas:** nadie puede proponerlas, menos el admin con "Crear raid", que vale para cualquier día. Es la salida para arreglar algo borrado por error.
-- **Título del evento:** Raid-Helper lo escribe con letras grandes si tiene 19 caracteres como mucho. Por eso allí es "Barrow Deeps part 2", sin coma y en inglés.
+- **Título del evento:** Raid-Helper lo escribe con letras grandes si tiene 19 caracteres como mucho. Por eso allí es "Barrow Deeps part 2", sin coma y en inglés. Cuántos bosses han caído y cuáles quedan va en el texto, y se actualiza solo.
 - **Renombrar** tiene un límite de 2 veces cada 10 minutos por canal. Si se pasa, se reintenta en la siguiente vuelta.
 - **Comprobarlo todo de verdad:** `python -m raid_calendar.check_discord` crea un canal de prueba en cada categoría, lo usa y lo borra.
 - **Las respuestas van en los dos sentidos.** `discord_signups` guarda lo que decía Discord la última vez (*three-way merge*): comparando eso con lo que dice ahora se sabe qué lado ha cambiado. Si han cambiado los dos, gana lo más nuevo.

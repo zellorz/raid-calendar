@@ -459,6 +459,26 @@ def test_the_title_fits_in_big_letters(client, db, discord, raid):
     assert max(map(len, titles)) <= 19
 
 
+def test_a_second_part_says_what_is_left(client, db, discord, raid):
+    body = {"dates": ["2099-12-27T21:30"], "bosses": ["Chillhowl"]}
+    client.post(f"{raid.url}/continue", json=body)
+    raid_helper.sync_upcoming(db)
+
+    def text() -> str:
+        titles = {event["title"]: event["description"] for event in discord.events.values()}
+        assert "bosses" not in titles["Barrow Deeps"]
+        return titles["Barrow Deeps part 2"]
+
+    assert "**1/9 bosses**" in text()
+    assert "Chillhowl" not in text() and "Amethrax" in text()
+
+    # Correcting the first part changes the events that were already there
+    client.put(f"{raid.url}/kills", json={"bosses": ["Chillhowl", "Amethrax"]})
+    db.expire_all()
+    raid_helper.sync_upcoming(db)
+    assert "**2/9 bosses**" in text() and "Amethrax" not in text()
+
+
 def test_no_from_someone_without_discord(client, discord, raid, make_player):
     player, _ = make_player("Laia")
     client.put(f"{raid.url}/signups/{player['id']}", json={"status": "no"})

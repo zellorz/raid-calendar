@@ -204,10 +204,15 @@ def describe(raid: Raid) -> dict[str, str]:
     """Title and text of the event. Up to 19 characters, Raid-Helper writes the title with big
     letters: "Barrow Deeps part 2" is just that, so no comma and in English."""
     title = INSTANCES[raid.instance].name
-    if part := len(raid.earlier_parts()):
-        title += f" part {part + 1}"
+    progress = ""
+    if earlier := raid.earlier_parts():
+        title += f" part {len(earlier) + 1}"
+        dead = {kill.boss for part in earlier for kill in part.kills}
+        bosses = INSTANCES[raid.instance].bosses
+        left = ", ".join(boss for boss in bosses if boss not in dead)
+        progress = f"💀 **{len(dead)}/{len(bosses)} bosses**\nQuedan: {left}"
     link = f"{settings.site_url}/raid/{raid.id}" if settings.site_url else ""
-    return {"title": title, "description": "\n\n".join(filter(None, [raid.notes, link]))}
+    return {"title": title, "description": "\n\n".join(filter(None, [progress, raid.notes, link]))}
 
 
 # --- Synchronizing
