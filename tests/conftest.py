@@ -113,9 +113,12 @@ def make_player(client):
 
 
 @pytest.fixture
-def make_raid(client):
+def make_raid(client, admin):
+    """As the admin, who can also create them in the past."""
+
     def make(starts_at: str = "2026-12-26T21:30", instance: str = "barrow_deeps") -> dict:
-        response = client.post("/api/raids", json={"instance": instance, "dates": [starts_at]})
+        body = {"instance": instance, "dates": [starts_at]}
+        response = client.post("/api/raids", json=body, headers=admin)
         assert response.status_code == 201, response.text
         return response.json()[0]
 

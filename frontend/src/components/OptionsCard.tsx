@@ -10,6 +10,7 @@ import {
   needsAnswer,
   raidCharacters,
   raidTitle,
+  wasReplaced,
 } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Raid, Status } from '../lib/types'
@@ -161,11 +162,12 @@ type RowProps = {
 }
 
 function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
-  const { me, players, instances, refresh } = data
+  const { me, players, instances, week, refresh } = data
   const { busy, error, run } = useAction()
   const sheets = useContext(SheetsContext)
   const roster = getRoster(raid, players)
   const over = isOver(raid.starts_at)
+  const replaced = wasReplaced(raid, week)
   const mine = raid.signups.find((signup) => signup.player_id === me.id)
   const day = toLocalInput(raid.starts_at, timezone).slice(0, 10)
   const longDay = formatDate(day, { weekday: 'long', day: 'numeric' }).replace(',', '')
@@ -188,7 +190,7 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
     <li
       className={`flex flex-wrap items-center gap-x-2 gap-y-2.5 rounded border px-3 py-2.5 @xs:gap-x-3 @md:gap-x-4 ${
         isBest ? 'border-accent/70 bg-accent/5' : 'border-line'
-      }`}
+      } ${replaced ? 'opacity-50' : ''}`}
     >
       <AnswersPopup
         raid={raid}
@@ -242,7 +244,7 @@ function OptionRow({ raid, data, character, isBest, timezone }: RowProps) {
           <path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" strokeWidth="2.500" />
         </svg>
       </AnswersPopup>
-      {over ? (
+      {replaced ? null : over ? (
         <Link to={`/raid/${raid.id}`} className="text-accent underline">
           ¿Se hizo? Añade el log
         </Link>

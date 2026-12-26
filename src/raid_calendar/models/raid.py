@@ -1,11 +1,21 @@
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, false, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    or_,
+    select,
+)
+from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 
 from raid_calendar.core.db import Base
 from raid_calendar.core.instances import Instance
-from raid_calendar.core.weeks import is_past_week
+from raid_calendar.core.weeks import is_past_week, night_end
 from raid_calendar.models.enums import Role, SignupStatus, WowClass, enum_column
 from raid_calendar.models.player import Character, Player
 from raid_calendar.models.sheet import Picture
@@ -84,9 +94,17 @@ class Raid(Base):
 
     @property
     def was_skipped(self) -> bool:
-        """An option that did not win: not needed, or its day has passed, with no trace of it."""
-        is_past = self.starts_at < datetime.now(UTC) - GONE_AFTER
-        return (is_past or self.is_retired) and not self.was_done
+        """An option that did not win: not needed, or its day has passed, with no trace of it.
+
+        If the group did another raid that night, it is clear as soon as the night ends. If not,
+        maybe this one was done and nobody has added the log yet, so it waits a bit more."""
+        if self.was_done:
+            return False
+        now = datetime.now(UTC)
+        if self.is_retired or self.starts_at < now - GONE_AFTER:
+            return True
+        end = night_end(self.starts_at)
+        return end <= now and did_another(self, end)
 
     def earlier_parts(self) -> list["Raid"]:
         """The raids this one continues, starting with the closest."""
@@ -95,6 +113,18 @@ class Raid(Base):
             parts.append(raid)
             raid = raid.continues
         return parts
+
+
+def did_another(raid: Raid, end: datetime) -> bool:
+    """If there is some other raid done in the night that ends then."""
+    db = object_session(raid)
+    query = select(Raid.id).where(
+        Raid.id != raid.id,
+        Raid.starts_at >= end - timedelta(days=1),
+        Raid.starts_at < end,
+        or_(Raid.was_logged, Raid.kills.any(), Raid.loot.any()),
+    )
+    return db is not None and db.scalar(query.limit(1)) is not None
 
 
 class Signup(Base):

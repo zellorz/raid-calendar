@@ -1,5 +1,5 @@
-import { formatFight, isOver } from './dates'
-import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Status, WowClass } from './types'
+import { dayIndex, formatFight, isOver } from './dates'
+import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Status, Week, WowClass } from './types'
 
 export const ROLES: Role[] = ['tank', 'healer', 'dps', 'flex']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -144,6 +144,17 @@ export const fastestKill = (raid: Raid): BossLog | undefined =>
 /** Before that, a raid is only a date to vote for. */
 export const wasDone = (raid: Raid) =>
   raid.kills.length > 0 || raid.log_urls.length > 0 || raid.loot.length > 0
+
+/** Its hour has passed and the group did another raid that night, so nobody waits for its log. It
+ * goes away when the night ends. */
+export const wasReplaced = (raid: Raid, week: Week) =>
+  !wasDone(raid) &&
+  isOver(raid.starts_at) &&
+  week.raids.some(
+    (other) =>
+      wasDone(other) &&
+      dayIndex(other.starts_at, week.starts_at) === dayIndex(raid.starts_at, week.starts_at),
+  )
 
 /** A date to vote for, still to come, that this person has not answered. */
 export const needsAnswer = (raid: Raid, me: Player, sheets: Map<number, SheetSummary>) =>

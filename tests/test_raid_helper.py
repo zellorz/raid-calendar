@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from raid_calendar.core.config import settings
+from raid_calendar.core.weeks import night_end
 from raid_calendar.models import Raid, Role, WowClass
 from raid_calendar.services import discord as discord_api
 from raid_calendar.services import raid_helper
@@ -357,7 +358,7 @@ def test_channels_go_after_two_days(client, db, discord, make_player, make_raid,
         client.put(f"/api/raids/{item['id']}/signups/{player['id']}", json=body)
     raid_helper.sync_upcoming(db)
     now = datetime.now(UTC)
-    for item, hours in zip(raids, (49, 49, 47), strict=True):
+    for item, hours in zip(raids, (100, 49, 47), strict=True):
         db.get(Raid, item["id"]).starts_at = now - timedelta(hours=hours)
     db.commit()
     done, skipped, recent = [f"/api/raids/{item['id']}" for item in raids]
@@ -375,6 +376,27 @@ def test_channels_go_after_two_days(client, db, discord, make_player, make_raid,
 
     raid_helper.sync_upcoming(db)  # and they don't come back
     assert len(discord.channels) == 1
+
+
+def test_the_other_dates_go_when_the_night_ends(client, db, discord, make_raid):
+    raids = [make_raid(f"2099-12-{day}T21:30") for day in (17, 18, 19)]
+    raid_helper.sync_upcoming(db)
+    end = night_end(datetime.now(UTC)) - timedelta(days=1)  # of the last night
+    moments = (end - timedelta(hours=8), end - timedelta(hours=5), end - timedelta(hours=26))
+    for item, moment in zip(raids, moments, strict=True):
+        db.get(Raid, item["id"]).starts_at = moment
+    db.commit()
+    done, other, day_before = [f"/api/raids/{item['id']}" for item in raids]
+    assert client.get(other).json()["was_skipped"] is False  # maybe its log is still to come
+    raid_helper.clean_up(db)
+    assert len(discord.channels) == 3
+
+    client.put(f"{done}/kills", json={"bosses": ["Chillhowl"]})
+    db.expire_all()
+    shown = [client.get(url).json()["was_skipped"] for url in (done, other, day_before)]
+    assert shown == [False, True, False]
+    raid_helper.clean_up(db)
+    assert len(discord.channels) == 2  # the one of the raid stays for two days
 
 
 def test_an_error_removes_nobody(client, db, discord, raid, connected, monkeypatch):

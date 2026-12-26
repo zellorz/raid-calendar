@@ -9,9 +9,10 @@ from sqlalchemy.orm import Session, selectinload
 
 from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
 from raid_calendar.api.routes.players import get_character, get_player
+from raid_calendar.core import weeks
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.core.weeks import is_past_week, week_start_of
+from raid_calendar.core.weeks import is_past_week, night_end, week_start_of
 from raid_calendar.models import (
     BossKill,
     BossLog,
@@ -210,10 +211,15 @@ def replace_kills(raid: Raid, bosses: set[str]) -> None:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def create_raids(data: RaidCreate, db: DbSession, background: BackgroundTasks) -> list[RaidRead]:
+def create_raids(
+    data: RaidCreate, db: DbSession, background: BackgroundTasks, admin: IsAdmin
+) -> list[RaidRead]:
+    """The admin can also create one in the past, to repair something or for an old log."""
     if data.player_id is not None:
         get_player(db, data.player_id)
     dates = [to_aware(date) for date in data.dates]
+    if not admin and any(night_end(date) <= weeks.utc_now() for date in dates):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That day has passed")
     raids = options.add_options(db, data.instance, dates, data.notes, data.player_id)
     db.commit()
     return read_options(db, raids, background)

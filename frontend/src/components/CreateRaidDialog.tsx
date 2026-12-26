@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { USUAL_TIME, formatWeek, toDateTimes, type Dates } from '../lib/dates'
+import { USUAL_TIME, addDays, dayIndex, formatWeek, toDateTimes, type Dates } from '../lib/dates'
 import type { InstanceSlug } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import DatesField from './DatesField'
@@ -28,6 +28,10 @@ export default function CreateRaidDialog({
   const [dates, setDates] = useState<Dates>(day ? { [day]: time } : {})
   const [notes, setNotes] = useState('')
   const { busy, error, run } = useAction()
+  // Until 05:00 we are still in the night before, like in the calendar
+  const [today] = useState(() =>
+    addDays(data.week.week, dayIndex(new Date().toISOString(), data.week.starts_at)),
+  )
   const count = Object.keys(dates).length
 
   return (
@@ -62,6 +66,7 @@ export default function CreateRaidDialog({
           </p>
           <DatesField
             week={week}
+            from={today}
             specialDays={data.week.special_days}
             value={dates}
             onChange={setDates}

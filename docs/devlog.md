@@ -104,7 +104,9 @@ sin visitas      ──► lo mismo                           cada 5 minutos (`w
 - **Dos bots:** Raid-Helper pone el evento, pero no sabe crear canales. De eso se encarga el nuestro (`services/discord.py`), que es solo un token: no hay ningún programa aparte.
 - **Solo toca lo suyo:** el bot solo cambia o borra canales cuyo ID está en `raids.discord_channel_id`. El permiso que tiene es para todo el servidor, así que el token hay que guardarlo bien.
 - **La web manda:** si alguien borra el canal o el evento, vuelve con las respuestas que hay aquí. Como mucho una vez cada 10 minutos, para no llenar Discord si algo falla. Un canal que no se puede ver (403) no cuenta como borrado.
-- **A los 2 días** (`GONE_AFTER`) se borra el canal, se hiciera la raid o no. Y las raids que nadie hizo (sin log, ni bosses, ni loot) dejan de salir en la web, menos en el modo admin: `Raid.was_skipped`. No se borran, por si el log llega tarde.
+- **A los 2 días** (`GONE_AFTER`) se borra el canal, se hiciera la raid o no. Las fechas que nadie hizo (sin log, ni bosses, ni loot) dejan de salir en la web, menos en el modo admin: `Raid.was_skipped`. No se borran, por si el log llega tarde.
+- **Si esa noche se hizo otra raid**, las fechas que no salieron se van a las 6:00, con su canal (`night_end`). Si no se hizo ninguna esperan los 2 días, porque a lo mejor sí se hizo y falta el log.
+- **Fechas pasadas:** nadie puede proponerlas, menos el admin con "Crear raid", que vale para cualquier día. Es la salida para arreglar algo borrado por error.
 - **Título del evento:** Raid-Helper lo escribe con letras grandes si tiene 19 caracteres como mucho. Por eso allí es "Barrow Deeps part 2", sin coma y en inglés.
 - **Renombrar** tiene un límite de 2 veces cada 10 minutos por canal. Si se pasa, se reintenta en la siguiente vuelta.
 - **Comprobarlo todo de verdad:** `python -m raid_calendar.check_discord` crea un canal de prueba en cada categoría, lo usa y lo borra.

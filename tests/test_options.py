@@ -133,3 +133,13 @@ def test_removing_the_log_does_not_reopen_the_raid(client, admin, make_player, m
     assert (after["log_urls"], after["is_closed"], after["was_skipped"]) == ([], True, False)
     assert (len(after["kills"]), len(after["signups"])) == (5, 1)
     assert client.delete(f"{url}/signups/{player['id']}").status_code == 403
+
+
+def test_only_the_admin_creates_them_in_the_past(client, admin):
+    # For the tests it is the 24th at 13:00
+    for date, code in (("2026-12-23T22:00", 422), ("2026-12-24T09:00", 201)):
+        body = {"instance": "onyxias_lair", "dates": [date]}
+        assert client.post("/api/raids", json=body).status_code == code
+    old = {"instance": "hyjal_summit", "dates": ["2026-11-20T22:00"]}
+    assert client.post("/api/raids", json=old).json()["detail"] == "That day has passed"
+    assert client.post("/api/raids", json=old, headers=admin).status_code == 201

@@ -10,6 +10,7 @@ import {
   needsAnswer,
   raidLook,
   wasDone,
+  wasReplaced,
 } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Instance, InstanceSlug, Raid, SpecialDay } from '../lib/types'
@@ -168,6 +169,7 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
   const { count } = getRoster(raid, players)
   const done = wasDone(raid)
   const over = isOver(raid.starts_at)
+  const replaced = wasReplaced(raid, data.week)
   const mine = raid.signups.find((signup) => signup.player_id === me.id)
   const isLate = toLocalInput(raid.starts_at, meta.timezone).slice(0, 10) !== day
 
@@ -198,7 +200,9 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
   return (
     <Link
       to={`/raid/${raid.id}`}
-      className={`relative z-2 flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${raidLook(raid, isBest)}`}
+      className={`relative z-2 flex grow flex-col rounded-sm p-1 leading-tight max-md:items-center md:px-2.5 md:py-1.5 ${
+        replaced ? 'bg-raised text-muted opacity-50 hover:opacity-100' : raidLook(raid, isBest)
+      }`}
     >
       <span className="flex w-full justify-between gap-1 max-md:justify-center max-md:text-sm">
         <span>
@@ -217,7 +221,7 @@ function Cell({ raid, instance, day, isBest, data }: CellProps) {
         <PendingDot className="absolute top-1 right-1 ring-2 ring-ground max-md:-top-1 max-md:-right-1 md:top-2.5 md:right-2.5" />
       )}
       <strong className="mt-auto font-display text-xl leading-tight font-semibold">
-        {over ? '¿Log?' : <PeopleCount count={count} size={instance.size} isTight />}
+        {over && !replaced ? '¿Log?' : <PeopleCount count={count} size={instance.size} isTight />}
       </strong>
     </Link>
   )

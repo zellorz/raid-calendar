@@ -80,6 +80,7 @@ const MESSAGES: Record<string, string> = {
   'The picture is too big': 'La imagen es demasiado grande',
   'That is not a picture': 'Eso no es una imagen',
   'Special day not found': 'Ese día ya no está señalado',
+  'That day has passed': 'Ese día ya ha pasado',
   'Raid not found': 'Esa raid ya no existe',
 }
 

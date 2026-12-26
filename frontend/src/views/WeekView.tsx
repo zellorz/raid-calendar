@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AnswerIcon } from '../components/AnswerButtons'
 import ClassName from '../components/ClassName'
+import AdminRaidDialog from '../components/AdminRaidDialog'
 import CreateRaidDialog from '../components/CreateRaidDialog'
 import DoneCard from '../components/DoneCard'
 import FinishButton from '../components/FinishButton'
@@ -25,10 +26,13 @@ import {
   wasDone,
 } from '../lib/roster'
 import type { Raid } from '../lib/types'
+import { useNow } from '../lib/useNow'
 
 export default function WeekView({ data }: { data: AppData }) {
   const { meta, week } = data
-  const [isCreating, setIsCreating] = useState(false)
+  const isPast = useNow() >= Date.parse(week.ends_at)
+  const [isProposing, setIsProposing] = useState(false)
+  const [isAdding, setIsAdding] = useState(false)
   const [isMarking, setIsMarking] = useState(false)
 
   // The dates still to decide go together, one card per raid. What was done goes apart, below
@@ -45,11 +49,16 @@ export default function WeekView({ data }: { data: AppData }) {
       <WeekHeader week={week} path="/">
         <div className="flex flex-wrap gap-2">
           {meta.is_admin && (
-            <Button onClick={() => setIsMarking(true)}>Señalar un día</Button>
+            <>
+              <Button onClick={() => setIsMarking(true)}>Señalar un día</Button>
+              <Button onClick={() => setIsAdding(true)}>Crear raid</Button>
+            </>
           )}
-          <Button variant="primary" onClick={() => setIsCreating(true)}>
-            Proponer fechas
-          </Button>
+          {!isPast && (
+            <Button variant="primary" onClick={() => setIsProposing(true)}>
+              Proponer fechas
+            </Button>
+          )}
         </div>
       </WeekHeader>
 
@@ -84,8 +93,9 @@ export default function WeekView({ data }: { data: AppData }) {
       {skipped.length > 0 && <SkippedRaids raids={skipped} data={data} />}
 
       {isMarking && <SpecialDayDialog data={data} onClose={() => setIsMarking(false)} />}
-      {isCreating && (
-        <CreateRaidDialog data={data} day={null} onClose={() => setIsCreating(false)} />
+      {isAdding && <AdminRaidDialog data={data} onClose={() => setIsAdding(false)} />}
+      {isProposing && (
+        <CreateRaidDialog data={data} day={null} onClose={() => setIsProposing(false)} />
       )}
     </>
   )

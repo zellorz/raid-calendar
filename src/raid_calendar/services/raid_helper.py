@@ -527,12 +527,15 @@ def sync_upcoming(db: Session, only: int | None = None) -> None:
 
 
 def clean_up(db: Session) -> None:
-    """Delete the channels of the raids from days ago, done or not, and of the retired dates."""
+    """Delete the channels of the raids from days ago, done or not, and of the dates that did not
+    go ahead."""
+    now = datetime.now(UTC)
     query = select(Raid).where(
-        Raid.discord_channel_id.is_not(None),
-        or_(Raid.starts_at < datetime.now(UTC) - GONE_AFTER, Raid.is_retired),
+        Raid.discord_channel_id.is_not(None), or_(Raid.starts_at < now, Raid.is_retired)
     )
     for raid in db.scalars(query).all():
+        if not (raid.was_skipped or raid.is_retired or raid.starts_at < now - GONE_AFTER):
+            continue
         delete_channel(raid.discord_channel_id, raid.discord_event_id)
         raid.discord_channel_id = raid.discord_event_id = raid.discord_details = None
         _announced.pop(raid.id, None)  # if it comes back, it does not have to wait
