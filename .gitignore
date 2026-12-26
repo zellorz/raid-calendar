@@ -26,3 +26,6 @@ scratch_*.py
 # Front end build served by the API
 frontend/dist/
 node_modules/
+
+# Python packages downloaded by hand
+*.whl
