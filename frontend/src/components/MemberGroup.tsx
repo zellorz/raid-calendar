@@ -16,7 +16,14 @@ export default function MemberGroup({ icon, label, members }: Props) {
       <ul className="grid min-w-0 grow grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-x-3">
         {members.map((member) => (
           <li key={member.key} className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-0.5">
-            <ClassName name={member.name} wowClass={member.wowClass} hasLink={false} />
+            <ClassName
+              name={member.name}
+              wowClass={member.wowClass}
+              hasLink={false}
+              isGuest={member.guestId !== undefined}
+              // In a card, over the link that covers it all
+              className={member.guestId === undefined ? '' : 'relative'}
+            />
             {member.note && <span className="text-sm text-muted">{member.note}</span>}
           </li>
         ))}

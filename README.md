@@ -14,6 +14,8 @@ which characters are still free this week, what died and who got the loot.
 - **Warcraft Logs import:** paste a report link to fill in the bosses killed, wipes, kill times
   and who came, after checking a preview.
 - **Boss pages:** how each fight goes, how it went with us, what it drops and who got it.
+- **Raids that add themselves:** when three or more of the group are in the same public log, the raid
+  appears while it is still going on, takes the date proposed for that night and closes by itself.
 - **Progress:** first kill, number of kills and best time of every boss.
 - **Loot import** from the [Gargul](https://github.com/papa-smurf/Gargul) addon, safe to repeat.
 - **Invite link** instead of accounts.

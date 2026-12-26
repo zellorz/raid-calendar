@@ -32,14 +32,40 @@ def is_complete(raid: Raid) -> bool:
     return dead >= set(INSTANCES[raid.instance].bosses)
 
 
-def arrange(db: Session, instance: Instance, moment: datetime) -> None:
-    """Make every option continue the last raid done before it, if that one was not finished."""
-    done = None
+def arrange(db: Session, instance: Instance, moment: datetime) -> Raid | None:
+    """Make every option continue the last raid done before it, if that one was not finished.
+    Returns the raid that is still unfinished at the end of the week.
+
+    The group can do the same raid twice in a week, with other characters. Then it is not a second
+    part: the same bosses die again."""
+    pending = None
     for raid in get_group(db, instance, moment):
-        if raid.was_done:
-            done = raid
-        else:
-            raid.continues = done if done and not is_complete(done) else None
+        if not raid.was_done:
+            raid.continues = pending
+            continue
+        if raid.is_live:  # nobody has said what it is, so its kills say it
+            raid.continues = pending if pending and not repeats(raid, pending) else None
+            continue
+        if not is_complete(raid):
+            pending = raid
+        elif pending in raid.earlier_parts():
+            pending = None
+    return pending
+
+
+def repeats(raid: Raid, earlier: Raid) -> bool:
+    dead = {kill.boss for part in [earlier, *earlier.earlier_parts()] for kill in part.kills}
+    return any(kill.boss in dead for kill in raid.kills)
+
+
+def settle(db: Session, raid: Raid) -> bool:
+    """After a change in what died: the other dates of the week go on from there. If nothing is
+    left to do, they are not needed. True if some went away."""
+    db.flush()
+    pending = arrange(db, raid.instance, raid.starts_at)
+    if not is_complete(raid) or pending is not None:
+        return False
+    return retire_options(db, raid.instance, raid.starts_at)
 
 
 def add_options(

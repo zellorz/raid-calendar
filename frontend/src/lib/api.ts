@@ -13,6 +13,7 @@ import type {
   LogApply,
   LogPreview,
   LootImportResult,
+  Outing,
   Meta,
   Player,
   Raid,
@@ -212,6 +213,14 @@ export const api = {
   continueRaid: (id: number, data: { dates: string[]; bosses: string[]; player_id: number }) =>
     request<Raid[]>('POST', `/raids/${id}/continue`, data),
 
+  /** What the timeline has with too few of us, when it was a raid of the group anyway. */
+  adoptOuting: (outing: Outing) =>
+    request<Raid>('POST', '/raids/from-log', {
+      report: outing.reports[0],
+      instance: outing.instance,
+      starts_at: outing.starts_at,
+    }),
+  closeRaid: (id: number) => request<Raid>('POST', `/raids/${id}/close`),
   finishRaid: (id: number) => request<void>('POST', `/raids/${id}/finish`),
   reopenRaid: (id: number) => request<void>('DELETE', `/raids/${id}/finish`),
   restoreRaid: (id: number) => request<Raid>('POST', `/raids/${id}/restore`),

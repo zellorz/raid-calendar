@@ -232,6 +232,7 @@ class RaidRead(BaseModel):
     was_skipped: bool  # nobody did it, so only the admin sees it
     is_retired: bool
     is_finished: bool
+    is_live: bool  # going on now, according to its log
     is_closed: bool  # only the admin can change it
     kills: list[str]
     boss_logs: list[BossLogItem]
@@ -250,7 +251,7 @@ class RaidRead(BaseModel):
     @field_validator("kills", mode="before")
     @classmethod
     def boss_names(cls, kills: list) -> list:
-        return [kill if isinstance(kill, str) else kill.boss for kill in kills]
+        return sorted(kill if isinstance(kill, str) else kill.boss for kill in kills)
 
 
 class SaveRead(BaseModel):
@@ -268,12 +269,34 @@ class SaveWrite(BaseModel):
     bosses: int = Field(ge=0)  # 0 removes the save
 
 
+class OutingRead(BaseModel):
+    """A raid that some of our characters did, with the group or with anyone."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    instance: Instance
+    starts_at: AwareDatetime
+    bosses: list[str]  # dead
+    wipes: int | None  # empty without a log
+    people: int
+    character_ids: list[int]
+    reports: list[str]
+    raid_id: int | None  # when it is a raid of the group
+
+
+class OutingAdopt(BaseModel):
+    report: str = Field(max_length=40)
+    instance: Instance
+    starts_at: AwareDatetime
+
+
 class WeekRead(BaseModel):
     week: date
     starts_at: AwareDatetime
     ends_at: AwareDatetime
     is_current: bool
     raids: list[RaidRead]
+    outings: list[OutingRead]
     saves: list[SaveRead]
     previous_saves: list[SaveRead]
     special_days: list[SpecialDayRead]

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.models import BossPull, Character, Player, Raid, SignupStatus
+from raid_calendar.models import BossKill, BossLog, BossPull, Character, Player, Raid, SignupStatus
 from raid_calendar.services.warcraft_logs import (
     REPORT_CODE,
     LogError,
@@ -134,6 +134,27 @@ def add_pulls[T: (BossPull, Pull)](others: list[T], new: list[T]) -> list[T]:
         best = max([pull, *same], key=lambda p: (p.is_kill, p.ended_at - p.started_at))
         result = [other for other in result if other not in same] + [best]
     return sorted(result, key=lambda pull: pull.started_at)
+
+
+def save_pulls(raid: Raid, pulls: list[BossPull]) -> None:
+    """Keep the pulls of a raid and what follows from them. Bosses are added, never removed:
+    someone could have marked them by hand."""
+    raid.pulls = pulls
+    raid.performances_at = None  # to read them again, now with this
+    bosses, raid.log_seconds = summarize(pulls)
+    earlier = {kill.boss for part in raid.earlier_parts() for kill in part.kills}
+    known = {kill.boss for kill in raid.kills}
+    logs = {log.boss: log for log in raid.boss_logs}
+    for boss in bosses:
+        if boss.kill_seconds is not None and boss.boss not in known | earlier:
+            raid.kills.append(BossKill(boss=boss.boss))
+        log = logs.get(boss.boss)
+        if log is None:
+            log = BossLog(boss=boss.boss)
+            raid.boss_logs.append(log)
+        log.wipes = boss.wipes
+        log.kill_seconds = boss.kill_seconds
+        log.best_percent = boss.best_percent
 
 
 def link_bosses(raid: Raid) -> dict[str, str]:

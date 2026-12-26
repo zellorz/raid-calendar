@@ -21,23 +21,24 @@ from raid_calendar.api.routes import (
     weeks,
 )
 from raid_calendar.core.config import settings
-from raid_calendar.services import raid_helper
+from raid_calendar.services import kills, raid_helper
 
 mimetypes.add_type("font/woff2", ".woff2")
 
-DISCORD_EVERY = 5 * 60  # seconds
+CHECK_EVERY = 5 * 60  # seconds
 
 
-async def watch_discord() -> None:
-    """Keep Discord up to date even if nobody visits the website."""
+async def keep_up() -> None:
+    """Look for new logs and keep Discord up to date, even if nobody visits the website."""
     while True:
-        await asyncio.sleep(DISCORD_EVERY)
+        await asyncio.sleep(CHECK_EVERY)
+        await run_in_threadpool(kills.refresh_kills)
         await run_in_threadpool(raid_helper.refresh)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    task = asyncio.create_task(watch_discord())
+    task = asyncio.create_task(keep_up())
     yield
     task.cancel()
 

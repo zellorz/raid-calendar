@@ -36,6 +36,8 @@ class Raid(Base):
     log_url: Mapped[str | None] = mapped_column(String(300))
     # It stays even if the log is removed: once there was a log, the raid is history
     was_logged: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # The log is still growing, so nothing is decided yet about the other dates
+    is_live: Mapped[bool] = mapped_column(default=False, server_default=false())
     log_seconds: Mapped[int | None]  # from the first pull to the end of the last one
     deaths: Mapped[int | None]  # of people, in all the bosses and with the wipes
     # Empty in the raids from before we wrote it down

@@ -16,6 +16,7 @@ from raid_calendar.models.raid import (
     Signup,
 )
 from raid_calendar.models.schedule import Schedule
+from raid_calendar.models.seen_log import SeenLog
 from raid_calendar.models.sheet import CharacterSheet, GameItem, Picture
 from raid_calendar.models.special_day import SpecialDay
 
@@ -39,6 +40,7 @@ __all__ = [
     "RaidLook",
     "Role",
     "Schedule",
+    "SeenLog",
     "Signup",
     "SignupStatus",
     "SpecialDay",

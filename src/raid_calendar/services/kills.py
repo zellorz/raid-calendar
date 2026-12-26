@@ -3,9 +3,10 @@
 import logging
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from threading import Lock
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -13,8 +14,10 @@ from raid_calendar.core.db import SessionLocal
 from raid_calendar.core.instances import ENCOUNTERS, Instance
 from raid_calendar.core.weeks import WEEK, week_start_of
 from raid_calendar.models import BossPull, Character, CharacterKill, CharacterSheet, Raid
-from raid_calendar.services.history import fill_histories
+from raid_calendar.services import raid_helper
+from raid_calendar.services.history import fill_histories, is_resting, save_points
 from raid_calendar.services.log_import import match_log
+from raid_calendar.services.outings import refresh_live, save_log, update_raids
 from raid_calendar.services.performances import fill_performances
 from raid_calendar.services.warcraft_logs import (
     DEFAULT_RULESET,
@@ -22,16 +25,19 @@ from raid_calendar.services.warcraft_logs import (
     LogError,
     LogFight,
     fetch_fights,
-    fetch_kills,
+    fetch_logs,
     is_configured,
+    normalize_name,
     report_url,
 )
 
 logger = logging.getLogger("uvicorn.error")
 
-CHECK_EVERY = timedelta(minutes=30)
+CHECK_EVERY = timedelta(minutes=30)  # each character
+LOOK_EVERY = timedelta(minutes=5)
 
 _refreshing = Lock()
+_next_look = datetime.min.replace(tzinfo=UTC)
 _asked_fights: dict[str, datetime] = {}  # when we looked for the fights of each report
 
 
@@ -60,42 +66,71 @@ def add_kill(
 
 
 def check_character(db: Session, character: Character) -> None:
+    """Save the logs where it appears, and what it has killed in them."""
     sheet = db.get(CharacterSheet, character.id)
     ruleset = (sheet.data or {}).get("ruleset") if sheet else None
+    logs, spent = fetch_logs(character.name, ruleset or DEFAULT_RULESET)
+    save_points(spent)
     oldest = week_start_of(datetime.now(UTC)) - WEEK  # only this week and the one before
-    for kill in fetch_kills(character.name, ruleset or DEFAULT_RULESET):
-        if kill.encounter_id in ENCOUNTERS and week_start_of(kill.killed_at) >= oldest:
-            instance, boss = ENCOUNTERS[kill.encounter_id]
-            add_kill(db, character.id, instance, boss, kill.killed_at, kill.report)
+    name = normalize_name(character.name)
+    for report, fights in logs.items():
+        # The same log can have fights where this character was not there
+        here = [
+            fight
+            for fight in fights
+            if fight.encounter_id in ENCOUNTERS
+            and any(normalize_name(player.name) == name for player in fight.players)
+        ]
+        if not here:
+            continue
+        save_log(db, report, fights)
+        for fight in here:
+            if fight.is_kill and week_start_of(fight.ended_at) >= oldest:
+                instance, boss = ENCOUNTERS[fight.encounter_id]
+                add_kill(db, character.id, instance, boss, fight.ended_at, report)
 
 
 def refresh_kills() -> None:
-    """Look for new kills of everyone. It runs after answering, so nobody waits for it."""
+    """Look for new kills of everyone. It runs every few minutes and when someone visits, after
+    answering, so nobody waits for it."""
+    global _next_look
     if not is_configured() or not _refreshing.acquire(blocking=False):
         return
+    has_changes = False
     try:
         with SessionLocal() as db:
             fill_fights(db)  # first, because it is quick and the rest asks for each character
+            if datetime.now(UTC) >= _next_look:
+                _next_look = datetime.now(UTC) + LOOK_EVERY
+                refresh_old(db)
+                refresh_live(db)
+                has_changes = update_raids(db)
             fill_performances(db)
-            refresh_old(db)
             fill_histories(db)
     except Exception:
         logger.exception("Could not look for kills in Warcraft Logs")
     finally:
         _refreshing.release()
+    if has_changes:  # the other dates of the week may be a second part now, or not needed
+        raid_helper.refresh_all()
 
 
 def refresh_old(db: Session) -> None:
+    """The new characters, and some of the others: they take turns, so a raid that has just
+    started is found as soon as it is the turn of anyone in it."""
     now = datetime.now(UTC)
     last_check = Character.logs_checked_at
-    old = select(Character).where(
-        ~Character.is_archived, or_(last_check.is_(None), last_check < now - CHECK_EVERY)
-    )
-    for character in db.scalars(old).all():
+    active = db.scalars(select(Character).where(~Character.is_archived).order_by(last_check)).all()
+    old = [c for c in active if c.logs_checked_at and c.logs_checked_at < now - CHECK_EVERY]
+    turn = ceil(len(active) * LOOK_EVERY / CHECK_EVERY)
+    for character in [c for c in active if c.logs_checked_at is None] + old[:turn]:
+        if is_resting():
+            return
+        name = character.name
         try:
             check_character(db, character)
         except LogError as error:
-            logger.warning("No kills of %s from Warcraft Logs: %s", character.name, error)
+            logger.warning("No kills of %s from Warcraft Logs: %s", name, error)
         character.logs_checked_at = now  # also after an error, to not insist
         db.commit()
 

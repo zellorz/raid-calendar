@@ -30,6 +30,7 @@ type Props = {
   disabled: boolean
   about: string // "el sábado 26", for whoever cannot see the rest of the row
   options?: Status[]
+  isSmall?: boolean // inside a day of the calendar, over the color of the raid
 }
 
 export default function AnswerButtons({
@@ -38,9 +39,10 @@ export default function AnswerButtons({
   disabled,
   about,
   options = ['yes', 'maybe', 'no'],
+  isSmall = false,
 }: Props) {
   return (
-    <div className="flex gap-1 @md:gap-1.5">
+    <div className={`flex gap-1 ${isSmall ? '' : '@md:gap-1.5'}`}>
       {options.map((status) => {
         const { label, text, on } = ANSWERS[status]
         return (
@@ -51,11 +53,15 @@ export default function AnswerButtons({
             aria-label={`${label} ${about}`}
             disabled={disabled}
             onClick={() => onChoose(status)}
-            className={`group relative flex size-11 items-center @max-xs:w-10 pointer-fine:size-10 justify-center rounded border transition-colors disabled:opacity-60 ${
-              value === status ? on : `border-edge hover:bg-raised ${text}`
+            className={`group relative flex items-center justify-center border transition-colors disabled:opacity-60 ${
+              isSmall ? 'h-8 grow rounded-sm' : 'size-11 rounded @max-xs:w-10 pointer-fine:size-10'
+            } ${
+              value === status
+                ? on
+                : `${isSmall ? 'border-transparent bg-ground/85' : 'border-edge'} hover:bg-raised ${text}`
             }`}
           >
-            <AnswerIcon status={status} />
+            <AnswerIcon status={status} className={isSmall ? 'size-4' : 'size-5'} />
             <span
               aria-hidden="true"
               className={`${tooltipBox} bottom-full left-1/2 mb-1.5 hidden w-max -translate-x-1/2 text-ink pointer-fine:group-hover:block`}

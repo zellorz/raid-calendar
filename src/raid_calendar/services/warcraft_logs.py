@@ -70,15 +70,18 @@ query ($name: String!, $ruleset: String!) {
 """
 
 # The latest logs where a character appears, whoever recorded them
-KILLS_QUERY = """
+LOGS_QUERY = """
 query ($name: String!, $ruleset: String!) {
+  rateLimitData { limitPerHour pointsSpentThisHour }
   characterData {
     character(name: $name, serverSlug: $ruleset, serverRegion: "eu") {
       recentReports(limit: 20) {
         data {
           code startTime
-          fights(killType: Kills) { encounterID endTime friendlyPlayers }
-          masterData { actors(type: "Player") { id name } }
+          fights(killType: Encounters) {
+            id encounterID startTime endTime kill bossPercentage friendlyPlayers
+          }
+          masterData { actors(type: "Player") { id name subType } }
         }
       }
     }
@@ -109,13 +112,6 @@ class LogFight:
     is_kill: bool
     boss_percent: float | None  # health left at the end
     players: tuple[LogPlayer, ...]
-
-
-@dataclass(frozen=True)
-class SeenKill:
-    encounter_id: int
-    killed_at: datetime
-    report: str
 
 
 # The token lasts for a long time, so it is kept in memory and shared by all requests
@@ -194,10 +190,18 @@ def fetch_roles(url: str, fight_ids: list[int]) -> dict[int, Role]:
         return {}
 
 
-def fetch_kills(name: str, ruleset: str) -> list[SeenKill]:
-    """Return what a character has killed lately, in the logs of anyone."""
+def fetch_logs(name: str, ruleset: str) -> tuple[dict[str, list[LogFight]], float]:
+    """Return the latest logs where a character appears, by their code, and the part of the points
+    of this hour that is gone."""
     try:
-        return parse_kills(_ask(KILLS_QUERY, name=name, ruleset=ruleset), name)
+        data = _ask(LOGS_QUERY, name=name, ruleset=ruleset).get("data") or {}
+        limit = data.get("rateLimitData")
+        spent = limit["pointsSpentThisHour"] / limit["limitPerHour"] if limit else 0
+        character = (data.get("characterData") or {}).get("character")
+        if character is None:  # never seen in a log
+            return {}, spent
+        reports = (character["recentReports"] or {}).get("data") or []
+        return {report["code"]: parse_fights(report) for report in reports}, spent
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise LogError("Warcraft Logs is not answering") from error
 
@@ -235,29 +239,6 @@ def count_deaths(code: str, fight_ids: list[int]) -> Counter[int] | None:
         return None
 
 
-def parse_kills(body: dict, name: str) -> list[SeenKill]:
-    character = ((body.get("data") or {}).get("characterData") or {}).get("character")
-    if character is None:
-        return []  # never seen in a log
-    kills = []
-    for report in (character["recentReports"] or {}).get("data") or []:
-        actors = (report["masterData"] or {}).get("actors") or []
-        ids = {a["id"] for a in actors if normalize_name(a["name"]) == normalize_name(name)}
-        kills += [
-            SeenKill(
-                encounter_id=fight["encounterID"],
-                killed_at=datetime.fromtimestamp(
-                    (report["startTime"] + fight["endTime"]) / 1000, UTC
-                ),
-                report=report["code"],
-            )
-            for fight in report["fights"] or []
-            # The same log can have fights where this character was not there
-            if ids.intersection(fight["friendlyPlayers"] or [])
-        ]
-    return kills
-
-
 def parse_roles(body: dict) -> dict[int, Role]:
     details = body["data"]["reportData"]["report"]["playerDetails"]
     while "data" in details or "playerDetails" in details:  # the lists come wrapped
@@ -277,7 +258,10 @@ def parse_report(body: dict) -> list[LogFight]:
     report = ((body.get("data") or {}).get("reportData") or {}).get("report")
     if report is None:
         raise LogError("The report does not exist or is private")
+    return parse_fights(report)
 
+
+def parse_fights(report: dict) -> list[LogFight]:
     # Fights only carry numbers, and the list of actors says who each number is
     players = {
         actor["id"]: LogPlayer(

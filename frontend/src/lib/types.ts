@@ -100,6 +100,7 @@ export type Raid = {
   discord_answers: DiscordAnswer[]
   discord_url: string | null
   was_skipped: boolean // nobody did it: only the admin sees it
+  is_live: boolean // going on now, according to its log
   is_finished: boolean // the group will not go on this week, says the admin
   is_closed: boolean // it had a log, or the reset has come: only the admin changes it
   is_retired: boolean // not needed, because the raid was finished on another date
@@ -228,6 +229,18 @@ export type Save = {
   reports: string[]
 }
 
+/** A raid that some of our characters did, with the group or with anyone. */
+export type Outing = {
+  instance: InstanceSlug
+  starts_at: string
+  bosses: string[] // dead
+  wipes: number | null // null without a log
+  people: number
+  character_ids: number[]
+  reports: string[]
+  raid_id: number | null // when it is a raid of the group
+}
+
 /** A day with something to say about it, like Christmas. */
 export type SpecialDay = {
   day: string
@@ -243,6 +256,7 @@ export type Week = {
   ends_at: string
   is_current: boolean
   raids: Raid[]
+  outings: Outing[]
   saves: Save[]
   previous_saves: Save[]
   special_days: SpecialDay[]

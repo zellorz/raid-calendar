@@ -25,6 +25,7 @@ from raid_calendar.schemas.raid import (
 from raid_calendar.services import blizzard, kills, raid_helper
 from raid_calendar.services.bosses import read_boss
 from raid_calendar.services.history import get_history, refresh_history
+from raid_calendar.services.outings import get_timeline
 from raid_calendar.services.progress import get_character_raids, get_progress
 from raid_calendar.services.saves import get_saves
 from raid_calendar.services.warcraft_logs import fight_url, is_configured
@@ -152,13 +153,14 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
             selectinload(Raid.looks).joinedload(RaidLook.picture),
             selectinload(Raid.discord_signups),
         )
-    )
+    ).all()
     return WeekRead(
         week=week,
         starts_at=start,
         ends_at=end,
         is_current=start <= datetime.now(UTC) < end,
         raids=[raid_to_read(raid) for raid in raids],
+        outings=get_timeline(db, raids, start, end),
         saves=get_saves(db, week),
         previous_saves=get_saves(db, week - WEEK),
         special_days=db.scalars(

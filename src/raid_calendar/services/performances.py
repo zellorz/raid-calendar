@@ -85,8 +85,8 @@ def is_pending(raid: Raid, now: datetime) -> bool:
 def fill_performances(db: Session) -> None:
     """Read the raids with a log that we have not read yet."""
     now = datetime.now(UTC)
-    with_log = select(Raid).where(Raid.pulls.any(is_kill=True)).order_by(Raid.starts_at.desc())
-    for raid in db.scalars(with_log).all():
+    with_log = select(Raid).where(Raid.pulls.any(is_kill=True), ~Raid.is_live)
+    for raid in db.scalars(with_log.order_by(Raid.starts_at.desc())).all():
         if not is_pending(raid, now):
             continue
         _asked[raid.id] = now

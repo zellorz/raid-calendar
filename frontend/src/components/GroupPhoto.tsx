@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { pictureUrl } from '../lib/api'
 import { isOver } from '../lib/dates'
 import { SILHOUETTE, getPeople, placePeople, type Placed } from '../lib/groupPhoto'
+import { guestLogsUrl } from '../lib/logs'
 import { CLASSES } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Player, Raid } from '../lib/types'
@@ -104,6 +105,13 @@ function Figure({ person, isStill }: { person: Placed; isStill: boolean }) {
       <Link to={`/personajes/${characterId}`} className={className} style={style}>
         {content}
       </Link>
+    )
+  const url = isGuest ? guestLogsUrl(name) : null
+  if (url)
+    return (
+      <a href={url} target="_blank" rel="noreferrer" className={className} style={style}>
+        {content}
+      </a>
     )
   return (
     <span className={className} style={style}>

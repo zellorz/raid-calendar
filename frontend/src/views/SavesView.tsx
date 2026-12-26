@@ -1,9 +1,11 @@
 import { useContext } from 'react'
+import { OutingBoard } from '../components/DoneBoard'
 import CharacterFace from '../components/CharacterFace'
 import WeekHeader from '../components/WeekHeader'
 import ClassName from '../components/ClassName'
 import { ErrorText } from '../components/ui'
 import { api } from '../lib/api'
+import { reportUrl } from '../lib/logs'
 import type { AppData } from '../lib/context'
 import { INSTANCE_BG, ROLE_LABEL, findSave, raidCharacters, saveLabel } from '../lib/roster'
 import type { Character, Instance } from '../lib/types'
@@ -36,6 +38,7 @@ export default function SavesView({ data }: { data: AppData }) {
   return (
     <>
       <WeekHeader week={week} path="/saves" title="Quién está libre" />
+      <OutingBoard data={data} />
       <ErrorText>{error}</ErrorText>
       <div className="overflow-x-auto rounded bg-panel">
         <table className="w-full border-separate border-spacing-0">
@@ -163,7 +166,7 @@ export default function SavesView({ data }: { data: AppData }) {
 function LogButton({ report, label }: { report: string; label: string }) {
   return (
     <a
-      href={`https://forever.warcraftlogs.com/reports/${report}`}
+      href={reportUrl(report)}
       target="_blank"
       rel="noreferrer"
       title={label}

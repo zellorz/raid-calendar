@@ -15,7 +15,6 @@ from raid_calendar.core.instances import INSTANCES
 from raid_calendar.core.weeks import is_past_week, night_end, week_start_of
 from raid_calendar.models import (
     BossKill,
-    BossLog,
     BossPull,
     Character,
     Guest,
@@ -39,6 +38,7 @@ from raid_calendar.schemas.raid import (
     LogRead,
     LootImport,
     LootImportResult,
+    OutingAdopt,
     PullItem,
     RaidContinue,
     RaidCreate,
@@ -46,9 +46,15 @@ from raid_calendar.schemas.raid import (
     RaidUpdate,
     SignupWrite,
 )
-from raid_calendar.services import options, raid_helper
+from raid_calendar.services import options, outings, raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
-from raid_calendar.services.log_import import add_pulls, link_bosses, match_log, summarize
+from raid_calendar.services.log_import import (
+    add_pulls,
+    link_bosses,
+    match_log,
+    save_pulls,
+    summarize,
+)
 from raid_calendar.services.progress import get_records
 from raid_calendar.services.sheets import can_raid
 from raid_calendar.services.warcraft_logs import (
@@ -142,11 +148,13 @@ def raid_to_read(raid: Raid) -> RaidRead:
         or [url for url in [raid.log_url] if url],
         signups=raid.signups,
         guests=raid.guests,
-        discord_answers=discord_answers(raid),
+        # The log says who came
+        discord_answers=[] if raid.was_logged else discord_answers(raid),
         discord_url=discord_url(raid),
         was_skipped=raid.was_skipped,
         is_retired=raid.is_retired,
         is_finished=raid.is_finished,
+        is_live=raid.is_live,
         is_closed=raid.is_closed,
         kills=raid.kills,
         boss_logs=raid.boss_logs,
@@ -179,13 +187,10 @@ def read_options(db: Session, raids: list[Raid], background: BackgroundTasks) ->
 def settle(db: Session, raid: Raid, was_complete: bool, background: BackgroundTasks) -> None:
     """After a change in what died: the other dates of the week go on from there. If nothing is
     left they are not needed. Only the first time, because the admin can bring one back."""
-    db.flush()
-    options.arrange(db, raid.instance, raid.starts_at)
-    if (
-        options.is_complete(raid)
-        and not was_complete
-        and options.retire_options(db, raid.instance, raid.starts_at)
-    ):
+    if was_complete:
+        db.flush()
+        options.arrange(db, raid.instance, raid.starts_at)
+    elif options.settle(db, raid):
         background.add_task(raid_helper.refresh_all)
 
 
@@ -223,6 +228,17 @@ def create_raids(
     raids = options.add_options(db, data.instance, dates, data.notes, data.player_id)
     db.commit()
     return read_options(db, raids, background)
+
+
+@router.post("/from-log", dependencies=[Depends(require_admin)])
+def create_from_log(data: OutingAdopt, db: DbSession, background: BackgroundTasks) -> RaidRead:
+    """Something from the timeline that was a raid of the group, although few came."""
+    raid = outings.adopt(db, data.report, data.instance, data.starts_at)
+    if raid is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Raid not found")
+    db.commit()
+    background.add_task(raid_helper.refresh_all)
+    return read_raid(db, raid)
 
 
 @router.get("/{raid_id}")
@@ -286,6 +302,18 @@ def continue_raid(
     return read_options(db, raids, background)
 
 
+@router.post("/{raid_id}/close")
+def close_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> RaidRead:
+    """Nobody is going to pull anything else tonight, so there is no need to wait. If someone does,
+    it is added anyway."""
+    raid = get_raid(db, raid_id)
+    if raid.is_live:
+        outings.close(db, raid)
+        db.commit()
+        background.add_task(raid_helper.refresh_all)
+    return read_raid(db, raid)
+
+
 @router.post(
     "/{raid_id}/finish",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -333,6 +361,7 @@ def delete_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> Non
         background.add_task(
             raid_helper.forget, raid.discord_channel_id, raid.discord_event_id, raid.id
         )
+    outings.reject(db, raid)
     instance, moment = raid.instance, raid.starts_at
     db.delete(raid)
     db.flush()
@@ -495,24 +524,8 @@ def apply_log(
     # The same log again replaces itself. A different one is added up
     others = [pull for pull in raid.pulls if pull.report != code]
     new = [BossPull(report=code, **pull.model_dump()) for pull in data.pulls]
-    raid.pulls = add_pulls(others, new)
-    bosses, raid.log_seconds = summarize(raid.pulls)
+    save_pulls(raid, add_pulls(others, new))
     raid.log_url, raid.was_logged = str(data.url), True
-    raid.performances_at = None  # to read them again, now with this log
-
-    # Bosses are added, never removed: someone could have marked them by hand
-    dead = {boss.boss for boss in bosses if boss.kill_seconds is not None}
-    replace_kills(raid, {kill.boss for kill in raid.kills} | dead)
-    current = {log.boss: log for log in raid.boss_logs}
-    for boss in bosses:
-        log = current.get(boss.boss)
-        if log is None:
-            log = BossLog(boss=boss.boss)
-            raid.boss_logs.append(log)
-        log.wipes = boss.wipes
-        log.kill_seconds = boss.kill_seconds
-        log.best_percent = boss.best_percent
-
     apply_members(db, raid, data)
     settle(db, raid, was_complete, background)
     db.commit()

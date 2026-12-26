@@ -5,20 +5,30 @@ import type { Raid } from '../lib/types'
 import BossBar from './BossBar'
 import BossPortrait from './BossPortrait'
 import GroupPhoto from './GroupPhoto'
+import LiveRaid from './LiveRaid'
 import LogButtons from './LogButtons'
 import MemberGroup from './MemberGroup'
 import RoleIcon from './RoleIcon'
 import Stat from './Stat'
 import { Link } from './ui'
 
+const MAX_GUESTS = 10
+
 /** A raid that has been done, finished or not: who came and how the night went for the group. What
  * each one did is inside. */
 export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) {
-  const { meta, players, instances } = data
+  const { meta, players, instances, refresh } = data
   const instance = instances.get(raid.instance)!
   const wipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const best = fastestKill(raid)
-  const groups = getRoster(raid, players).groups.filter((group) => group.members.length > 0)
+  // In a raid full of strangers only our people matter. The rest are inside
+  const isCrowded = raid.guests.length > MAX_GUESTS
+  const groups = getRoster(raid, players)
+    .groups.map((group) => ({
+      ...group,
+      members: isCrowded ? group.members.filter((member) => !member.guestId) : group.members,
+    }))
+    .filter((group) => group.members.length > 0)
 
   return (
     <article className="group/card relative flex flex-col overflow-hidden rounded bg-panel transition-colors hover:bg-raised">
@@ -48,6 +58,7 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
             meta.can_read_logs && <p className="shrink-0 text-accent">Falta el log</p>
           )}
         </header>
+        {raid.is_live && <LiveRaid raid={raid} refresh={refresh} className="relative" />}
         {raid.log_seconds !== null && (
           <dl className="flex flex-wrap gap-x-8 gap-y-3">
             <Stat label="Duración" value={formatDuration(raid.log_seconds * 1000)} />
@@ -71,6 +82,7 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
                 members={group.members}
               />
             ))}
+            {isCrowded && <p className="pt-2 text-muted">Y {raid.guests.length} de fuera</p>}
           </div>
         )}
         {best && (

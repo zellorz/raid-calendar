@@ -40,6 +40,17 @@ TANKS = {"Protection", "Guardian", "Warden"}
 _rest_until = datetime.min.replace(tzinfo=UTC)
 
 
+def save_points(spent: float) -> None:
+    """Leave some for the logs that people add by hand."""
+    global _rest_until
+    if spent > BUDGET:
+        _rest_until = datetime.now(UTC) + REST
+
+
+def is_resting() -> bool:
+    return datetime.now(UTC) < _rest_until
+
+
 def role_of(character: Character, spec: str) -> Role:
     if spec in HEALERS:
         return Role.HEALER
@@ -52,10 +63,8 @@ def role_of(character: Character, spec: str) -> Role:
 
 def ask(character: Character, ruleset: str, fields: list[str]) -> dict:
     """Ask for several things of a character at once. Each field comes with its own name."""
-    global _rest_until
     found, spent = ask_character(character.name, ruleset, " ".join(fields))
-    if spent > BUDGET:
-        _rest_until = datetime.now(UTC) + REST
+    save_points(spent)
     return found
 
 
@@ -161,7 +170,7 @@ def fill_histories(db: Session) -> None:
         .order_by(Character.history_at.nulls_first())
     )
     for character in db.scalars(old).all():
-        if datetime.now(UTC) < _rest_until:
+        if is_resting():
             return
         refresh_history(db, character)
 

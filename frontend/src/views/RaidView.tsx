@@ -6,6 +6,7 @@ import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
 import FinishButton from '../components/FinishButton'
 import GroupPhoto from '../components/GroupPhoto'
+import LiveRaid from '../components/LiveRaid'
 import LogDialog from '../components/LogDialog'
 import LogButtons from '../components/LogButtons'
 import Performances from '../components/Performances'
@@ -45,7 +46,7 @@ type Props = { raid: Raid; data: AppData }
 export default function RaidView({ raid, data }: Props) {
   const { meta, players, me, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
-  const over = isOver(raid.starts_at)
+  const over = isOver(raid.starts_at) || wasDone(raid)
   const isClosed = raid.is_closed
   const isPastWeek = hasStarted(week.ends_at)
   const creator = players.find((player) => player.id === raid.created_by_id)
@@ -54,7 +55,7 @@ export default function RaidView({ raid, data }: Props) {
 
   async function remove() {
     if (!window.confirm(
-      `¿Borrar esta raid, con sus asistentes y su loot${raid.discord_url ? ', y su canal de Discord' : ''}? No se puede deshacer.`,
+      `¿Borrar esta raid, con sus asistentes y su loot${raid.discord_url ? ', y su canal de Discord' : ''}? No se puede deshacer.${raid.log_urls.length > 0 ? ' Su log no volverá a crearla.' : ''}`,
     )) return
     if (await run(() => api.deleteRaid(raid.id))) navigate(`/?semana=${raid.week}`)
   }
@@ -72,7 +73,9 @@ export default function RaidView({ raid, data }: Props) {
             >
               {raidTitle(raid, instance)}
             </h1>
-            {wasDone(raid) ? (
+            {raid.is_live ? (
+              <span className={`${tag} border-accent text-accent`}>En curso</span>
+            ) : wasDone(raid) ? (
               <span className={`${tag} ${INSTANCE_BORDER[raid.instance]}`}>Hecha</span>
             ) : (
               !over &&
@@ -121,6 +124,7 @@ export default function RaidView({ raid, data }: Props) {
       {raid.notes && (
         <p className="max-w-prose wrap-anywhere whitespace-pre-line text-soft">{raid.notes}</p>
       )}
+      {raid.is_live && <LiveRaid raid={raid} refresh={refresh} className="max-w-xl" />}
       <RaidDates raid={raid} data={data} />
 
       <GroupPhoto raid={raid} players={players} />
@@ -195,7 +199,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
   const { meta, refresh } = data
   const [isContinuing, setIsContinuing] = useState(false)
   const { busy, error, run } = useAction()
-  const over = isOver(raid.starts_at)
+  const over = isOver(raid.starts_at) || wasDone(raid)
   const dead = deadBosses(raid).size
   // The log says it. By hand, only the admin, for the day nobody records
   const canEdit = meta.is_admin || !meta.can_read_logs
@@ -221,7 +225,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
         </Link>
       </div>
       {over && dead === 0 && meta.can_read_logs && (
-        <p className="mb-1 text-muted">Los que cayeron saldrán al añadir el log.</p>
+        <p className="mb-1 text-muted">Los que cayeron salen solos cuando haya log.</p>
       )}
       <div className="mt-3">
         <BossGrid
@@ -294,7 +298,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   const { players, me, refresh } = data
   const sheets = useContext(SheetsContext)
   const roster = getRoster(raid, players)
-  const over = isOver(raid.starts_at)
+  const over = isOver(raid.starts_at) || wasDone(raid)
   const [guestName, setGuestName] = useState('')
   const [guestRole, setGuestRole] = useState<Role>('dps')
   const [guestClass, setGuestClass] = useState<WowClass | ''>('')
@@ -367,6 +371,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                       name={member.name}
                       wowClass={member.wowClass}
                       characterId={member.characterId}
+                      isGuest={member.guestId !== undefined}
                     />
                     {member.guestId && <span className="text-muted">(invitado)</span>}
                     {!member.guestId && !member.playerId && (
@@ -426,6 +431,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                       name={member.name}
                       wowClass={member.wowClass}
                       characterId={member.characterId}
+                      isGuest={member.guestId !== undefined}
                     />
                   ))}
                 </p>
