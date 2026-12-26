@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatWhen } from '../lib/dates'
@@ -41,7 +41,8 @@ export default function Evolution({ characterId, color, data }: Props) {
   return (
     <section ref={section} id="evolucion" className="scroll-mt-6 rounded bg-panel p-5 sm:p-6">
       <h2 className="font-display text-3xl leading-none font-semibold">Evolución</h2>
-      <p className="mt-2 text-soft">Con el grupo, y siempre comparado consigo mismo.</p>
+      <p className="mt-2 text-soft">Siempre comparado consigo mismo.{entries.some((entry) => entry.raid_id === null) &&
+          ' Los puntos huecos son raids con otra gente.'}</p>
       <div className="mt-5 grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
         {data.meta.instances.map((instance) => {
           const bosses = instance.bosses
@@ -117,15 +118,21 @@ function Boss({ entries, color, timezone }: BossProps) {
           />
         </svg>
         {points.map(({ entry, x, y }) => (
-          <Link
-            key={entry.raid_id}
-            to={`/raid/${entry.raid_id}`}
+          <Night
+            key={entry.starts_at}
+            entry={entry}
             className="group absolute flex size-6 -translate-1/2 items-center justify-center"
             style={{ left: `${x}%`, top: `${y}%` }}
           >
             <span
-              className={`rounded-full transition-transform group-hover:scale-140 ${entry === last ? 'size-3' : 'size-2'}`}
-              style={{ backgroundColor: color }}
+              className={`rounded-full transition-transform group-hover:scale-140 ${
+                entry === last ? 'size-3' : entry.raid_id === null ? 'size-2.5' : 'size-2'
+              }`}
+              style={
+                entry.raid_id === null
+                  ? { border: `2px solid ${color}`, backgroundColor: 'var(--color-panel)' }
+                  : { backgroundColor: color }
+              }
             />
             <span
               className={`${tooltipBox} bottom-full mb-1 w-max text-center leading-tight not-group-hover:not-group-focus-visible:sr-only ${
@@ -141,8 +148,11 @@ function Boss({ entries, color, timezone }: BossProps) {
               <span className="block text-sm text-muted first-letter:uppercase">
                 {formatWhen(entry.starts_at, timezone)}
               </span>
+              {entry.raid_id === null && (
+                <span className="block text-sm text-muted">Con otra gente</span>
+              )}
             </span>
-          </Link>
+          </Night>
         ))}
       </span>
       <span className="text-right leading-tight tabular-nums">
@@ -162,4 +172,17 @@ function Boss({ entries, color, timezone }: BossProps) {
       </span>
     </li>
   )
+}
+
+type NightProps = {
+  entry: CharacterPerformance
+  className: string
+  style: CSSProperties
+  children: ReactNode
+}
+
+/** A night with us opens its raid, and one with other people, its log. */
+function Night({ entry, ...props }: NightProps) {
+  if (entry.raid_id !== null) return <Link to={`/raid/${entry.raid_id}`} {...props} />
+  return <a href={entry.url ?? undefined} target="_blank" rel="noreferrer" {...props} />
 }

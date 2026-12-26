@@ -66,7 +66,7 @@ query ($name: String!, $ruleset: String!) {
       recentReports(limit: 20) {
         data {
           code startTime
-          fights(killType: Kills) { encounterID endTime friendlyPlayers }
+          fights(killType: Kills) { id encounterID endTime friendlyPlayers }
           masterData { actors(type: "Player") { id name } }
         }
       }
@@ -102,6 +102,7 @@ class LogFight:
 
 @dataclass(frozen=True)
 class SeenKill:
+    fight_id: int
     encounter_id: int
     killed_at: datetime
     report: str
@@ -224,6 +225,7 @@ def parse_kills(body: dict, name: str) -> list[SeenKill]:
         ids = {a["id"] for a in actors if normalize_name(a["name"]) == normalize_name(name)}
         kills += [
             SeenKill(
+                fight_id=fight["id"],
                 encounter_id=fight["encounterID"],
                 killed_at=datetime.fromtimestamp(
                     (report["startTime"] + fight["endTime"]) / 1000, UTC

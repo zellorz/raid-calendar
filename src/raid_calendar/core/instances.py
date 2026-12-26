@@ -70,3 +70,10 @@ INSTANCES: dict[Instance, InstanceInfo] = {
         encounters={251084: "Onyxia", 301084: "Onyxia"},
     ),
 }
+
+# Number of a boss in Warcraft Logs -> which one it is
+ENCOUNTERS: dict[int, tuple[Instance, str]] = {
+    encounter_id: (instance, boss)
+    for instance, info in INSTANCES.items()
+    for encounter_id, boss in info.encounters.items()
+}

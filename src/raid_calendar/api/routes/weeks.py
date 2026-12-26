@@ -24,9 +24,10 @@ from raid_calendar.schemas.raid import (
 )
 from raid_calendar.services import blizzard, kills, raid_helper
 from raid_calendar.services.bosses import read_boss
+from raid_calendar.services.outside import get_outside
 from raid_calendar.services.progress import get_character_raids, get_progress
 from raid_calendar.services.saves import get_saves
-from raid_calendar.services.warcraft_logs import is_configured
+from raid_calendar.services.warcraft_logs import fight_url, is_configured
 
 router = APIRouter(tags=["weeks"])
 
@@ -77,7 +78,7 @@ def read_character_raids(character_id: int, db: DbSession) -> CharacterRaids:
 
 @router.get("/characters/{character_id}/performances")
 def read_character_performances(character_id: int, db: DbSession) -> list[PerformanceRead]:
-    """What it did in every boss of our raids, from the oldest one."""
+    """What it did in every boss, with us and with other people, from the oldest one."""
     get_character(db, character_id)
     rows = db.execute(
         select(Performance, Raid.instance, Raid.starts_at)
@@ -85,7 +86,7 @@ def read_character_performances(character_id: int, db: DbSession) -> list[Perfor
         .where(Performance.character_id == character_id)
         .order_by(Raid.starts_at, Raid.id)
     )
-    return [
+    found = [
         PerformanceRead(
             **PerformanceItem.model_validate(performance).model_dump(),
             raid_id=performance.raid_id,
@@ -94,6 +95,17 @@ def read_character_performances(character_id: int, db: DbSession) -> list[Perfor
         )
         for performance, instance, starts_at in rows
     ]
+    found += [
+        PerformanceRead(
+            **PerformanceItem.model_validate(kill).model_dump(),
+            raid_id=None,
+            url=fight_url(kill.report, kill.fight_id),
+            instance=kill.instance,
+            starts_at=kill.killed_at,
+        )
+        for kill in get_outside(db, character_id)
+    ]
+    return sorted(found, key=lambda entry: entry.starts_at)
 
 
 @router.get("/bosses/{instance}/{boss}")

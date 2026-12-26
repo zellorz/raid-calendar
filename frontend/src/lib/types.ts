@@ -137,7 +137,8 @@ export type Performance = {
 }
 
 export type CharacterPerformance = Performance & {
-  raid_id: number
+  raid_id: number | null // null in a raid with other people
+  url: string | null // and then, its log
   instance: InstanceSlug
   starts_at: string
 }

@@ -17,7 +17,7 @@ def report(code: str, start: datetime, *fights: tuple[int, list[int]]) -> dict:
         "code": code,
         "startTime": start.timestamp() * 1000,
         "fights": [
-            {"encounterID": encounter, "endTime": 60_000 * n, "friendlyPlayers": players}
+            {"id": n, "encounterID": encounter, "endTime": 60_000 * n, "friendlyPlayers": players}
             for n, (encounter, players) in enumerate(fights, 1)
         ],
         "masterData": {"actors": [{"id": 1, "name": "Tizona Vega"}, {"id": 2, "name": "Other"}]},

@@ -146,7 +146,8 @@ class PerformanceItem(BaseModel):
 
 
 class PerformanceRead(PerformanceItem):
-    raid_id: int
+    raid_id: int | None  # empty in a raid with other people
+    url: str | None = None  # and then, its log
     instance: Instance
     starts_at: datetime
 

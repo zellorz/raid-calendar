@@ -115,6 +115,14 @@ def save_deaths(raid: Raid, pulls: dict[str, dict[int, str]]) -> None:
     raid.deaths = deaths.total()
 
 
+def get_character_ids(db: Session) -> dict[str, int]:
+    """By name, to find them in the logs."""
+    ids = {}
+    for character in db.scalars(select(Character).order_by(Character.is_archived.desc())):
+        ids[normalize_name(character.name)] = character.id  # the active one wins
+    return ids
+
+
 def read_raid(db: Session, raid: Raid) -> None:
     kills = defaultdict(dict)  # report -> number of the fight -> boss
     pulls = defaultdict(dict)  # the same, with the wipes
@@ -125,10 +133,7 @@ def read_raid(db: Session, raid: Raid) -> None:
         if pull.is_kill:
             kills[pull.report][pull.fight_id] = pull.boss
 
-    characters = {}
-    for character in db.scalars(select(Character).order_by(Character.is_archived.desc())):
-        characters[normalize_name(character.name)] = character.id  # the active one wins
-
+    characters = get_character_ids(db)
     found: dict[tuple[str, int], Performance] = {}
     logs = {log.boss: log for log in raid.boss_logs}
     for report, bosses in kills.items():
