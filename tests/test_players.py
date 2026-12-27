@@ -53,3 +53,12 @@ def test_edit_character(client, make_player):
     body = {"name": "Nuevo", "wow_class": "priest", "role": "healer"}
     response = client.put(f"/api/characters/{character['id']}", json=body)
     assert response.json()["role"] == "healer"
+
+
+def test_choosing_the_main(client, make_player):
+    player, first = make_player("Pau")
+    body = {"name": "Otro Mago", "wow_class": "mage", "role": "dps"}
+    second = client.post(f"/api/players/{player['id']}/characters", json=body).json()
+    for chosen in (first, second):
+        found = client.put(f"/api/characters/{chosen['id']}/main").json()["characters"]
+        assert [c["id"] for c in found if c["is_main"]] == [chosen["id"]]

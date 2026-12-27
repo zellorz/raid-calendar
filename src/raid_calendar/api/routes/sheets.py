@@ -47,7 +47,9 @@ def list_sheets(db: DbSession, background: BackgroundTasks) -> list[SheetSummary
         SheetSummary(
             character_id=sheet.character_id,
             level=data.level,
+            race=data.race,
             spec=sheets.main_spec(data),
+            specs=sheets.get_specs(data),
             item_level=data.item_level,
             avatar_id=sheet.avatar_id,
             portrait=sheet.portrait,

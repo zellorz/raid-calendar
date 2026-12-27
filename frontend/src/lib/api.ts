@@ -185,6 +185,7 @@ export const api = {
     request<Character>('POST', `/players/${playerId}/characters`, data),
   updateCharacter: (id: number, data: CharacterInput) =>
     request<Character>('PUT', `/characters/${id}`, data),
+  chooseMain: (id: number) => request<Player>('PUT', `/characters/${id}/main`),
   archiveCharacter: (id: number) => request<void>('DELETE', `/characters/${id}`),
 
   getSheets: () => request<SheetSummary[]>('GET', '/sheets'),

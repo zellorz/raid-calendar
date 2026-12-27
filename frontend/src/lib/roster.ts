@@ -51,13 +51,23 @@ export const INSTANCE_BORDER: Record<InstanceSlug, string> = {
   onyxias_lair: 'border-onyxia',
 }
 
-const MAX_LEVEL = 60
+export const MAX_LEVEL = 60
 
 export const activeCharacters = (player: Player) => player.characters.filter((c) => !c.is_archived)
 
 /** The ones to bring to a raid: level 60. Without a sheet we don't know the level, so they count. */
 export const raidCharacters = (player: Player, sheets: Map<number, SheetSummary>) =>
   activeCharacters(player).filter((c) => (sheets.get(c.id)?.level ?? MAX_LEVEL) >= MAX_LEVEL)
+
+/** The one that this person has chosen or, until then, the first one of level 60. */
+export function mainOf(player: Player, sheets: Map<number, SheetSummary>): Character | undefined {
+  const characters = activeCharacters(player)
+  return (
+    characters.find((c) => c.is_main) ??
+    characters.find((c) => (sheets.get(c.id)?.level ?? 0) >= MAX_LEVEL) ??
+    characters[0]
+  )
+}
 
 export function allCharacters(players: Player[]): Map<number, Character> {
   return new Map(players.flatMap((player) => player.characters.map((c) => [c.id, c])))

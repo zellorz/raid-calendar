@@ -77,10 +77,19 @@ class SheetRead(BaseModel):
     error: str | None
 
 
+class SpecRead(BaseModel):
+    """One of the two builds of the dual spec, by the tree with most points."""
+
+    name: str
+    is_active: bool
+
+
 class SheetSummary(BaseModel):
     character_id: int
     level: int
+    race: str
     spec: str | None
+    specs: list[SpecRead]
     item_level: float | None
     avatar_id: str | None  # only the head
     portrait: PictureRead | None

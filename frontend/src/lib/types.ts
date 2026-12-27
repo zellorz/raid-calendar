@@ -40,6 +40,7 @@ export type Character = Required<CharacterInput> & {
   id: number
   player_id: number
   is_archived: boolean
+  is_main: boolean // chosen by hand. See mainOf()
 }
 
 export type Player = {
@@ -335,7 +336,9 @@ export type Sheet = {
 export type SheetSummary = {
   character_id: number
   level: number
+  race: string
   spec: string | null
+  specs: { name: string; is_active: boolean }[] // two with the dual spec
   item_level: number | null
   avatar_id: string | null
   portrait: Picture | null

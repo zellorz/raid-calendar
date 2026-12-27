@@ -68,6 +68,7 @@ def choose(
             character.id not in busy,
             is_active(character.wow_class, place, talents_of(db, character)),
             count_kills(db, character, place),
+            character.is_main,
             character.role == SPOT_ROLE[place],
             -character.id,
         )

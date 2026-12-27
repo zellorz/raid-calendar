@@ -35,7 +35,8 @@ export default function OptionBoard({ data, onOpen }: { data: AppData; onOpen: (
       data={data}
       label="Fechas propuestas"
       hasSpecialDays
-      header={<h2 className="font-display text-3xl leading-none font-semibold">Propuestas</h2>}
+      fadesPast
+      header={<h2 className="font-display text-3xl leading-none font-semibold">Semana</h2>}
     >
       {(isOn, day) =>
         proposed

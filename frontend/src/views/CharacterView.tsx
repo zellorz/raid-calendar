@@ -222,31 +222,55 @@ function Summary({ data, portrait, wowClass }: SummaryProps) {
   )
 }
 
+// How each race stands in the pictures of Blizzard: how much it turns, in degrees and all to the same
+// side, and how far to the left of the body the name goes to be between it and the head, in pixels
+const POSES: Record<string, { turn: number; toHead: number }> = {
+  Undead: { turn: 32, toHead: 18 },
+  Tauren: { turn: 26, toHead: 18 },
+}
+const ANY_POSE = { turn: 26, toHead: 6 }
+// The turn makes one half of the name wider than the other
+const TURN_SHIFT = 8
+
 /** The character with its name over the head, as others see it in the game. */
 function Figure({ data, portrait, wowClass }: SummaryProps) {
+  const { turn, toHead } = POSES[data.race] ?? ANY_POSE
+  const name = (
+    <div
+      className="w-max max-w-80 shrink-0 text-center font-semibold [text-shadow:-1px_-1px_0_#000,1px_-1px_0_#000,-1px_1px_0_#000,1px_1px_0_#000,0_0_4px_#000]"
+      style={{
+        color: CLASSES[wowClass].color,
+        transform: portrait
+          ? `translateX(-${TURN_SHIFT}px) perspective(520px) rotateY(-${turn}deg)`
+          : undefined,
+      }}
+    >
+      <h1 className="text-2xl leading-tight text-balance sm:text-3xl">{data.title ?? data.name}</h1>
+      {data.guild && <p className="text-lg leading-tight">&lt;{data.guild}&gt;</p>}
+    </div>
+  )
   return (
-    <div className="flex min-w-0 flex-col items-center gap-3 max-sm:order-first max-sm:col-span-3">
-      <div
-        className="max-w-72 text-center"
-        // A long weapon moves the body away from the middle of the picture, and the name follows it
-        style={portrait ? { translate: `${(portrait.center - 0.5) * 50}%` } : undefined}
-      >
-        <h1
-          className="text-2xl leading-tight font-semibold text-balance"
-          style={{ color: CLASSES[wowClass].color }}
-        >
-          {data.title ?? data.name}
-        </h1>
-        {data.guild && <p className="text-soft">&lt;{data.guild}&gt;</p>}
-      </div>
-      {portrait && (
-        <img
-          src={pictureUrl(portrait.id)}
-          width={portrait.width}
-          height={portrait.height}
-          alt={`${data.name} con su equipo`}
-          className="h-auto max-h-84 w-auto max-w-full lg:max-h-116 xl:max-h-144"
-        />
+    <div className="flex min-w-0 flex-col items-center max-sm:order-first max-sm:col-span-3">
+      {portrait ? (
+        <div className="flex max-w-full flex-col gap-3">
+          {/* Without width, to be as wide as the picture. A long weapon moves the body away from the
+              middle of it, and the name follows the body */}
+          <div
+            className="flex w-0 justify-center"
+            style={{ marginLeft: `${(portrait.center - toHead / portrait.width) * 100}%` }}
+          >
+            {name}
+          </div>
+          <img
+            src={pictureUrl(portrait.id)}
+            width={portrait.width}
+            height={portrait.height}
+            alt={`${data.name} con su equipo`}
+            className="h-auto max-h-84 w-auto max-w-full lg:max-h-116 xl:max-h-144"
+          />
+        </div>
+      ) : (
+        name
       )}
     </div>
   )

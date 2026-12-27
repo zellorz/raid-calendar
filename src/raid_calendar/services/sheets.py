@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from raid_calendar.core.db import SessionLocal
 from raid_calendar.core.instances import Instance
 from raid_calendar.models import Character, CharacterSheet, GameItem
-from raid_calendar.schemas.sheet import SheetData
+from raid_calendar.schemas.sheet import SheetData, SpecRead
 from raid_calendar.services import blizzard
 from raid_calendar.services.blizzard import NOT_COUNTED, BlizzardError
 from raid_calendar.services.pictures import save_character
@@ -132,8 +132,17 @@ def add_item_details(db: Session, data: SheetData) -> None:
 
 def main_spec(data: SheetData) -> str | None:
     """The tree with most points in the talents being used."""
-    trees = [tree for build in data.builds if build.is_active for tree in build.trees]
-    return max(trees, key=lambda tree: tree.points).name if trees else None
+    return next((spec.name for spec in get_specs(data) if spec.is_active), None)
+
+
+def get_specs(data: SheetData) -> list[SpecRead]:
+    """One for each build that has some talent: with the dual spec, there are two."""
+    specs = []
+    for build in data.builds:
+        tree = max(build.trees, key=lambda tree: tree.points, default=None)
+        if tree is not None and tree.points > 0:
+            specs.append(SpecRead(name=tree.name, is_active=build.is_active))
+    return specs
 
 
 def refresh_old_sheets() -> None:

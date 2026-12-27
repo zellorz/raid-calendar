@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { api } from '../lib/api'
-import { CLASSES, ROLE_LABEL, activeCharacters } from '../lib/roster'
+import { CLASSES, ROLE_LABEL, activeCharacters, mainOf } from '../lib/roster'
+import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Player } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import CharacterFace from './CharacterFace'
@@ -54,6 +55,7 @@ export function CharacterList({ player, refresh }: Props) {
   const [open, setOpen] = useState<number | 'new' | null>(null)
   const { busy, error, run } = useAction()
   const characters = activeCharacters(player)
+  const main = mainOf(player, useContext(SheetsContext).byId)
 
   function remove(character: Character) {
     if (!window.confirm(`¿Quitar a ${character.name}? Las raids que ya hizo se conservan.`)) return
@@ -91,9 +93,25 @@ export function CharacterList({ player, refresh }: Props) {
                 />
                 <p className="text-muted">
                   {CLASSES[character.wow_class].label}, {ROLE_LABEL[character.role]}
+                  {characters.length > 1 && character === main && (
+                    <span className="text-accent">, main</span>
+                  )}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {character !== main && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await api.chooseMain(character.id)
+                        await refresh()
+                      })
+                    }
+                  >
+                    Hacer main
+                  </Button>
+                )}
                 <Button onClick={() => setOpen(character.id)}>Editar</Button>
                 <Button variant="danger" disabled={busy} onClick={() => remove(character)}>
                   Quitar

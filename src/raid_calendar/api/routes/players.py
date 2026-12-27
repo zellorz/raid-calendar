@@ -164,6 +164,16 @@ def update_character(character_id: int, data: CharacterWrite, db: DbSession) -> 
     return CharacterRead.model_validate(character)
 
 
+@router.put("/characters/{character_id}/main")
+def choose_main(character_id: int, db: DbSession) -> PlayerRead:
+    """The rest of the characters of that person are alts."""
+    player = get_character(db, character_id).player
+    for character in player.characters:
+        character.is_main = character.id == character_id
+    db.commit()
+    return PlayerRead.model_validate(player)
+
+
 @router.delete("/characters/{character_id}", status_code=status.HTTP_204_NO_CONTENT)
 def archive_character(character_id: int, db: DbSession) -> None:
     get_character(db, character_id).is_archived = True

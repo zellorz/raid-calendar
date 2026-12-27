@@ -224,6 +224,12 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Al hacerse la raid** (`services/proposals.py`) lo propuesto se guarda aparte, en `raids.proposal`. Es la misma fila, para que su canal y sus enlaces sigan valiendo. Si se borra la raid hecha, la propuesta vuelve como estaba.
 - **Sin log**, la propuesta queda apagada un día y luego deja de salir.
 
+## Personajes
+
+- **Roster:** los mains de nivel 60, con el modelo entero. Los demás van debajo, solo con la cara y el nivel. Subir a 60 con tu main te da la carta grande.
+- **Main** (`characters.is_main`): solo se guarda si alguien lo elige. Si no, es su primer personaje de nivel 60 (`mainOf` en `lib/roster.ts`). También desempata al elegir personaje para una propuesta.
+- **Specs:** de cada build, el árbol con más puntos. Con dual spec salen dos y la que está en uso brilla, sin más importancia: mucha gente tiene una para farmear.
+
 ## Foto de grupo
 
 - **Imágenes propias** (tabla `pictures`): Blizzard usa siempre la misma dirección y cambia la imagen de dentro. Se recortan con Pillow, se guardan en WebP (unos 20-40 KB) y su ID es el *hash* del contenido, así que la misma ropa en diez raids ocupa lo de una. `GET /api/pictures/{id}` va sin invitación: una etiqueta `<img>` no puede mandar cabeceras.

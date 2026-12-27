@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, false, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from raid_calendar.core.db import Base
@@ -39,6 +39,8 @@ class Character(Base):
     role: Mapped[Role] = mapped_column(enum_column(Role))
     # Archived instead of deleted, so past raids keep who was there
     is_archived: Mapped[bool] = mapped_column(default=False)
+    # Only if the person has chosen it. If not, it is the first one of level 60
+    is_main: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Last time we looked for its kills in Warcraft Logs
     logs_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # And for its numbers in all of them

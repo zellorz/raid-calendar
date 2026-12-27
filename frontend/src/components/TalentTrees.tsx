@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { iconUrl } from '../lib/api'
+import { TREE_ICONS } from '../lib/treeIcons'
 import type { SheetData, TalentTree } from '../lib/types'
 import { tooltipBox, useTooltip } from '../lib/useTooltip'
 
@@ -90,37 +91,6 @@ export default function TalentTrees({ data }: { data: SheetData }) {
       )}
     </>
   )
-}
-
-// The icon that the game gives to each tree
-const TREE_ICONS: Record<string, string> = {
-  'druid Balance': 'spell_nature_starfall',
-  'druid Feral Combat': 'ability_racial_bearform',
-  'druid Restoration': 'spell_nature_healingtouch',
-  'hunter Beast Mastery': 'ability_hunter_beasttaming',
-  'hunter Marksmanship': 'ability_marksmanship',
-  'hunter Survival': 'ability_hunter_swiftstrike',
-  'mage Arcane': 'spell_holy_magicalsentry',
-  'mage Fire': 'spell_fire_firebolt02',
-  'mage Frost': 'spell_frost_frostbolt02',
-  'paladin Holy': 'spell_holy_holybolt',
-  'paladin Protection': 'spell_holy_devotionaura',
-  'paladin Retribution': 'spell_holy_auraoflight',
-  'priest Discipline': 'spell_holy_wordfortitude',
-  'priest Holy': 'spell_holy_holybolt',
-  'priest Shadow': 'spell_shadow_shadowwordpain',
-  'rogue Assassination': 'ability_rogue_eviscerate',
-  'rogue Combat': 'ability_backstab',
-  'rogue Subtlety': 'ability_stealth',
-  'shaman Elemental': 'spell_nature_lightning',
-  'shaman Enhancement': 'spell_nature_lightningshield',
-  'shaman Restoration': 'spell_nature_magicimmunity',
-  'warlock Affliction': 'spell_shadow_deathcoil',
-  'warlock Demonology': 'spell_shadow_metamorphosis',
-  'warlock Destruction': 'spell_shadow_rainoffire',
-  'warrior Arms': 'ability_rogue_eviscerate',
-  'warrior Fury': 'ability_warrior_innerrage',
-  'warrior Protection': 'ability_warrior_defensivestance',
 }
 
 const CELL = 56 // px

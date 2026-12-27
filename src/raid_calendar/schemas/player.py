@@ -23,6 +23,7 @@ class CharacterRead(BaseModel):
     role: Role
     player_id: int
     is_archived: bool
+    is_main: bool
 
 
 class PlayerWrite(BaseModel):
