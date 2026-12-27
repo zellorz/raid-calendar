@@ -1,4 +1,9 @@
-"""What the group and each character have killed so far."""
+"""What the group and each character have killed so far.
+
+A raid is ours with only a few of us in it (see MIN_PEOPLE in outings.py), and the website shows it
+as such. Here the rule is stricter on purpose: at least half of the people in it have to be of the
+group. If not, three of us in a full pug would be progress of the group.
+"""
 
 from datetime import UTC, datetime
 
@@ -6,11 +11,30 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.models import BossKill, BossLog, CharacterKill, Raid, Signup, SignupStatus
+from raid_calendar.models import (
+    BossKill,
+    BossLog,
+    CharacterKill,
+    Guest,
+    Raid,
+    Signup,
+    SignupStatus,
+)
 from raid_calendar.schemas.raid import BossProgress, CharacterRaids, InstanceProgress
 from raid_calendar.services.raid_photo import OVER_AFTER
 
 SINGLE_BOSS = [instance for instance, info in INSTANCES.items() if len(info.bosses) == 1]
+
+
+# Half of the people or more are of the group. It is not stored, so it follows any correction of who
+# came
+COUNTS = (
+    select(func.count())
+    .where(Signup.raid_id == Raid.id, Signup.status == SignupStatus.YES)
+    .correlate(Raid)
+    .scalar_subquery()
+    >= select(func.count()).where(Guest.raid_id == Raid.id).correlate(Raid).scalar_subquery()
+)
 
 
 def get_progress(db: Session) -> list[InstanceProgress]:
@@ -19,6 +43,7 @@ def get_progress(db: Session) -> list[InstanceProgress]:
         .join(BossKill, BossKill.raid_id == Raid.id)
         # Outer join: most kills have no log, and they count anyway
         .outerjoin(BossLog, (BossLog.raid_id == Raid.id) & (BossLog.boss == BossKill.boss))
+        .where(COUNTS)
         .order_by(Raid.starts_at)
     )
     progress = {
@@ -43,11 +68,15 @@ def get_progress(db: Session) -> list[InstanceProgress]:
         if seconds is not None:
             entry.best_seconds = min(seconds, entry.best_seconds or seconds)
     # A single boss is not something to progress in: everyone does it on their own
-    elsewhere = db.execute(
-        select(CharacterKill.instance, CharacterKill.boss)
-        .where(CharacterKill.instance.in_(SINGLE_BOSS))
-        .distinct()
+    alone = select(CharacterKill.instance, CharacterKill.boss).where(
+        CharacterKill.instance.in_(SINGLE_BOSS)
     )
+    with_others = (
+        select(Raid.instance, BossKill.boss)
+        .join(BossKill, BossKill.raid_id == Raid.id)
+        .where(Raid.instance.in_(SINGLE_BOSS), ~COUNTS)
+    )
+    elsewhere = db.execute(alone.union(with_others))
     for instance, boss in elsewhere:
         if entry := progress.get((instance, boss)):
             entry.by_ourselves = entry.kills == 0
@@ -68,6 +97,7 @@ def get_records(db: Session, raid: Raid) -> dict[str, int]:
             Raid.instance == raid.instance,
             Raid.starts_at < raid.starts_at,
             BossLog.kill_seconds.is_not(None),
+            COUNTS,
         )
         .group_by(BossLog.boss)
     )
@@ -75,8 +105,8 @@ def get_records(db: Session, raid: Raid) -> dict[str, int]:
 
 
 def get_character_raids(db: Session, character_id: int) -> CharacterRaids:
-    raids = db.scalars(
-        select(Raid.id)
+    raids = db.execute(
+        select(Raid.id, COUNTS)
         .join(Signup, Signup.raid_id == Raid.id)
         .where(
             Signup.character_id == character_id,
@@ -86,7 +116,10 @@ def get_character_raids(db: Session, character_id: int) -> CharacterRaids:
             Raid.log_url.is_not(None) | Raid.kills.any(),
         )
     ).all()
-    with_us = select(BossKill.boss).where(BossKill.raid_id.in_(raids))
+    with_us = select(BossKill.boss).where(BossKill.raid_id.in_([raid_id for raid_id, _ in raids]))
     elsewhere = select(CharacterKill.boss).where(CharacterKill.character_id == character_id)
     # A union doesn't repeat: each boss counts once
-    return CharacterRaids(raids=len(raids), bosses=len(db.scalars(with_us.union(elsewhere)).all()))
+    return CharacterRaids(
+        raids=sum(counts for _, counts in raids),
+        bosses=len(db.scalars(with_us.union(elsewhere)).all()),
+    )

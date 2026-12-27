@@ -93,6 +93,36 @@ def test_with_two_it_only_shows_in_the_timeline(client, record, group):
     assert outing["reports"] == ["aaaaaaaa1"]
 
 
+def test_one_with_other_people_is_followed_too(client, db, record, group, at, monkeypatch):
+    record("aaaaaaaa1", BOSSES[:2], ours=1)
+    row = db.get(SeenLog, ("aaaaaaaa1", "barrow_deeps"))
+    first = outings.from_data(row.data)
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        begin = NIGHT + timedelta(minutes=20)
+        kill = first[0]
+        new = LogFight(
+            9, BARROW[BOSSES[2]], begin, begin + timedelta(minutes=5), True, 0, kill.players
+        )
+        return [*first, new]
+
+    monkeypatch.setattr(outings, "fetch_fights", fetch)
+    outings.refresh_live(db)
+    week = client.get(WEEK).json()
+    (outing,) = week["outings"]
+    assert (outing["is_live"], len(outing["bosses"]), outing["raid_id"]) == (True, 3, None)
+    # And the save of who is there
+    (save,) = [s for s in week["saves"] if s["character_id"] == group[0][1]["id"]]
+    assert save["bosses"] == 3
+
+    at(25 + 60)  # an hour without pulls
+    outings.refresh_live(db)
+    assert len(asked) == 1
+    assert client.get(WEEK).json()["outings"][0]["is_live"] is False
+
+
 def test_it_takes_the_date_of_that_night(client, record, group, make_raid):
     tonight, tomorrow = make_raid("2026-12-24T21:30"), make_raid("2026-12-25T21:30")
     morning = make_raid("2026-12-24T11:00")

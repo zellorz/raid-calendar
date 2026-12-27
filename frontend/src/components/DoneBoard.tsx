@@ -130,12 +130,17 @@ function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
     <OutingPopup
       outing={outing}
       data={data}
-      label={`${instance.name}, ${dead}/${total} bosses, con ${ours.map((character) => character.name).join(' y ')}`}
-      className="group relative isolate flex w-full items-center justify-between overflow-hidden rounded-sm p-1 leading-tight max-md:flex-col md:h-9 md:px-1.5"
+      label={`${instance.name}${outing.is_live ? ', en curso' : ''}, ${dead}/${total} bosses, con ${ours.map((character) => character.name).join(' y ')}`}
+      className={`group relative isolate flex w-full items-center justify-between overflow-hidden rounded-sm p-1 leading-tight max-md:flex-col md:px-1.5 ${
+        outing.is_live ? 'outline-2 outline-accent md:h-13' : 'md:h-9'
+      }`}
     >
       <Backdrop instance={outing.instance} />
-      <span className={`font-semibold max-md:text-xs ${INSTANCE_TEXT[outing.instance]}`}>
-        {instance.short_name}
+      <span className="md:text-left">
+        <span className={`block font-semibold max-md:text-xs ${INSTANCE_TEXT[outing.instance]}`}>
+          {instance.short_name}
+        </span>
+        {outing.is_live && <span className="text-sm text-accent max-md:sr-only">En curso</span>}
       </span>
       <span className="flex items-center gap-2">
         <span className="flex items-center gap-1 font-display text-lg leading-none font-semibold">

@@ -35,6 +35,7 @@ from raid_calendar.services.log_import import (
     save_pulls,
 )
 from raid_calendar.services.proposals import keep_proposal
+from raid_calendar.services.saves import add_kill
 from raid_calendar.services.warcraft_logs import (
     LogError,
     LogFight,
@@ -47,8 +48,11 @@ from raid_calendar.services.warcraft_logs import (
 
 logger = logging.getLogger("uvicorn.error")
 
-MIN_PEOPLE = 3  # of the group, in the same raid, to be a raid of the group
+# Of the group, in the same raid, to be a raid of the group. To count as progress it takes more, on
+# purpose: see progress.py
+MIN_PEOPLE = 3
 RECENT = timedelta(days=7)  # older ones only show in the timeline
+DAY = timedelta(days=1)
 QUIET = timedelta(hours=1)  # without pulls, the raid is over
 NIGHT = timedelta(hours=6)  # a longer rest inside a log is another raid
 
@@ -98,6 +102,12 @@ class Outing:
     @property
     def dead(self) -> set[str]:
         return {pull.boss for pull in self.pulls if pull.is_kill}
+
+    @property
+    def is_live(self) -> bool:
+        """They may still be there: something is alive and they have not stopped for long."""
+        is_done = self.dead >= set(INSTANCES[self.instance].bosses)
+        return not is_done and weeks.utc_now() - self.ends_at < QUIET
 
     @property
     def is_ours(self) -> bool:
@@ -166,13 +176,30 @@ def save_log(db: Session, report: str, fights: list[LogFight]) -> None:
 
 
 def refresh_live(db: Session) -> None:
-    """The logs of the raids that are going on now, to not wait until each character's turn."""
-    live = select(BossPull.report).join(Raid).where(Raid.is_live).distinct()
-    for report in db.scalars(live).all():
+    """The logs of the raids that are going on now, of the group or not, to not wait until each
+    character's turn."""
+    ours = select(BossPull.report).join(Raid).where(Raid.is_live).distinct()
+    reports = set(db.scalars(ours)) | {r for o in find_live(db) for r in o.reports}
+    for report in sorted(reports):
         try:
             save_log(db, report, fetch_fights(report_url(report)))
         except LogError as error:
             logger.warning("Could not follow the log %s: %s", report, error)
+    # The saves of who is there grow at the same time
+    for outing in find_live(db):
+        for pull in outing.pulls:
+            here = {normalize_name(player.name) for player in pull.fight.players}
+            for name, character in outing.ours.items():
+                if pull.is_kill and name in here:
+                    add_kill(
+                        db, character.id, outing.instance, pull.boss, pull.ended_at, pull.report
+                    )
+    db.commit()
+
+
+def find_live(db: Session) -> list[Outing]:
+    now = weeks.utc_now()
+    return [outing for outing in find_outings(db, now - DAY, now + QUIET) if outing.is_live]
 
 
 # --- From logs to outings
@@ -500,6 +527,7 @@ class TimelineEntry:
     character_ids: list[int]
     reports: list[str]
     raid_id: int | None
+    is_live: bool
 
 
 def get_timeline(
@@ -529,6 +557,7 @@ def get_timeline(
                 character_ids=[character.id for character in outing.ours.values()],
                 reports=outing.reports,
                 raid_id=raid.id if raid else None,
+                is_live=raid.is_live if raid else outing.is_live,
             )
         )
     for raid in done.values():
@@ -545,6 +574,7 @@ def get_timeline(
                 character_ids=[n for n in came if n is not None],
                 reports=list(dict.fromkeys(pull.report for pull in raid.pulls)),
                 raid_id=raid.id,
+                is_live=raid.is_live,
             )
         )
     return sorted(entries, key=lambda entry: entry.starts_at)

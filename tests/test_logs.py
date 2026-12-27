@@ -454,3 +454,27 @@ def test_a_single_boss_killed_on_our_own(client, db, make_player):
     assert progress["onyxias_lair"][0]["kills"] == 0
     # The big ones are only for the group
     assert not any(boss["by_ourselves"] for boss in progress["barrow_deeps"])
+
+
+@pytest.mark.parametrize(("guests", "counts"), [(2, True), (3, False)])
+def test_progress_needs_half_of_the_raid(client, admin, make_player, make_raid, guests, counts):
+    client.headers.update(admin)  # weeks that have passed
+    people = [make_player(name) for name in ("Pau", "Laia")]
+    for instance, boss in (("barrow_deeps", "Chillhowl"), ("onyxias_lair", "Onyxia")):
+        url = f"/api/raids/{make_raid('2026-12-10T21:30', instance)['id']}"
+        for player, character in people:
+            body = {"status": "yes", "character_id": character["id"]}
+            assert client.put(f"{url}/signups/{player['id']}", json=body).status_code == 200
+        for number in range(guests):
+            assert client.post(f"{url}/guests", json={"name": f"Guest {number}"}).is_success
+        assert client.put(f"{url}/kills", json={"bosses": [boss]}).status_code == 200
+
+    progress = {entry["instance"]: entry["bosses"] for entry in client.get("/api/progress").json()}
+    chillhowl = next(b for b in progress["barrow_deeps"] if b["boss"] == "Chillhowl")
+    assert (chillhowl["kills"], chillhowl["by_ourselves"]) == (int(counts), False)
+    # The one of a single boss is done anyway
+    assert progress["onyxias_lair"][0]["by_ourselves"] is not counts
+    assert len(client.get("/api/bosses/barrow_deeps/Chillhowl").json()["raids"]) == int(counts)
+    # The bosses that a character has killed don't depend on who was there
+    found = client.get(f"/api/characters/{people[0][1]['id']}/raids").json()
+    assert found == {"raids": 2 if counts else 0, "bosses": 2}

@@ -13,6 +13,7 @@ from raid_calendar.core.instances import Instance
 from raid_calendar.models import GameItem, Raid
 from raid_calendar.schemas.raid import BossAward, BossItem, BossRaid, BossRead
 from raid_calendar.services import blizzard
+from raid_calendar.services.progress import COUNTS
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -24,18 +25,18 @@ LOOT: dict[str, dict] = json.loads(
 
 
 def read_boss(db: Session, instance: Instance, boss: str) -> BossRead:
-    raids = db.scalars(
-        select(Raid)
+    raids = db.execute(
+        select(Raid, COUNTS)
         .where(Raid.instance == instance)
         .order_by(Raid.starts_at.desc())
         .options(selectinload(Raid.kills), selectinload(Raid.boss_logs), selectinload(Raid.loot))
     ).all()
     history = []
     awards: dict[int, list[BossAward]] = defaultdict(list)
-    for raid in raids:
+    for raid, counts in raids:
         is_dead = any(kill.boss == boss for kill in raid.kills)
         log = next((log for log in raid.boss_logs if log.boss == boss), None)
-        if is_dead or log:
+        if counts and (is_dead or log):
             history.append(
                 BossRaid(
                     raid_id=raid.id,

@@ -48,6 +48,7 @@ export default function OutingPopup({ outing, data, label, children, className =
             <p className="mt-1.5 text-soft first-letter:uppercase">
               {formatWhen(outing.starts_at, meta.timezone)}
             </p>
+            {outing.is_live && <p className="text-accent">En curso</p>}
           </div>
           <LogButtons urls={outing.reports.map(reportUrl)} owners={data.week.log_owners} />
         </div>
@@ -61,7 +62,7 @@ export default function OutingPopup({ outing, data, label, children, className =
         </div>
         <p className="mt-2 text-soft">
           {outing.wipes !== null && (outing.wipes ? wipesText(outing.wipes) : 'Sin wipes')}
-          {outing.bosses.length > 0 && alive.length > 0 && `. Quedaron: ${alive.join(', ')}`}
+          {outing.bosses.length > 0 && alive.length > 0 && `. ${outing.is_live ? 'Quedan' : 'Quedaron'}: ${alive.join(', ')}`}
         </p>
         <ul className="mt-3 border-t border-line pt-3">
           {ours.map((character) => (

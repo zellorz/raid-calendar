@@ -291,6 +291,7 @@ class OutingRead(BaseModel):
     character_ids: list[int]
     reports: list[str]
     raid_id: int | None  # when it is a raid of the group
+    is_live: bool  # going on now, according to its log
 
 
 class OutingAdopt(BaseModel):

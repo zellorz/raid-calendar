@@ -198,8 +198,9 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 
 - **`seen_logs`:** cada log público donde sale uno de nuestros personajes, con todos sus pulls y quién estaba. De ahí sale todo lo demás, así que un personaje añadido hoy aparece también en lo que hizo antes.
 - **Outing** (`services/outings.py`): la misma gente en el mismo sitio esa noche. Dos logs con más de la mitad de la gente en común y a la misma hora son el mismo outing. Un log con varias noches se parte donde hay 6 horas sin pulls.
-- **Raid nuestra:** con 3 personas del grupo o más (`MIN_PEOPLE`). Ocupa la fecha propuesta de esa raid que esté entre 10 horas antes y 3 después del primer pull; si no hay, se crea. Las de hace más de 7 días solo salen en Saves.
+- **Raid nuestra:** con 3 personas del grupo o más (`MIN_PEOPLE`). Para el progreso hace falta más: ver «Progreso». Ocupa la fecha propuesta de esa raid que esté entre 10 horas antes y 3 después del primer pull; si no hay, se crea. Las de hace más de 7 días solo salen en Saves.
 - **En curso** (`is_live`): crece con el log y se cierra tras 1 hora sin pulls, al caer todos los bosses o con «Hemos acabado». Hasta entonces no se toca ninguna otra fecha. Si después hay más pulls, se suman.
+- **Las que hacen con otra gente** también salen en curso en Saves, con la misma hora sin pulls, y su log se lee cada 5 minutos (`find_live`).
 - **Quién vino:** mientras está en curso manda el log. Una vez cerrada no se quita a nadie, por si alguien lo corrigió a mano.
 - **3 para salir, 5 para decidir** (`MANY`): una raid que no se había propuesto y con menos de 5 de los nuestros sale en Raids hechas, pero no convierte las demás fechas en segundas partes ni las quita.
 - **Para ocupar una propuesta** tiene que ir al menos la mitad de quienes dijeron que sí. Si no, es otra cosa y sale aparte.
@@ -241,6 +242,8 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Progreso
 
 `services/progress.py` recorre todas las kills por fecha: la primera que aparece de cada boss es la primera kill. Usa un *outer join* con `boss_logs`, porque la mayoría de kills no tienen log y también cuentan.
+
+**Dos reglas distintas, a propósito.** Con 3 de los nuestros (`MIN_PEOPLE`) una raid sale en la web como nuestra. Para contar como progreso, al menos la mitad de la gente que fue tiene que estar en el sistema: 5 de 10, 10 de 20 (`COUNTS`). Así, tres personas nuevas que se hagan una raid entera con desconocidos no suman progreso de la guild. La regla mira a quién fue a cada raid, no el tamaño de la guild, y se usa en Progreso, en los récords, en la página de cada boss y en «Con el grupo» de las fichas. No se guarda: si se corrige quién vino, se vuelve a contar. Un invitado de una raid cerrada sigue siendo invitado aunque luego entre en la guild.
 
 Onyxia, que es un solo boss, cuenta también si alguien la mató con otra gente (`by_ourselves`). En las demás solo cuentan las raids del grupo.
 

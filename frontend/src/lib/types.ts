@@ -258,6 +258,7 @@ export type Outing = {
   character_ids: number[]
   reports: string[]
   raid_id: number | null // when it is a raid of the group
+  is_live: boolean // going on now, according to its log
 }
 
 /** A day with something to say about it, like Christmas. */
