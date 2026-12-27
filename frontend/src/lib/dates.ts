@@ -54,6 +54,16 @@ export function formatDuration(milliseconds: number): string {
   return `${minutes} min`
 }
 
+const relative = new Intl.RelativeTimeFormat('es-ES', { numeric: 'auto' })
+
+/** "dentro de 3 días", "mañana" or "hace 2 horas". */
+export function timeLeft(moment: string): string {
+  const hours = (Date.parse(moment) - Date.now()) / 3_600_000
+  if (Math.abs(hours) < 1) return relative.format(Math.round(hours * 60), 'minute')
+  if (Math.abs(hours) < 24) return relative.format(Math.round(hours), 'hour')
+  return relative.format(Math.round(hours / 24), 'day')
+}
+
 /** Length of a fight: 252 seconds are "4:12". */
 export const formatFight = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`

@@ -10,7 +10,15 @@ from raid_calendar.api.routes.raids import raid_to_read
 from raid_calendar.core.config import settings
 from raid_calendar.core.instances import INSTANCES, Instance
 from raid_calendar.core.weeks import RESET_WEEKDAY, WEEK, week_bounds, week_start_of
-from raid_calendar.models import ManualSave, Performance, Raid, RaidLook, SpecialDay
+from raid_calendar.models import (
+    LogOwner,
+    ManualSave,
+    Performance,
+    Raid,
+    RaidLook,
+    Signup,
+    SpecialDay,
+)
 from raid_calendar.schemas.raid import (
     BossRead,
     CharacterRaids,
@@ -143,7 +151,7 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
         .order_by(Raid.starts_at)
         # Load the related rows in one query per table instead of one per raid
         .options(
-            selectinload(Raid.signups),
+            selectinload(Raid.signups).joinedload(Signup.character),
             selectinload(Raid.guests),
             selectinload(Raid.kills),
             selectinload(Raid.loot),
@@ -154,15 +162,26 @@ def read_week(week: date, db: DbSession, background: BackgroundTasks) -> WeekRea
             selectinload(Raid.discord_signups),
         )
     ).all()
+    timeline = get_timeline(db, raids, start, end)
+    reports = {pull.report for raid in raids for pull in raid.pulls}
+    reports |= {report for outing in timeline for report in outing.reports}
     return WeekRead(
         week=week,
         starts_at=start,
         ends_at=end,
         is_current=start <= datetime.now(UTC) < end,
         raids=[raid_to_read(raid) for raid in raids],
-        outings=get_timeline(db, raids, start, end),
+        outings=timeline,
         saves=get_saves(db, week),
         previous_saves=get_saves(db, week - WEEK),
+        log_owners=dict(
+            db.execute(
+                select(LogOwner.report, LogOwner.name).where(
+                    LogOwner.name.is_not(None),
+                    LogOwner.report.in_(reports),
+                )
+            ).all()
+        ),
         special_days=db.scalars(
             select(SpecialDay)
             .where(SpecialDay.day >= week, SpecialDay.day < week + WEEK)

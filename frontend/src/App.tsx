@@ -4,7 +4,8 @@ import { Button, Link } from './components/ui'
 import { ApiError, api, useIsOutdated } from './lib/api'
 import type { AppData } from './lib/context'
 import { SheetsContext } from './lib/sheetsContext'
-import { navigate, useRoute, type Route } from './lib/router'
+import { isProposal } from './lib/roster'
+import { navigate, replaceAddress, useRoute, type Route } from './lib/router'
 import {
   getAdminMode,
   getInviteKey,
@@ -15,7 +16,7 @@ import {
   storeInviteKey,
   storePlayerId,
 } from './lib/storage'
-import type { Meta, Player, SheetSummary, Week } from './lib/types'
+import type { Meta, Player, Raid, SheetSummary, Week } from './lib/types'
 import AdminView from './views/AdminView'
 import BossView from './views/BossView'
 import CharacterView from './views/CharacterView'
@@ -48,6 +49,12 @@ async function load(route: Route): Promise<Loaded> {
     api.getSheets().catch(() => []), // only an extra: the rest works without them
   ])
   return { address: addressOf(route), meta, players, week: weekData, sheets }
+}
+
+/** A proposal has no page of its own: it opens over its week. The links in Discord come here. */
+function ToWeek({ raid }: { raid: Raid }) {
+  useEffect(() => replaceAddress(`/?semana=${raid.week}&raid=${raid.id}`), [raid.week, raid.id])
+  return <p className="text-muted">Cargando…</p>
 }
 
 export default function App() {
@@ -216,10 +223,15 @@ export default function App() {
         )}
         <main className="flex flex-col gap-7">
           {!appData && <p className="text-muted">Cargando…</p>}
-          {appData && route.view === 'week' && <WeekView data={appData} />}
+          {appData && route.view === 'week' && (
+            <WeekView key={route.raid} data={appData} openRaidId={route.raid} />
+          )}
           {appData && route.view === 'schedule' && <ScheduleView data={appData} />}
           {appData && route.view === 'saves' && <SavesView data={appData} />}
-          {appData && raid && <RaidView key={raid.id} raid={raid} data={appData} />}
+          {appData && raid && !isProposal(raid) && (
+            <RaidView key={raid.id} raid={raid} data={appData} />
+          )}
+          {appData && raid && isProposal(raid) && <ToWeek raid={raid} />}
           {appData && route.view === 'progress' && <ProgressView data={appData} />}
           {appData && route.view === 'guide' && <GuideView slug={route.slug} data={appData} />}
           {appData && route.view === 'boss' && (

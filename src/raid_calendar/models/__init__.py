@@ -1,4 +1,5 @@
-from raid_calendar.models.enums import Role, SignupStatus, WowClass
+from raid_calendar.models.enums import GOING, Role, SignupStatus, Spot, WowClass
+from raid_calendar.models.log_owner import LogOwner
 from raid_calendar.models.logged_kill import LoggedKill
 from raid_calendar.models.player import Character, Player
 from raid_calendar.models.raid import (
@@ -28,10 +29,12 @@ __all__ = [
     "CharacterKill",
     "CharacterSheet",
     "DiscordSignup",
+    "GOING",
     "GameItem",
     "Guest",
     "LootAward",
     "ManualSave",
+    "LogOwner",
     "LoggedKill",
     "Performance",
     "Picture",
@@ -44,5 +47,6 @@ __all__ = [
     "Signup",
     "SignupStatus",
     "SpecialDay",
+    "Spot",
     "WowClass",
 ]

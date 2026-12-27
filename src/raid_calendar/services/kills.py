@@ -6,19 +6,19 @@ from datetime import UTC, datetime, timedelta
 from math import ceil
 from threading import Lock
 
-from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from raid_calendar.core.db import SessionLocal
-from raid_calendar.core.instances import ENCOUNTERS, Instance
+from raid_calendar.core.instances import ENCOUNTERS
 from raid_calendar.core.weeks import WEEK, week_start_of
-from raid_calendar.models import BossPull, Character, CharacterKill, CharacterSheet, Raid
+from raid_calendar.models import BossPull, Character, CharacterSheet, LogOwner, Raid, SeenLog
 from raid_calendar.services import raid_helper
 from raid_calendar.services.history import fill_histories, is_resting, save_points
 from raid_calendar.services.log_import import match_log
 from raid_calendar.services.outings import refresh_live, save_log, update_raids
 from raid_calendar.services.performances import fill_performances
+from raid_calendar.services.saves import add_kill
 from raid_calendar.services.warcraft_logs import (
     DEFAULT_RULESET,
     REPORT_CODE,
@@ -26,6 +26,7 @@ from raid_calendar.services.warcraft_logs import (
     LogFight,
     fetch_fights,
     fetch_logs,
+    fetch_owners,
     is_configured,
     normalize_name,
     report_url,
@@ -39,30 +40,6 @@ LOOK_EVERY = timedelta(minutes=5)
 _refreshing = Lock()
 _next_look = datetime.min.replace(tzinfo=UTC)
 _asked_fights: dict[str, datetime] = {}  # when we looked for the fights of each report
-
-
-def add_kill(
-    db: Session,
-    character_id: int,
-    instance: Instance,
-    boss: str,
-    killed_at: datetime,
-    report: str | None = None,
-) -> None:
-    """Write down a kill. Finding it again changes nothing, except if now we have the log."""
-    query = insert(CharacterKill).values(
-        character_id=character_id,
-        week=week_start_of(killed_at),
-        instance=instance,
-        boss=boss,
-        report=report,
-    )
-    db.execute(
-        query.on_conflict_do_update(
-            index_elements=["character_id", "week", "instance", "boss"],
-            set_={"report": func.coalesce(CharacterKill.report, query.excluded.report)},
-        )
-    )
 
 
 def check_character(db: Session, character: Character) -> None:
@@ -105,6 +82,7 @@ def refresh_kills() -> None:
                 refresh_old(db)
                 refresh_live(db)
                 has_changes = update_raids(db)
+                fill_owners(db)
             fill_performances(db)
             fill_histories(db)
     except Exception:
@@ -113,6 +91,23 @@ def refresh_kills() -> None:
         _refreshing.release()
     if has_changes:  # the other dates of the week may be a second part now, or not needed
         raid_helper.refresh_all()
+
+
+def fill_owners(db: Session) -> None:
+    """Who recorded each log, once for each one. The newest go first."""
+    known = select(LogOwner.report)
+    in_raids = select(BossPull.report).where(BossPull.report.not_in(known)).distinct()
+    seen = (
+        select(SeenLog.report)
+        .where(SeenLog.report.not_in(known))
+        .order_by(SeenLog.last_at.desc())
+        .limit(20)
+    )
+    codes = dict.fromkeys([*db.scalars(in_raids), *db.scalars(seen)])
+    codes = [code for code in codes if code.isalnum()][:20]
+    if codes:
+        db.add_all(LogOwner(report=code, name=name) for code, name in fetch_owners(codes).items())
+        db.commit()
 
 
 def refresh_old(db: Session) -> None:

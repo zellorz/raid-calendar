@@ -201,15 +201,28 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 - **Raid nuestra:** con 3 personas del grupo o más (`MIN_PEOPLE`). Ocupa la fecha propuesta de esa raid que esté entre 10 horas antes y 3 después del primer pull; si no hay, se crea. Las de hace más de 7 días solo salen en Saves.
 - **En curso** (`is_live`): crece con el log y se cierra tras 1 hora sin pulls, al caer todos los bosses o con «Hemos acabado». Hasta entonces no se toca ninguna otra fecha. Si después hay más pulls, se suman.
 - **Quién vino:** mientras está en curso manda el log. Una vez cerrada no se quita a nadie, por si alguien lo corrigió a mano.
+- **3 para salir, 5 para decidir** (`MANY`): una raid que no se había propuesto y con menos de 5 de los nuestros sale en Raids hechas, pero no convierte las demás fechas en segundas partes ni las quita.
+- **Para ocupar una propuesta** tiene que ir al menos la mitad de quienes dijeron que sí. Si no, es otra cosa y sale aparte.
+- **Las raids de un solo boss no tienen partes.**
+- **Quién grabó cada log** (`log_owners`): el nombre de su cuenta de Warcraft Logs, que se pide una sola vez por log.
 - **Borrar una raid** marca sus logs (`is_ours = false`) para que no vuelva a crearse. El admin puede hacer lo contrario desde Saves.
 - **La misma raid dos veces en una semana**, con otros personajes: si vuelve a morir un boss, no es la segunda parte, es otro grupo. La primera puede continuar igual.
 - **Turnos:** se mira a cada personaje cada 30 minutos, una parte cada 5, aunque nadie abra la web. Una raid se descubre cuando le toca a cualquiera de los que están en ella. Las que están en curso se leen cada 5.
 
 ## Semana y Saves
 
-- **Semana** es del grupo: arriba las fechas propuestas, con la respuesta en cada una, y debajo las raids hechas. El personaje con el que se responde se elige junto al título; para cambiar el de una respuesta ya dada, se elige otro y se vuelve a pulsar.
+- **Semana** es del grupo: arriba las fechas propuestas y debajo las raids hechas.
 - **Saves** es de cada personaje: todo lo que ha hecho cada uno esa semana, con el grupo o por su cuenta, y debajo la tabla.
 - Las tres filas de días salen de `DayGrid.tsx`.
+
+## Propuestas
+
+- **Como Raid-Helper** (`ProposalDialog.tsx`): mismo orden y mismos botones. Una propuesta no tiene página: su enlace abre la semana con ella encima.
+- **Se apunta la persona, no el personaje.** Elige un sitio (tank, melee, ranged o healer) y `services/answers.py` busca el personaje: primero uno sin save, luego el que tenga esa spec activa y luego el que más haya ido con ese rol. Es una previsión: quién fue lo dice el log.
+- **Qué puede hacer cada clase** está en `models/specs.py`, con los nombres de Raid-Helper, y repetido en `frontend/src/lib/spots.ts` para apagar los botones. La última palabra es del servidor.
+- **En Discord nadie impide elegir un rol imposible.** Se enseña tal cual, con un aviso.
+- **Al hacerse la raid** (`services/proposals.py`) lo propuesto se guarda aparte, en `raids.proposal`. Es la misma fila, para que su canal y sus enlaces sigan valiendo. Si se borra la raid hecha, la propuesta vuelve como estaba.
+- **Sin log**, la propuesta queda apagada un día y luego deja de salir.
 
 ## Foto de grupo
 

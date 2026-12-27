@@ -49,7 +49,7 @@ export default function OutingPopup({ outing, data, label, children, className =
               {formatWhen(outing.starts_at, meta.timezone)}
             </p>
           </div>
-          <LogButtons urls={outing.reports.map(reportUrl)} />
+          <LogButtons urls={outing.reports.map(reportUrl)} owners={data.week.log_owners} />
         </div>
         <div className="mt-4">
           <BossBar

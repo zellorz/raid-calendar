@@ -17,9 +17,9 @@ from raid_calendar.models import Character, CharacterSheet, GameItem
 from raid_calendar.schemas.sheet import SheetData
 from raid_calendar.services import blizzard
 from raid_calendar.services.blizzard import NOT_COUNTED, BlizzardError
-from raid_calendar.services.kills import add_kill
 from raid_calendar.services.pictures import save_character
 from raid_calendar.services.raid_photo import freeze_photos
+from raid_calendar.services.saves import add_kill
 
 logger = logging.getLogger("uvicorn.error")
 

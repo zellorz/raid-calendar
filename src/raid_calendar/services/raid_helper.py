@@ -21,17 +21,19 @@ from raid_calendar.core.db import SessionLocal
 from raid_calendar.core.instances import INSTANCES
 from raid_calendar.models import (
     Character,
-    CharacterSheet,
     DiscordSignup,
     Player,
     Raid,
     Role,
     Signup,
     SignupStatus,
+    Spot,
     WowClass,
 )
 from raid_calendar.models.raid import GONE_AFTER
+from raid_calendar.models.specs import BY_SPEC, SPOT_ROLE, spec_of
 from raid_calendar.services import discord
+from raid_calendar.services.answers import talents_of
 from raid_calendar.services.discord import DiscordError, TooManyChangesError
 from raid_calendar.services.sheets import can_raid
 
@@ -45,54 +47,13 @@ PAUSE = 0.3  # seconds between changes, to be gentle with their limits
 SETTLE = 2  # seconds for Raid-Helper to notice a new channel
 AGAIN_AFTER = timedelta(minutes=10)  # to not fill Discord with events if something is wrong
 
-# Class in the game, role, and how the template calls it. The first of each role is the default.
-# Two classes with the same spec: the template adds a number to the second one
-SPECS: list[tuple[WowClass, Role, str, str]] = [
-    (WowClass.WARRIOR, Role.TANK, "Tank", "Protection"),
-    (WowClass.WARRIOR, Role.DPS, "Melee", "Fury"),
-    (WowClass.WARRIOR, Role.DPS, "Melee", "Arms"),
-    (WowClass.PALADIN, Role.TANK, "Tank", "Protection1"),
-    (WowClass.PALADIN, Role.HEALER, "Healer", "Holy1"),
-    (WowClass.PALADIN, Role.DPS, "Melee", "Retribution"),
-    (WowClass.DRUID, Role.TANK, "Tank", "Guardian"),
-    (WowClass.DRUID, Role.HEALER, "Healer", "Restoration"),
-    (WowClass.DRUID, Role.DPS, "Melee", "Feral"),
-    (WowClass.DRUID, Role.DPS, "Ranged", "Balance"),
-    (WowClass.SHAMAN, Role.HEALER, "Healer", "Restoration1"),
-    (WowClass.SHAMAN, Role.DPS, "Melee", "Enhancement"),
-    (WowClass.SHAMAN, Role.DPS, "Ranged", "Elemental"),
-    (WowClass.PRIEST, Role.HEALER, "Healer", "Holy"),
-    (WowClass.PRIEST, Role.HEALER, "Healer", "Discipline"),
-    (WowClass.PRIEST, Role.DPS, "Ranged", "Shadow"),
-    (WowClass.PRIEST, Role.DPS, "Ranged", "Smite"),
-    (WowClass.ROGUE, Role.DPS, "Melee", "Combat"),
-    (WowClass.ROGUE, Role.DPS, "Melee", "Assassination"),
-    (WowClass.ROGUE, Role.DPS, "Melee", "Subtlety"),
-    (WowClass.HUNTER, Role.DPS, "Ranged", "Marksmanship"),
-    (WowClass.HUNTER, Role.DPS, "Ranged", "Beastmastery"),
-    (WowClass.HUNTER, Role.DPS, "Melee", "Survival"),
-    (WowClass.MAGE, Role.DPS, "Ranged", "Frost"),
-    (WowClass.MAGE, Role.DPS, "Ranged", "Fire"),
-    (WowClass.MAGE, Role.DPS, "Ranged", "Arcane"),
-    (WowClass.WARLOCK, Role.DPS, "Ranged", "Affliction"),
-    (WowClass.WARLOCK, Role.DPS, "Ranged", "Demonology"),
-    (WowClass.WARLOCK, Role.DPS, "Ranged", "Destruction"),
-]
-BY_SPEC = {spec: (wow_class, role) for wow_class, role, _, spec in SPECS}
-ROLE_CLASS = {Role.TANK: "Tank", Role.HEALER: "Healer", Role.DPS: "Melee"}
-CLASS_ROLE = {
-    "Tank": Role.TANK,
-    "Healer": Role.HEALER,
-    "Melee": Role.DPS,
-    "Ranged": Role.DPS,
-}
 OTHER_ANSWERS = {
-    "Late": SignupStatus.YES,
-    "Bench": SignupStatus.MAYBE,
+    "Late": SignupStatus.LATE,
+    "Bench": SignupStatus.BENCH,
     "Tentative": SignupStatus.MAYBE,
     "Absence": SignupStatus.NO,
 }
-ANSWER_CLASS = {SignupStatus.MAYBE: "Tentative", SignupStatus.NO: "Absence"}
+ANSWER_CLASS = {status: name for name, status in OTHER_ANSWERS.items()}
 
 _working = Lock()
 _announced: dict[int, datetime] = {}  # when the last event of each raid was created
@@ -108,8 +69,13 @@ class Answer:
     """What a sign-up in Discord means here."""
 
     status: SignupStatus
-    role: Role | None
+    spot: Spot | None
     wow_class: WowClass | None
+    spec: str | None
+
+    @property
+    def role(self) -> Role | None:
+        return SPOT_ROLE[self.spot] if self.spot else None
 
 
 @dataclass
@@ -173,31 +139,13 @@ def read_entries(data: dict) -> list[Entry]:
 
 def to_answer(class_name: str, spec_name: str | None) -> Answer | None:
     """None for the answers that we don't know, which are left alone."""
-    wow_class, role = BY_SPEC.get(spec_name or "", (None, None))
-    if class_name in CLASS_ROLE:
-        return Answer(SignupStatus.YES, CLASS_ROLE[class_name], wow_class)
+    wow_class, spot = BY_SPEC.get(spec_name or "", (None, None))
     if class_name in OTHER_ANSWERS:
-        return Answer(OTHER_ANSWERS[class_name], role, wow_class)
+        return Answer(OTHER_ANSWERS[class_name], spot, wow_class, spec_name if spot else None)
+    if class_name.lower() in set(Spot):
+        spot = Spot(class_name.lower())
+        return Answer(SignupStatus.YES, spot, wow_class, spec_name if wow_class else None)
     return None
-
-
-def to_spec(
-    wow_class: WowClass | None, role: Role | None, talents: str = ""
-) -> tuple[str, str | None]:
-    """The button and the spec in Discord. The talents choose between several of the same role."""
-    options = [(r, name, spec) for c, r, name, spec in SPECS if c == wow_class]
-    # Someone flex shows in Discord with the talents of today
-    same_role = [option for option in options if option[0] == role] or (
-        options if role in (Role.FLEX, None) else []
-    )
-    if not same_role:  # a guest without class, or a class in a role that isn't its own
-        name = ROLE_CLASS.get(role, "Melee")
-        return name, next(spec for _, _, option, spec in SPECS if option == name)
-    talents = talents.lower().replace(" ", "")
-    for _, name, spec in same_role:
-        if talents and talents.startswith(spec.lower().rstrip("1")):
-            return name, spec
-    return same_role[0][1], same_role[0][2]
 
 
 def describe(raid: Raid) -> dict[str, str]:
@@ -361,7 +309,9 @@ def sync_user(
     if signup and answer and says_the_same(signup, answer):
         remember(raid, row, entry, now, player)
     elif discord_changed and (not web_changed or entry.entered_at >= signup.updated_at):
-        copied = answer is not None and copy_answer(db, raid, now, player, signup, answer)
+        copied = answer is not None and copy_answer(
+            db, raid, now, player, signup, answer, entry.entered_at
+        )
         remember(raid, row, entry, now, player if copied else None)
     elif web_changed:
         push(db, raid, now, player, signup, row)
@@ -375,26 +325,34 @@ def says_the_same(signup: Signup, answer: Answer) -> bool:
         return False
     if answer.status != SignupStatus.YES:
         return True
-    same_role = answer.role is None or signup.role in (answer.role, Role.FLEX)
+    same_role = signup.role == Role.FLEX or answer.spot in (None, signup.spot)
     same_class = answer.wow_class is None or signup.character.wow_class == answer.wow_class
     return same_role and same_class
 
 
 def copy_answer(
-    db: Session, raid: Raid, now: datetime, player: Player, signup: Signup | None, answer: Answer
+    db: Session,
+    raid: Raid,
+    now: datetime,
+    player: Player,
+    signup: Signup | None,
+    answer: Answer,
+    entered_at: datetime,
 ) -> bool:
     """Write here what someone answered in Discord. False if they have no characters to bring."""
-    character, role = None, None
+    character, role, spec = None, None, None
     if answer.status != SignupStatus.NO:
         current = signup.character if signup else None
         character = choose_character(db, player, current, answer)
         if character is None:
             return False
         role = answer.role or (signup and signup.role) or character.role
+        spec = answer.spec
     if signup is None:
-        signup = Signup(raid_id=raid.id, player_id=player.id)
+        signup = Signup(raid_id=raid.id, player_id=player.id, created_at=entered_at)
         db.add(signup)
     signup.status, signup.character, signup.role = answer.status, character, role
+    signup.spec = spec
     signup.updated_at = now
     return True
 
@@ -440,12 +398,12 @@ def push(
 def place(db: Session, signup: Signup, nick: str) -> tuple[str, str, str | None]:
     """Name, button and spec in Discord for an answer given here."""
     character = signup.character
-    name = character.name if character else nick
     if signup.status != SignupStatus.YES or character is None:
-        return name, ANSWER_CLASS.get(signup.status, "Tentative"), None
-    sheet = db.get(CharacterSheet, character.id)
-    talents = ((sheet.data if sheet else None) or {}).get("spec") or ""
-    return name, *to_spec(character.wow_class, signup.role, talents)
+        return nick, ANSWER_CLASS.get(signup.status, "Tentative"), None
+    spec = signup.spec
+    if spec is None or signup.role == Role.FLEX:
+        spec = spec_of(character.wow_class, signup.role, talents_of(db, character))
+    return nick, BY_SPEC[spec][1].title(), spec
 
 
 def remember(
@@ -457,7 +415,7 @@ def remember(
     row.signup_id, row.name = entry.id, entry.name
     row.class_name, row.spec_name = entry.class_name, entry.spec_name
     row.player_id = player.id if player else None
-    row.synced_at = now
+    row.synced_at, row.entered_at = now, entry.entered_at
 
 
 def sync_without_discord(db: Session, raid: Raid, now: datetime, present: set[str]) -> None:
@@ -469,7 +427,11 @@ def sync_without_discord(db: Session, raid: Raid, now: datetime, present: set[st
         if signup.player.discord_id is None:
             wanted["player", signup.player_id] = place(db, signup, signup.player.name)
     for guest in raid.guests:
-        wanted["guest", guest.id] = (guest.name, *to_spec(guest.wow_class, guest.role))
+        wanted["guest", guest.id] = (
+            guest.name,
+            guest.spot.title(),
+            guest.spec or spec_of(guest.wow_class, guest.role),
+        )
 
     path = f"/events/{raid.discord_event_id}/signups"
     for row in [row for row in raid.discord_signups if row.user_id is None]:

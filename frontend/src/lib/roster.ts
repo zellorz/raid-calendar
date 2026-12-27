@@ -1,5 +1,5 @@
 import { formatFight, isOver } from './dates'
-import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Status, WowClass } from './types'
+import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Spot, Status, WowClass } from './types'
 
 export const ROLES: Role[] = ['tank', 'healer', 'dps', 'flex']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -77,6 +77,7 @@ export type RoleGroup = { role: Role | null; members: Member[] }
 
 export const groupLabel = (role: Role | null) => (role ? ROLE_PLURAL[role] : 'Sin rol')
 
+const GOING: Status[] = ['yes', 'late']
 const MAIN_ROLES: (Role | null)[] = ['tank', 'healer', 'dps'] // these show even with nobody
 
 /** Group the people who said yes, plus the guests, by role. */
@@ -84,10 +85,10 @@ export function getRoster(raid: Raid, players: Player[]) {
   const characters = allCharacters(players)
   const membersOf = (
     matches: (entry: { role: Role | null }) => boolean,
-    status: Status = 'yes',
+    statuses: Status[] = GOING,
   ): Member[] => [
     ...raid.signups
-      .filter((signup) => signup.status === status && matches(signup))
+      .filter((signup) => statuses.includes(signup.status) && matches(signup))
       .map((signup) => {
         const character = characters.get(signup.character_id ?? 0)
         return {
@@ -101,7 +102,7 @@ export function getRoster(raid: Raid, players: Player[]) {
       }),
     // A guest always comes: whoever adds one already knows
     ...raid.guests
-      .filter((guest) => status === 'yes' && matches(guest))
+      .filter((guest) => statuses.includes('yes') && matches(guest))
       .map((guest) => ({
         key: `g${guest.id}`,
         name: guest.name,
@@ -109,7 +110,7 @@ export function getRoster(raid: Raid, players: Player[]) {
         guestId: guest.id,
       })),
     ...raid.discord_answers
-      .filter((answer) => answer.status === status && matches(answer))
+      .filter((answer) => statuses.includes(answer.status) && matches(answer))
       .map((answer) => ({ key: `d${answer.name}`, name: answer.name, wowClass: answer.wow_class })),
   ]
   // The last group is for guests imported from a log that didn't say their role
@@ -120,8 +121,76 @@ export function getRoster(raid: Raid, players: Player[]) {
   return {
     groups: groups.filter((group) => group.members.length > 0 || MAIN_ROLES.includes(group.role)),
     count: groups.reduce((total, group) => total + group.members.length, 0),
-    maybe: membersOf(() => true, 'maybe'),
-    absent: membersOf(() => true, 'no'),
+    maybe: membersOf(() => true, ['maybe', 'bench']),
+    absent: membersOf(() => true, ['no']),
+  }
+}
+
+export type PlaceEntry = {
+  key: string
+  position: number // from the first one who answered
+  name: string // the nick: a character is only a forecast until there is a log
+  characterName?: string
+  wowClass?: WowClass | null
+  characterId?: number
+  playerId?: number
+  guestId?: number // without any of the two, it is someone who only answered in Discord
+  isOdd: boolean
+}
+
+/** A proposal like Raid-Helper shows it: who takes each place, and the ones with another answer. */
+export function getPlaces(raid: Raid, players: Player[]) {
+  const characters = allCharacters(players)
+  const everyone = [
+    ...raid.signups.map((signup) => {
+      const character = characters.get(signup.character_id ?? 0)
+      return {
+        ...signup,
+        key: `p${signup.player_id}`,
+        name: players.find((player) => player.id === signup.player_id)?.name ?? '?',
+        characterName: character?.name,
+        wowClass: character?.wow_class,
+        characterId: character?.id,
+        playerId: signup.player_id,
+        isOdd: signup.is_odd,
+      }
+    }),
+    ...raid.guests.map((guest) => ({
+      ...guest,
+      status: 'yes' as const,
+      key: `g${guest.id}`,
+      wowClass: guest.wow_class,
+      guestId: guest.id,
+      isOdd: false,
+    })),
+    ...raid.discord_answers.map((answer) => ({
+      ...answer,
+      key: `d${answer.name}`,
+      wowClass: answer.wow_class,
+      isOdd: false,
+    })),
+  ]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.key.localeCompare(b.key))
+    .map((entry, index) => ({ ...entry, position: index + 1 }))
+  const take = (matches: (entry: (typeof everyone)[number]) => boolean): PlaceEntry[] =>
+    everyone.filter(matches)
+  const inSpot = (spot: Spot) =>
+    take((entry) => entry.status === 'yes' && (entry.spot ?? 'melee') === spot)
+  const withStatus = (status: Status) => take((entry) => entry.status === status)
+  return {
+    spots: {
+      tank: inSpot('tank'),
+      melee: inSpot('melee'),
+      ranged: inSpot('ranged'),
+      healer: inSpot('healer'),
+    },
+    others: {
+      bench: withStatus('bench'),
+      late: withStatus('late'),
+      maybe: withStatus('maybe'),
+      no: withStatus('no'),
+    },
+    count: everyone.filter((entry) => GOING.includes(entry.status)).length,
   }
 }
 
@@ -144,6 +213,10 @@ export const fastestKill = (raid: Raid): BossLog | undefined =>
 /** Before that, a raid is only a date to vote for. */
 export const wasDone = (raid: Raid) =>
   raid.kills.length > 0 || raid.log_urls.length > 0 || raid.loot.length > 0
+
+/** Still to come. After that, its page is to complete it by hand. */
+export const isProposal = (raid: Raid) =>
+  !wasDone(raid) && !raid.was_skipped && !isOver(raid.starts_at)
 
 /** A date to vote for, still to come, that this person has not answered. */
 export const needsAnswer = (raid: Raid, me: Player, sheets: Map<number, SheetSummary>) =>

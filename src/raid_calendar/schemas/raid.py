@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from raid_calendar.core.instances import Instance
-from raid_calendar.models.enums import Role, SignupStatus, WowClass
+from raid_calendar.models.enums import Role, SignupStatus, Spot, WowClass
 from raid_calendar.schemas.player import Name
 from raid_calendar.schemas.sheet import PictureRead
 from raid_calendar.schemas.special_day import SpecialDayRead
@@ -62,8 +62,9 @@ class RaidContinue(BaseModel):
 
 class SignupWrite(BaseModel):
     status: SignupStatus
-    character_id: int | None = None
-    role: Role | None = None  # by default, the usual role of the character
+    spot: Spot | None = None  # by default, what they had, or what fits best
+    character_id: int | None = None  # by default, the one that fits best
+    role: Role | None = None  # to correct a raid that was done
 
 
 class SignupRead(BaseModel):
@@ -72,7 +73,10 @@ class SignupRead(BaseModel):
     player_id: int
     character_id: int | None
     role: Role | None
+    spot: Spot | None
+    is_odd: bool  # none of their characters can take that place
     status: SignupStatus
+    created_at: AwareDatetime
 
 
 class DiscordAnswer(BaseModel):
@@ -81,12 +85,15 @@ class DiscordAnswer(BaseModel):
     name: str
     status: SignupStatus
     role: Role | None
+    spot: Spot | None
     wow_class: WowClass | None
+    created_at: AwareDatetime
 
 
 class GuestWrite(BaseModel):
     name: Name
-    role: Role
+    role: Role = Role.DPS
+    spot: Spot | None = None  # better than the role, when it is known
     wow_class: WowClass | None = None
 
 
@@ -95,6 +102,7 @@ class GuestRead(GuestWrite):
 
     id: int
     role: Role | None
+    created_at: AwareDatetime
 
 
 class KillsWrite(BaseModel):
@@ -230,6 +238,7 @@ class RaidRead(BaseModel):
     discord_answers: list[DiscordAnswer]
     discord_url: str | None  # its event
     was_skipped: bool  # nobody did it, so only the admin sees it
+    was_proposed: bool  # deleting it brings the proposal back
     is_retired: bool
     is_finished: bool
     is_live: bool  # going on now, according to its log
@@ -299,6 +308,7 @@ class WeekRead(BaseModel):
     outings: list[OutingRead]
     saves: list[SaveRead]
     previous_saves: list[SaveRead]
+    log_owners: dict[str, str]  # code of a log -> who recorded it
     special_days: list[SpecialDayRead]
 
 

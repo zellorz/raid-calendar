@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from raid_calendar.core.instances import INSTANCES
-from raid_calendar.models import BossKill, BossLog, BossPull, Character, Player, Raid, SignupStatus
+from raid_calendar.models import GOING, BossKill, BossLog, BossPull, Character, Player, Raid
 from raid_calendar.services.warcraft_logs import (
     REPORT_CODE,
     LogError,
@@ -107,7 +107,7 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
         absent=[
             signup.character
             for signup in raid.signups
-            if signup.status == SignupStatus.YES
+            if signup.status in GOING
             and signup.character is not None
             and signup.player_id not in found
         ],

@@ -1,3 +1,6 @@
+from raid_calendar.services import answers
+
+
 def sign(client, raid, player, character=None, status="yes", **extra):
     body = {"status": status, "character_id": character and character["id"], **extra}
     return client.put(f"/api/raids/{raid['id']}/signups/{player['id']}", json=body)
@@ -10,20 +13,49 @@ def test_changing_the_answer_keeps_one_signup(client, make_player, make_raid):
     assert first["signups"][0]["role"] == "tank"  # taken from the character
     second = sign(client, raid, player, status="no").json()
     assert len(second["signups"]) == 1
-    assert second["signups"][0] == {
-        "player_id": player["id"],
-        "character_id": None,
-        "role": None,
-        "status": "no",
-    }
+    answer = second["signups"][0]
+    assert (answer["status"], answer["character_id"], answer["spot"]) == ("no", None, None)
 
 
 def test_signup_needs_an_own_character(client, make_player, make_raid):
     raid = make_raid()
     player, _ = make_player("Gerard")
     _, other = make_player("Pau")
-    assert sign(client, raid, player).status_code == 422
     assert sign(client, raid, player, other).status_code == 422
+
+
+def test_the_place_chooses_the_character(client, monkeypatch, make_player, make_raid):
+    raid = make_raid()
+    player, druid = make_player("Gerard")
+    path = f"/api/players/{player['id']}/characters"
+    new = {"wow_class": "mage", "role": "dps"}
+    mage, warlock = (
+        client.post(path, json=new | {"name": name}).json() for name in ("Un Mago", "Otro Mago")
+    )
+    went = lambda **body: sign(client, raid, player, **body).json()["signups"][0]  # noqa: E731
+    assert went(spot="tank")["character_id"] == druid["id"]  # the only one that can
+    # With the same talents and experience, the oldest one
+    assert went(spot="ranged")["character_id"] == druid["id"]
+    monkeypatch.setattr(answers, "talents_of", lambda db, c: "Fire" if c.id == mage["id"] else "")
+    sign(client, raid, player, status="no")
+    assert went(spot="ranged")["character_id"] == mage["id"]
+    # A save in another group is worse than anything
+    save = {"character_id": mage["id"], "instance": "barrow_deeps", "week": "2026-12-23"}
+    client.put("/api/saves", json=save | {"bosses": 3})
+    sign(client, raid, player, status="no")
+    assert went(spot="ranged")["character_id"] == druid["id"]
+    # What people choose is better than all of that, and it stays with the other buttons
+    assert went(spot="ranged", character_id=warlock["id"])["character_id"] == warlock["id"]
+    late = went(status="late")
+    assert (late["character_id"], late["spot"], late["status"]) == (warlock["id"], "ranged", "late")
+    assert sign(client, raid, player, warlock, spot="healer").status_code == 422
+
+
+def test_nobody_for_that_place(client, make_player, make_raid):
+    player = client.post("/api/players", json={"name": "Nuevo", "device_id": "x" * 16}).json()
+    raid = make_raid()
+    assert sign(client, raid, player, spot="tank").status_code == 422
+    assert sign(client, raid, player, status="no").status_code == 200
 
 
 def test_guests(client, make_raid):
@@ -118,6 +150,9 @@ def test_only_admin_deletes_raids(client, admin, make_player, make_raid):
     sign(client, raid, player, character)
     client.put(f"/api/raids/{raid['id']}/kills", json={"bosses": ["Chillhowl"]})
     assert client.delete(f"/api/raids/{raid['id']}").status_code == 403
+    # First it goes back to being a proposal
+    assert client.delete(f"/api/raids/{raid['id']}", headers=admin).status_code == 204
+    assert client.get(f"/api/raids/{raid['id']}").json()["kills"] == []
     assert client.delete(f"/api/raids/{raid['id']}", headers=admin).status_code == 204
     assert client.get(f"/api/raids/{raid['id']}").status_code == 404
 

@@ -10,6 +10,15 @@ class Role(StrEnum):
     FLEX = "flex"  # adapts to what each boss needs
 
 
+class Spot(StrEnum):
+    """Where someone goes in a raid, like the buttons of Raid-Helper."""
+
+    TANK = "tank"
+    MELEE = "melee"
+    RANGED = "ranged"
+    HEALER = "healer"
+
+
 class WowClass(StrEnum):
     DRUID = "druid"
     HUNTER = "hunter"
@@ -24,8 +33,13 @@ class WowClass(StrEnum):
 
 class SignupStatus(StrEnum):
     YES = "yes"
+    LATE = "late"  # comes, but not from the start
+    BENCH = "bench"  # only if somebody is missing
     MAYBE = "maybe"
     NO = "no"
+
+
+GOING = (SignupStatus.YES, SignupStatus.LATE)
 
 
 def enum_column(enum: type[StrEnum]) -> Enum:

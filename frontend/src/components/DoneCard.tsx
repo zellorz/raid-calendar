@@ -1,5 +1,6 @@
 import type { AppData } from '../lib/context'
 import { formatDuration, formatFight, formatWhen } from '../lib/dates'
+import { raidLogs } from '../lib/logs'
 import { INSTANCE_TEXT, deadBosses, fastestKill, getRoster, groupLabel, raidTitle } from '../lib/roster'
 import type { Raid } from '../lib/types'
 import BossBar from './BossBar'
@@ -53,7 +54,7 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
           </div>
           {raid.log_urls.length > 0 ? (
             // Over the link of the card
-            <LogButtons urls={raid.log_urls} className="relative" />
+            <LogButtons urls={raidLogs(raid, data.week)} owners={data.week.log_owners} className="relative" />
           ) : (
             meta.can_read_logs && <p className="shrink-0 text-accent">Falta el log</p>
           )}

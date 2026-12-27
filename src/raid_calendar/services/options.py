@@ -39,12 +39,16 @@ def arrange(db: Session, instance: Instance, moment: datetime) -> Raid | None:
     The group can do the same raid twice in a week, with other characters. Then it is not a second
     part: the same bosses die again."""
     pending = None
+    if len(INSTANCES[instance].bosses) == 1:  # there is nothing to go on with
+        return None
     for raid in get_group(db, instance, moment):
         if not raid.was_done:
             raid.continues = pending
             continue
         if raid.is_live:  # nobody has said what it is, so its kills say it
             raid.continues = pending if pending and not repeats(raid, pending) else None
+            continue
+        if not raid.is_of_group:  # only some of us, with other people
             continue
         if not is_complete(raid):
             pending = raid
@@ -63,7 +67,7 @@ def settle(db: Session, raid: Raid) -> bool:
     left to do, they are not needed. True if some went away."""
     db.flush()
     pending = arrange(db, raid.instance, raid.starts_at)
-    if not is_complete(raid) or pending is not None:
+    if not is_complete(raid) or not raid.is_of_group or pending is not None:
         return False
     return retire_options(db, raid.instance, raid.starts_at)
 
@@ -105,7 +109,7 @@ def retire_options(db: Session, instance: Instance, moment: datetime) -> bool:
 
 def finish(db: Session, raid: Raid) -> bool:
     """Enough for this week, even with bosses alive. False if nobody has gone yet."""
-    done = [other for other in get_group(db, raid.instance, raid.starts_at) if other.was_done]
+    done = [other for other in get_group(db, raid.instance, raid.starts_at) if other.is_of_group]
     if not done:
         return False
     done[-1].is_finished = True

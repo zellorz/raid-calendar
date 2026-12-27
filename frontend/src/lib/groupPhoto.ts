@@ -34,14 +34,14 @@ export function getPeople(
   const people: Person[] = []
   for (const signup of raid.signups) {
     const character = characters.get(signup.character_id ?? 0)
-    if (!character || signup.status === 'no' || (over && signup.status !== 'yes')) continue
+    if (!character || signup.status === 'no' || (over && !['yes', 'late'].includes(signup.status))) continue
     people.push({
       key: `c${character.id}`,
       name: character.name,
       characterId: character.id,
       wowClass: character.wow_class,
       picture: frozen.get(character.id) ?? sheets.get(character.id)?.portrait ?? null,
-      isMaybe: signup.status === 'maybe',
+      isMaybe: ['maybe', 'bench'].includes(signup.status),
       isGuest: false,
       depth: depthOf(signup.role ?? character.role, character.wow_class),
     })

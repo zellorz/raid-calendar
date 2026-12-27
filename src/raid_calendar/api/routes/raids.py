@@ -26,6 +26,7 @@ from raid_calendar.models import (
     SignupStatus,
     WowClass,
 )
+from raid_calendar.models.specs import SPOT_ROLE, spec_for, spec_of
 from raid_calendar.schemas.raid import (
     BossLogItem,
     DiscordAnswer,
@@ -46,7 +47,7 @@ from raid_calendar.schemas.raid import (
     RaidUpdate,
     SignupWrite,
 )
-from raid_calendar.services import options, outings, raid_helper
+from raid_calendar.services import answers, options, outings, raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
 from raid_calendar.services.log_import import (
     add_pulls,
@@ -56,6 +57,7 @@ from raid_calendar.services.log_import import (
     summarize,
 )
 from raid_calendar.services.progress import get_records
+from raid_calendar.services.proposals import bring_back, keep_proposal
 from raid_calendar.services.sheets import can_raid
 from raid_calendar.services.warcraft_logs import (
     LogError,
@@ -115,13 +117,20 @@ def discord_answers(raid: Raid) -> list[DiscordAnswer]:
         return []
     here = {signup.player.discord_id for signup in raid.signups}
     found = [
-        (row.name, raid_helper.to_answer(row.class_name, row.spec_name))
+        (row.name, raid_helper.to_answer(row.class_name, row.spec_name), row.entered_at)
         for row in raid.discord_signups
         if row.user_id is not None and row.user_id not in here
     ]
     return [
-        DiscordAnswer(name=name, status=answer.status, role=answer.role, wow_class=answer.wow_class)
-        for name, answer in found
+        DiscordAnswer(
+            name=name,
+            status=answer.status,
+            role=answer.role,
+            spot=answer.spot,
+            wow_class=answer.wow_class,
+            created_at=moment,
+        )
+        for name, answer, moment in found
         if answer
     ]
 
@@ -152,6 +161,7 @@ def raid_to_read(raid: Raid) -> RaidRead:
         discord_answers=[] if raid.was_logged else discord_answers(raid),
         discord_url=discord_url(raid),
         was_skipped=raid.was_skipped,
+        was_proposed=raid.proposal is not None,
         is_retired=raid.is_retired,
         is_finished=raid.is_finished,
         is_live=raid.is_live,
@@ -268,6 +278,8 @@ def update_raid(raid_id: int, data: RaidUpdate, db: DbSession) -> RaidRead:
         raid.notes = data.notes
     if "log_url" in data.model_fields_set:  # null means "remove", missing means "keep"
         log_url = str(data.log_url) if data.log_url else None
+        if log_url is not None:
+            keep_proposal(raid)
         if log_url != raid.log_url:  # what was read from the old log no longer applies
             raid.log_url, raid.log_seconds = log_url, None
             raid.was_logged = raid.was_logged or log_url is not None
@@ -293,6 +305,7 @@ def continue_raid(
         check_order(raid.starts_at, date)
     if data.player_id is not None:
         get_player(db, data.player_id)
+    keep_proposal(raid)
     # What the log saw stays, whatever the form says
     seen = {kill.boss for kill in raid.kills} if raid.was_logged else set()
     replace_kills(raid, data.bosses | seen)
@@ -356,7 +369,16 @@ def restore_raid(raid_id: int, db: DbSession) -> RaidRead:
     dependencies=[Depends(require_admin)],
 )
 def delete_raid(raid_id: int, db: DbSession, background: BackgroundTasks) -> None:
+    """A raid that was proposed goes back to that, and only a proposal is deleted for good."""
     raid = get_raid(db, raid_id)
+    if raid.was_done and raid.proposal is not None:
+        moment = raid.starts_at
+        outings.reject(db, raid)
+        bring_back(db, raid)
+        options.arrange(db, raid.instance, moment)
+        db.commit()
+        background.add_task(raid_helper.refresh_all)
+        return
     if raid.discord_channel_id:
         background.add_task(
             raid_helper.forget, raid.discord_channel_id, raid.discord_event_id, raid.id
@@ -384,10 +406,8 @@ def save_answer(db: Session, raid_id: int, player_id: int, **answer) -> None:
 def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -> RaidRead:
     """Create or change the answer of a player."""
     raid, player = get_raid(db, raid_id), get_player(db, player_id)
-    character_id, role = None, None
-    if data.status != SignupStatus.NO:
-        if data.character_id is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose a character")
+    character = None
+    if data.character_id is not None and data.status != SignupStatus.NO:
         character = get_character(db, data.character_id)
         if character.player_id != player.id:
             raise HTTPException(
@@ -395,9 +415,14 @@ def set_signup(raid_id: int, player_id: int, data: SignupWrite, db: DbSession) -
             )
         if not can_raid(db, character):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Only level 60 can raid")
-        character_id, role = character.id, data.role or character.role
-
-    save_answer(db, raid.id, player.id, status=data.status, character_id=character_id, role=role)
+    answer = answers.fill(db, raid, player, data.status, data.spot, character)
+    if answer is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nobody of yours can go there")
+    if data.role is not None and character is not None and data.role != answer["role"]:
+        # Whoever knows better: the admin, correcting a raid
+        spec = spec_of(character.wow_class, data.role, answers.talents_of(db, character))
+        answer |= {"role": data.role, "spec": spec}
+    save_answer(db, raid.id, player.id, status=data.status, **answer)
     db.commit()
     return read_raid(db, raid)
 
@@ -414,6 +439,12 @@ def delete_signup(raid_id: int, player_id: int, db: DbSession) -> RaidRead:
     return read_raid(db, raid)
 
 
+def guest_values(data: GuestWrite) -> dict:
+    spec = spec_for(data.wow_class, data.spot) if data.spot else spec_of(data.wow_class, data.role)
+    role = SPOT_ROLE[data.spot] if data.spot else data.role
+    return {"name": data.name, "role": role, "spec": spec, "wow_class": data.wow_class}
+
+
 @router.post(
     "/{raid_id}/guests",
     status_code=status.HTTP_201_CREATED,
@@ -421,7 +452,7 @@ def delete_signup(raid_id: int, player_id: int, db: DbSession) -> RaidRead:
 )
 def add_guest(raid_id: int, data: GuestWrite, db: DbSession) -> RaidRead:
     raid = get_raid(db, raid_id)
-    db.add(Guest(raid_id=raid.id, name=data.name, role=data.role, wow_class=data.wow_class))
+    db.add(Guest(raid_id=raid.id, **guest_values(data)))
     db.commit()
     return read_raid(db, raid)
 
@@ -434,7 +465,8 @@ def update_guest(raid_id: int, guest_id: int, data: GuestWrite, db: DbSession) -
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Guest not found")
     if guest.name != data.name:  # the picture was of someone else
         raid.looks = [look for look in raid.looks if look.guest_id != guest.id]
-    guest.name, guest.role, guest.wow_class = data.name, data.role, data.wow_class
+    for key, value in guest_values(data).items():
+        setattr(guest, key, value)
     db.commit()
     return read_raid(db, raid)
 
@@ -456,6 +488,8 @@ def set_kills(
     """Replace the list of bosses killed. The saves of the week follow from it."""
     raid = get_raid(db, raid_id)
     was_complete = options.is_complete(raid)
+    if data.bosses:
+        keep_proposal(raid)
     replace_kills(raid, data.bosses)
     settle(db, raid, was_complete, background)
     db.commit()
@@ -521,6 +555,7 @@ def apply_log(
     except LogError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
     was_complete = options.is_complete(raid)
+    keep_proposal(raid)
     # The same log again replaces itself. A different one is added up
     others = [pull for pull in raid.pulls if pull.report != code]
     new = [BossPull(report=code, **pull.model_dump()) for pull in data.pulls]
@@ -620,6 +655,7 @@ def import_loot(raid_id: int, data: LootImport, db: DbSession) -> LootImportResu
         if award.checksum in known:
             continue
         known.add(award.checksum)
+        keep_proposal(raid)
         db.add(
             LootAward(
                 raid_id=raid.id,

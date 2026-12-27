@@ -17,12 +17,11 @@ import type {
   Meta,
   Player,
   Raid,
-  Role,
   Schedule,
   Sheet,
   SheetSummary,
   SpecialDay,
-  Status,
+  SignupInput,
   Week,
 } from './types'
 
@@ -37,6 +36,7 @@ export class ApiError extends Error {
 
 // The API answers in English; these are the messages people can run into
 const MESSAGES: Record<string, string> = {
+  'Nobody of yours can go there': 'No hay ningún personaje de nivel 60 para eso.',
   'That name is already taken': 'Ese nombre ya existe',
   'Choose a character': 'Elige un personaje',
   'The text is not valid JSON':
@@ -228,7 +228,7 @@ export const api = {
   setSignup: (
     raidId: number,
     playerId: number,
-    data: { status: Status; character_id?: number; role?: Role },
+    data: SignupInput,
   ) => request<Raid>('PUT', `/raids/${raidId}/signups/${playerId}`, data),
   deleteSignup: (raidId: number, playerId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/signups/${playerId}`),

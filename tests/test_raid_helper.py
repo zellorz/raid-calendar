@@ -8,11 +8,13 @@ import pytest
 
 from raid_calendar.core.config import settings
 from raid_calendar.core.weeks import night_end
-from raid_calendar.models import Raid, Role, WowClass
+from raid_calendar.models import Raid, Role, Spot, WowClass
+from raid_calendar.models import raid as raid_model
+from raid_calendar.models.specs import SPECS, spec_for, spec_of
 from raid_calendar.services import discord as discord_api
 from raid_calendar.services import raid_helper
 from raid_calendar.services.discord import DiscordError, TooManyChangesError
-from raid_calendar.services.raid_helper import SPECS, RaidHelperError, to_answer, to_spec
+from raid_calendar.services.raid_helper import RaidHelperError, to_answer
 
 ME = "100000000000000001"
 OTHER = "100000000000000002"
@@ -158,7 +160,7 @@ def test_answers_go_both_ways(client, discord, raid, connected):
     url = f"{raid.url}/signups/{player['id']}"
     client.put(url, json={"status": "yes", "character_id": character["id"]})
     raid()
-    assert discord.names() == {"Pauchar": ("Healer", "Restoration")}
+    assert discord.names() == {"Pau": ("Healer", "Restoration")}
 
     discord.answer(discord.event, userId=ME, className="Melee", specName="Feral")
     assert answers(raid()) == [(player["id"], "yes", "dps")]
@@ -206,16 +208,16 @@ def test_people_without_discord_go_by_name(client, admin, discord, raid, make_pl
     guest_id = client.post(f"{raid.url}/guests", json=guest).json()["guests"][0]["id"]
     assert raid()["discord_answers"] == []  # we already have them
     assert discord.names() == {
-        "Marcchar": ("Tank", "Guardian"),
+        "Marc": ("Tank", "Guardian"),
         "Alguien Lejos": ("Ranged", "Frost"),
     }
 
     client.put(f"{raid.url}/guests/{guest_id}", json=guest | {"name": "Otro"})
     raid()
-    assert set(discord.names()) == {"Marcchar", "Otro"}
+    assert set(discord.names()) == {"Marc", "Otro"}
     client.delete(f"{raid.url}/guests/{guest_id}")
     raid()
-    assert set(discord.names()) == {"Marcchar"}
+    assert set(discord.names()) == {"Marc"}
 
     # Once connected, it is the real person who is there
     client.put(f"/api/players/{player['id']}/discord", json={"discord_id": ME}, headers=admin)
@@ -226,8 +228,9 @@ def test_people_without_discord_go_by_name(client, admin, discord, raid, make_pl
 def test_unknown_people_show_until_they_connect(client, admin, discord, raid, make_player):
     player, _ = make_player("Rita")
     discord.answer(discord.event, userId=OTHER, className="Healer", specName="Holy1", name="Ritz")
-    shown = {"name": "Ritz", "status": "yes", "role": "healer", "wow_class": "paladin"}
-    assert raid()["discord_answers"] == [shown]
+    shown = {"name": "Ritz", "status": "yes", "spot": "healer", "wow_class": "paladin"}
+    (found,) = raid()["discord_answers"]
+    assert {key: found[key] for key in shown} == shown
     assert client.get("/api/discord/users", headers=admin).json() == [{"id": OTHER, "name": "Ritz"}]
 
     client.put(f"/api/players/{player['id']}/discord", json={"discord_id": OTHER}, headers=admin)
@@ -270,7 +273,7 @@ def test_what_is_deleted_in_discord_comes_back(client, discord, raid, connected)
     raid_helper._announced.clear()
     assert answers(raid()) == [(player["id"], "yes", "healer")]
     assert discord.event["id"] != first
-    assert set(discord.names()) == {"Pauchar"}
+    assert set(discord.names()) == {"Pau"}
 
     discord.channels.clear()
     raid_helper._announced.clear()
@@ -279,7 +282,7 @@ def test_what_is_deleted_in_discord_comes_back(client, discord, raid, connected)
     [channel] = discord.channels
     assert len(discord.events) == 1
     assert result["discord_url"].endswith(f"/{channel}/{discord.event['id']}")
-    assert set(discord.names()) == {"Pauchar"}
+    assert set(discord.names()) == {"Pau"}
 
 
 def test_channel_follows_the_raid(client, admin, db, discord, raid, monkeypatch):
@@ -358,7 +361,7 @@ def test_channels_go_after_two_days(client, db, discord, make_player, make_raid,
         client.put(f"/api/raids/{item['id']}/signups/{player['id']}", json=body)
     raid_helper.sync_upcoming(db)
     now = datetime.now(UTC)
-    for item, hours in zip(raids, (100, 49, 47), strict=True):
+    for item, hours in zip(raids, (100, 49, 23), strict=True):
         db.get(Raid, item["id"]).starts_at = now - timedelta(hours=hours)
     db.commit()
     done, skipped, recent = [f"/api/raids/{item['id']}" for item in raids]
@@ -378,7 +381,8 @@ def test_channels_go_after_two_days(client, db, discord, make_player, make_raid,
     assert len(discord.channels) == 1
 
 
-def test_the_other_dates_go_when_the_night_ends(client, db, discord, make_raid):
+def test_the_other_dates_go_when_the_night_ends(client, db, discord, make_raid, monkeypatch):
+    monkeypatch.setattr(raid_model, "FORGOTTEN_AFTER", timedelta(days=2))
     raids = [make_raid(f"2099-12-{day}T21:30") for day in (17, 18, 19)]
     raid_helper.sync_upcoming(db)
     end = night_end(datetime.now(UTC)) - timedelta(days=1)  # of the last night
@@ -411,15 +415,39 @@ def test_an_error_removes_nobody(client, db, discord, raid, connected, monkeypat
 
 
 def test_every_spec_comes_back_the_same():
-    for wow_class, role, class_name, spec in SPECS:
-        answer = to_answer(class_name, spec)
-        assert (answer.role, answer.wow_class) == (role, wow_class)
-        assert to_spec(wow_class, role, spec.rstrip("1")) == (class_name, spec)
+    for wow_class, spot, spec in SPECS:
+        answer = to_answer(spot.title(), spec)
+        assert (answer.spot, answer.wow_class, answer.spec) == (spot, wow_class, spec)
+        assert spec_for(wow_class, spot, spec.rstrip("1")) == spec
     # As Blizzard writes them
-    assert to_spec(WowClass.PRIEST, Role.DPS, "Shadow Magic") == ("Ranged", "Shadow")
-    assert to_spec(WowClass.HUNTER, Role.DPS, "Beast Mastery") == ("Ranged", "Beastmastery")
-    assert to_spec(None, Role.HEALER)[0] == "Healer"
-    assert to_spec(WowClass.SHAMAN, Role.TANK)[0] == "Tank"
+    assert spec_of(WowClass.PRIEST, Role.DPS, "Shadow Magic") == "Shadow"
+    assert spec_of(WowClass.HUNTER, Role.DPS, "Beast Mastery") == "Beastmastery"
+    assert spec_of(WowClass.SHAMAN, Role.TANK) == spec_for(None, Spot.TANK) == "Protection"
+
+
+@pytest.mark.parametrize(("button", "status"), [("Late", "late"), ("Bench", "bench")])
+def test_every_button_goes_both_ways(client, discord, raid, connected, button, status):
+    player, _ = connected
+    discord.answer(discord.event, userId=ME, className=button, specName="Restoration")
+    assert answers(raid()) == [(player["id"], status, "healer")]
+    client.put(f"{raid.url}/signups/{player['id']}", json={"status": "yes", "spot": "ranged"})
+    assert raid()["signups"][0]["spot"] == "ranged"
+    assert discord.names() == {"Pau": ("Ranged", "Balance")}
+    client.put(f"{raid.url}/signups/{player['id']}", json={"status": status})
+    raid()
+    assert discord.names() == {"Pau": (button, None)}
+
+
+def test_a_place_that_is_not_for_them(client, discord, raid, connected):
+    """Discord lets a druid be a warrior. We keep what they said, and tell it."""
+    discord.answer(discord.event, userId=ME, className="Tank", specName="Protection")
+    for _ in range(2):
+        (signup,) = raid()["signups"]
+        assert (signup["spot"], signup["is_odd"]) == ("tank", False)  # druids are tanks too
+    discord.answer(discord.event, userId=ME, className="Ranged", specName="Fire")
+    changes = len(discord.changes)
+    assert raid()["signups"][0]["spot"] == "ranged"
+    assert len(discord.changes) == changes
 
 
 def test_discord_cannot_touch_past_raids(client, db, discord, make_player, make_raid):

@@ -6,13 +6,14 @@ public logs (see kills.py), and what is not there can be marked by hand.
 """
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from raid_calendar.core.instances import Instance
-from raid_calendar.core.weeks import week_bounds
+from raid_calendar.core.weeks import week_bounds, week_start_of
 from raid_calendar.models import CharacterKill, ManualSave, Raid, SignupStatus
 from raid_calendar.schemas.raid import SaveRead
 from raid_calendar.services.warcraft_logs import REPORT_CODE
@@ -87,3 +88,27 @@ def needed_logs(logs: dict[str, set[str]]) -> list[str]:
         needed.append(best)
         seen |= logs[best]
     return needed
+
+
+def add_kill(
+    db: Session,
+    character_id: int,
+    instance: Instance,
+    boss: str,
+    killed_at: datetime,
+    report: str | None = None,
+) -> None:
+    """Write down a kill. Finding it again changes nothing, except if now we have the log."""
+    query = insert(CharacterKill).values(
+        character_id=character_id,
+        week=week_start_of(killed_at),
+        instance=instance,
+        boss=boss,
+        report=report,
+    )
+    db.execute(
+        query.on_conflict_do_update(
+            index_elements=["character_id", "week", "instance", "boss"],
+            set_={"report": func.coalesce(CharacterKill.report, query.excluded.report)},
+        )
+    )

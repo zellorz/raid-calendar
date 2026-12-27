@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, selectinload
 from raid_calendar.core import weeks
 from raid_calendar.core.instances import ENCOUNTERS, INSTANCES, Instance
 from raid_calendar.models import (
+    GOING,
     BossPull,
     Character,
     Guest,
@@ -33,6 +34,7 @@ from raid_calendar.services.log_import import (
     find_character,
     save_pulls,
 )
+from raid_calendar.services.proposals import keep_proposal
 from raid_calendar.services.warcraft_logs import (
     LogError,
     LogFight,
@@ -286,12 +288,19 @@ def find_done(db: Session, outing: Outing) -> Raid | None:
 
 
 def find_date(db: Session, outing: Outing) -> Raid | None:
-    """The date that was proposed for that night, the closest one if there are several."""
+    """The date that was proposed for that night, the closest one if there are several. If most of
+    the people who said yes are not there, it is something else."""
+    came = {character.player_id for character in outing.ours.values()}
+
+    def is_it(raid: Raid) -> bool:
+        going = {signup.player_id for signup in raid.signups if signup.status in GOING}
+        return not raid.was_done and len(going & came) * 2 >= len(going)
+
     raids = get_raids(
         db, outing.instance, outing.starts_at - LOG_AFTER, outing.starts_at + LOG_BEFORE
     )
     return min(
-        (raid for raid in raids if not raid.was_done),
+        (raid for raid in raids if is_it(raid)),
         key=lambda raid: (raid.is_retired, abs(raid.starts_at - outing.starts_at)),
         default=None,
     )
@@ -374,6 +383,9 @@ def apply(db: Session, raid: Raid, outing: Outing) -> bool:
         for pull in outing.pulls
     ]
     pulls = add_pulls(others, new)
+    if not raid.was_done and not raid.was_found:
+        keep_proposal(raid)
+        raid.starts_at = outing.starts_at.replace(second=0, microsecond=0)
     is_new = {(pull.report, pull.fight_id) for pull in pulls} != before
     if is_new:
         if is_start:
@@ -407,7 +419,7 @@ def take(db: Session, outing: Outing) -> tuple[Raid | None, bool]:
         raid = find_date(db, outing)
     if raid is None:
         starts_at = outing.starts_at.replace(second=0, microsecond=0)
-        raid = Raid(instance=outing.instance, starts_at=starts_at)
+        raid = Raid(instance=outing.instance, starts_at=starts_at, was_found=True)
         db.add(raid)
         db.flush()
         logger.info("Found a raid in the logs: %s", outing.instance)

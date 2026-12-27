@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 // A few screens don't need a routing library: the address bar is the state
 
 export type Route =
-  | { view: 'week' | 'saves' | 'schedule'; week: string }
+  | { view: 'week' | 'saves' | 'schedule'; week: string; raid: number | null }
   | { view: 'raid' | 'character'; id: number }
   | { view: 'boss'; slug: string }
   | { view: 'guide'; slug: string | null }
@@ -18,6 +18,12 @@ export function navigate(path: string): void {
   window.history.pushState(null, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
   window.scrollTo(0, 0)
+}
+
+/** Change the address without a new step in the history. */
+export function replaceAddress(path: string): void {
+  window.history.replaceState(null, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 export function useRoute(): Route {
@@ -42,5 +48,6 @@ export function useRoute(): Route {
     view:
       url.pathname === '/saves' ? 'saves' : url.pathname === '/horarios' ? 'schedule' : 'week',
     week: url.searchParams.get('semana') ?? 'current',
+    raid: Number(url.searchParams.get('raid')) || null, // a proposal to open over the week
   }
 }

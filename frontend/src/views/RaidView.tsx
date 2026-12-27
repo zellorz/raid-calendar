@@ -14,10 +14,10 @@ import RaidDates from '../components/RaidDates'
 import RaidForm from '../components/RaidForm'
 import RaidNumbers from '../components/RaidNumbers'
 import RoleIcon from '../components/RoleIcon'
-import SignupPanel from '../components/SignupPanel'
 import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../components/ui'
 import { raidSlug } from '../data/raids'
 import { api } from '../lib/api'
+import { raidLogs } from '../lib/logs'
 import { itemUrl } from '../lib/sheet'
 import type { AppData } from '../lib/context'
 import { formatWhen, hasStarted, isOver, toLocalInput } from '../lib/dates'
@@ -44,7 +44,7 @@ import { useAction } from '../lib/useAction'
 type Props = { raid: Raid; data: AppData }
 
 export default function RaidView({ raid, data }: Props) {
-  const { meta, players, me, week, instances, refresh } = data
+  const { meta, players, week, instances, refresh } = data
   const instance = instances.get(raid.instance)!
   const over = isOver(raid.starts_at) || wasDone(raid)
   const isClosed = raid.is_closed
@@ -54,9 +54,12 @@ export default function RaidView({ raid, data }: Props) {
   const { busy, error, run } = useAction()
 
   async function remove() {
-    if (!window.confirm(
-      `¿Borrar esta raid, con sus asistentes y su loot${raid.discord_url ? ', y su canal de Discord' : ''}? No se puede deshacer.${raid.log_urls.length > 0 ? ' Su log no volverá a crearla.' : ''}`,
-    )) return
+    const log = raid.log_urls.length > 0 ? ' Su log no volverá a crearla.' : ''
+    const question =
+      wasDone(raid) && raid.was_proposed
+        ? `¿Quitar esta raid? La propuesta vuelve a quedar como estaba, con sus respuestas.${log}`
+        : `¿Borrar esta raid, con sus asistentes y su loot${raid.discord_url ? ', y su canal de Discord' : ''}? No se puede deshacer.${log}`
+    if (!window.confirm(question)) return
     if (await run(() => api.deleteRaid(raid.id))) navigate(`/?semana=${raid.week}`)
   }
 
@@ -77,12 +80,7 @@ export default function RaidView({ raid, data }: Props) {
               <span className={`${tag} border-accent text-accent`}>En curso</span>
             ) : wasDone(raid) ? (
               <span className={`${tag} ${INSTANCE_BORDER[raid.instance]}`}>Hecha</span>
-            ) : (
-              !over &&
-              !raid.was_skipped && (
-                <span className={`${tag} border-accent bg-accent text-ground`}>En votación</span>
-              )
-            )}
+            ) : null}
           </div>
           <p className="mt-2 text-soft first-letter:uppercase">
             {formatWhen(raid.starts_at, meta.timezone)}
@@ -140,7 +138,7 @@ export default function RaidView({ raid, data }: Props) {
             <section className={`${panel} max-lg:order-1`}>
               <div className="mb-3 flex items-center justify-between gap-4">
                 <h2 className={heading}>Resumen</h2>
-                <LogButtons urls={raid.log_urls} />
+                <LogButtons urls={raidLogs(raid, week)} owners={data.week.log_owners} />
               </div>
               <RaidNumbers raid={raid} data={data} />
             </section>
@@ -150,12 +148,6 @@ export default function RaidView({ raid, data }: Props) {
           </div>
         </div>
         <div className="flex flex-col gap-6 max-lg:contents">
-          {!over && (
-            <section className={`${panel} max-lg:order-1`}>
-              <h2 className={`${heading} mb-4`}>¿Vienes?</h2>
-              <SignupPanel raid={raid} me={me} saves={week.saves} onChange={refresh} large />
-            </section>
-          )}
           <div className="max-lg:order-2">
             <Roster raid={raid} data={data} instance={instance} />
           </div>
@@ -307,7 +299,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   const canEdit =
     data.meta.is_admin || (!raid.is_closed && (!over || !data.meta.can_read_logs))
   const going = new Set(
-    raid.signups.filter((signup) => signup.status === 'yes').map((signup) => signup.player_id),
+    raid.signups.filter((signup) => signup.status === 'yes' || signup.status === 'late').map((signup) => signup.player_id),
   )
   // Yourself you sign up with the big button, until the raid is over
   const available = players.filter(

@@ -4,6 +4,7 @@ import CreateRaidDialog from '../components/CreateRaidDialog'
 import { DoneBoard } from '../components/DoneBoard'
 import DoneCard from '../components/DoneCard'
 import OptionBoard from '../components/OptionBoard'
+import ProposalDialog from '../components/ProposalDialog'
 import SkippedRaids from '../components/SkippedRaids'
 import SpecialDayDialog from '../components/SpecialDayDialog'
 import WeekHeader from '../components/WeekHeader'
@@ -12,11 +13,14 @@ import type { AppData } from '../lib/context'
 import { wasDone } from '../lib/roster'
 import { useNow } from '../lib/useNow'
 
-export default function WeekView({ data }: { data: AppData }) {
+type Props = { data: AppData; openRaidId: number | null }
+
+export default function WeekView({ data, openRaidId }: Props) {
   const { meta, week } = data
   const isPast = useNow() >= Date.parse(week.ends_at)
   const [isProposing, setIsProposing] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
+  const [openId, setOpenId] = useState(openRaidId)
   const [isMarking, setIsMarking] = useState(false)
 
   const shown = week.raids.filter((raid) => !raid.was_skipped)
@@ -24,6 +28,8 @@ export default function WeekView({ data }: { data: AppData }) {
   const done = shown.filter(wasDone)
   // A week that has passed only has what was done
   const hasOptions = !isPast || done.length < shown.length
+
+  const opened = shown.find((raid) => raid.id === openId && !wasDone(raid))
 
   return (
     <>
@@ -43,7 +49,7 @@ export default function WeekView({ data }: { data: AppData }) {
         </div>
       </WeekHeader>
 
-      {hasOptions && <OptionBoard data={data} />}
+      {hasOptions && <OptionBoard data={data} onOpen={(raid) => setOpenId(raid.id)} />}
       {hasOptions && done.length === shown.length && (
         <p className="text-soft">No hay fechas por votar.</p>
       )}
@@ -62,6 +68,7 @@ export default function WeekView({ data }: { data: AppData }) {
       )}
       {skipped.length > 0 && <SkippedRaids raids={skipped} data={data} />}
 
+      {opened && <ProposalDialog raid={opened} data={data} onClose={() => setOpenId(null)} />}
       {isMarking && <SpecialDayDialog data={data} onClose={() => setIsMarking(false)} />}
       {isAdding && <AdminRaidDialog data={data} onClose={() => setIsAdding(false)} />}
       {isProposing && (

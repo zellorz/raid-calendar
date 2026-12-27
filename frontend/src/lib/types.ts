@@ -1,7 +1,8 @@
 // Same shapes as the Pydantic schemas of the API
 
 export type Role = 'tank' | 'healer' | 'dps' | 'flex'
-export type Status = 'yes' | 'maybe' | 'no'
+export type Status = 'yes' | 'late' | 'bench' | 'maybe' | 'no'
+export type Spot = 'tank' | 'melee' | 'ranged' | 'healer'
 export type InstanceSlug = 'barrow_deeps' | 'hyjal_summit' | 'onyxias_lair'
 export type WowClass =
   | 'druid'
@@ -63,19 +64,34 @@ export type DiscordAnswer = {
   name: string
   status: Status
   role: Role | null
+  spot: Spot | null
   wow_class: WowClass | null
+  created_at: string
 }
 
 export type Signup = {
   player_id: number
   character_id: number | null
   role: Role | null
+  spot: Spot | null
+  is_odd: boolean // none of their characters can take that place
   status: Status
+  created_at: string
 }
 
-export type GuestInput = { name: string; role: Role; wow_class: WowClass | null }
+/** Only what the person chooses. The server works out the rest. */
+export type SignupInput = { status: Status; spot?: Spot; character_id?: number; role?: Role }
 
-export type Guest = Omit<GuestInput, 'role'> & { id: number; role: Role | null }
+export type GuestInput = { name: string; role?: Role; spot?: Spot; wow_class: WowClass | null }
+
+export type Guest = {
+  id: number
+  name: string
+  role: Role | null
+  spot: Spot
+  wow_class: WowClass | null
+  created_at: string
+}
 
 export type Loot = {
   id: number
@@ -99,6 +115,7 @@ export type Raid = {
   guests: Guest[]
   discord_answers: DiscordAnswer[]
   discord_url: string | null
+  was_proposed: boolean // deleting it brings the proposal back
   was_skipped: boolean // nobody did it: only the admin sees it
   is_live: boolean // going on now, according to its log
   is_finished: boolean // the group will not go on this week, says the admin
@@ -259,6 +276,7 @@ export type Week = {
   outings: Outing[]
   saves: Save[]
   previous_saves: Save[]
+  log_owners: Record<string, string> // code of a log -> who recorded it
   special_days: SpecialDay[]
 }
 

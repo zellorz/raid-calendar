@@ -17,7 +17,7 @@ WEEK = "/api/weeks/2026-12-23"
 
 @pytest.fixture
 def group(client, make_player):
-    return [make_player(name) for name in ("Pau", "Laia", "Marc", "Nuria")]
+    return [make_player(name) for name in ("Pau", "Laia", "Marc", "Nuria", "Oriol", "Rita")]
 
 
 @pytest.fixture(autouse=True)
@@ -119,7 +119,7 @@ def test_it_takes_the_date_of_that_night(client, record, group, make_raid):
 
 def test_everything_dead_closes_it(client, record, make_raid):
     later = make_raid("2026-12-26T21:30")
-    assert record("aaaaaaaa1", BOSSES) is True
+    assert record("aaaaaaaa1", BOSSES, ours=5) is True
     assert raids(client)[0]["is_live"] is False
     assert client.get(f"/api/raids/{later['id']}").json()["is_retired"] is True
 
@@ -143,7 +143,7 @@ def test_a_log_uploaded_the_day_after(client, record):
 
 
 def test_the_second_part(client, record):
-    record("aaaaaaaa1", BOSSES[:6], now=300)
+    record("aaaaaaaa1", BOSSES[:6], ours=5, now=300)
     record("bbbbbbbb2", BOSSES[6:], start=2 * 24 * 60, now=3 * 24 * 60)
     first, second = raids(client)
     assert (second["part"], second["continues_id"]) == (2, first["id"])
@@ -152,7 +152,7 @@ def test_the_second_part(client, record):
 
 def test_the_same_raid_again_with_other_characters(client, record, group, make_raid):
     """It is not a second part: the bosses die again. And the first group can still go on."""
-    record("aaaaaaaa1", BOSSES[:6], now=300)
+    record("aaaaaaaa1", BOSSES[:6], ours=5, now=300)
     later = make_raid("2026-12-28T21:30")
     alts = []
     for player, _ in group[:3]:
@@ -236,3 +236,52 @@ def test_a_raid_marked_by_hand_is_in_the_timeline(client, group, make_raid):
     client.put(f"/api/raids/{raid['id']}/kills", json={"bosses": BOSSES[:2]})
     (outing,) = client.get(WEEK).json()["outings"]
     assert (outing["raid_id"], outing["people"], outing["wipes"]) == (raid["id"], 1, None)
+
+
+def test_a_few_with_strangers_decide_nothing_for_the_rest(client, record, make_raid):
+    later = make_raid("2026-12-26T21:30")
+    record("aaaaaaaa1", BOSSES, ours=3, now=300)
+    after = client.get(f"/api/raids/{later['id']}").json()
+    assert (after["is_retired"], after["part"], len(raids(client))) == (False, 1, 1)
+
+
+def test_a_proposal_is_not_taken_without_most_of_its_people(client, record, group, make_raid):
+    tonight = make_raid("2026-12-24T21:30")
+    url = f"/api/raids/{tonight['id']}"
+    for player, _ in group:
+        client.put(f"{url}/signups/{player['id']}", json={"status": "yes"})
+    record("aaaaaaaa1", BOSSES[:3], ours=2, now=300, names=["Pauchar", "Laiachar"])
+    assert client.get(url).json()["kills"] == []
+    client.delete(f"{url}/signups/{group[5][0]['id']}")
+    client.delete(f"{url}/signups/{group[4][0]['id']}")
+    record("bbbbbbbb2", BOSSES[:4], ours=3, now=300, others=["Other Person"] * 1)
+    assert client.get(url).json()["kills"] == sorted(BOSSES[:4])
+
+
+def test_after_a_mistake_the_proposal_is_as_it_was(client, record, group, make_raid, admin):
+    url = f"/api/raids/{make_raid('2026-12-24T21:30')['id']}"
+    answers = ("yes", "yes", "late", "maybe", "bench", "no")
+    for (player, _), status in zip(group, answers, strict=True):
+        client.put(f"{url}/signups/{player['id']}", json={"status": status})
+    client.post(f"{url}/guests", json={"name": "Alguien Lejos", "spot": "healer"})
+    before = client.get(url).json()
+    record("aaaaaaaa1", BOSSES[:4], start=12, now=300)
+    done = client.get(url).json()
+    assert [s["status"] for s in done["signups"]] == ["yes"] * 3
+    assert done["was_proposed"] and done["starts_at"] != before["starts_at"]
+    assert client.delete(url, headers=admin).status_code == 204
+    after = client.get(url).json()
+    for key in ("starts_at", "kills", "log_urls", "was_proposed"):
+        assert after[key] == before[key]
+    people = lambda raid: [(s["player_id"], s["status"], s["spot"]) for s in raid["signups"]]  # noqa: E731
+    assert people(after) == people(before)
+    assert [(g["name"], g["spot"]) for g in after["guests"]] == [("Alguien Lejos", "healer")]
+    record("aaaaaaaa1", BOSSES[:5], start=12, now=300)  # its log is not ours any more
+    assert client.get(url).json()["kills"] == []
+
+
+def test_one_boss_has_no_parts(client, admin, make_raid):
+    first, second = (make_raid(f"2026-12-2{day}T21:30", "onyxias_lair") for day in (4, 6))
+    link = "https://forever.warcraftlogs.com/reports/abcdefgh12345678"
+    client.patch(f"/api/raids/{first['id']}", json={"log_url": link})
+    assert client.get(f"/api/raids/{second['id']}").json()["part"] == 1

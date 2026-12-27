@@ -206,6 +206,22 @@ def fetch_logs(name: str, ruleset: str) -> tuple[dict[str, list[LogFight]], floa
         raise LogError("Warcraft Logs is not answering") from error
 
 
+def fetch_owners(codes: list[str]) -> dict[str, str | None]:
+    """The name of the account that uploaded each log. It is only an extra, so it goes alone."""
+    fields = " ".join(
+        f'r{n}: report(code: "{code}") {{ owner {{ name }} }}' for n, code in enumerate(codes)
+    )
+    try:
+        found = _ask(f"{{ reportData {{ {fields} }} }}")["data"]["reportData"]
+        return {
+            code: ((found.get(f"r{n}") or {}).get("owner") or {}).get("name")
+            for n, code in enumerate(codes)
+        }
+    except (LogError, ValueError, KeyError, TypeError, AttributeError) as error:
+        logger.warning("Could not read who recorded some logs: %r", error)
+        return {}
+
+
 def ask_rankings(code: str, metric: str) -> dict:
     """What everyone did in each kill, and how it compares with the rest of the world."""
     body = _ask(RANKINGS_QUERY, code=code, metric=metric)

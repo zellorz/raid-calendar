@@ -9,9 +9,10 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from raid_calendar.core.config import settings
+from raid_calendar.models.specs import SPECS
 from raid_calendar.services import discord, raid_helper
 from raid_calendar.services.discord import DiscordError
-from raid_calendar.services.raid_helper import SPECS, RaidHelperError
+from raid_calendar.services.raid_helper import RaidHelperError
 
 CATEGORY = 4
 PERMISSIONS = 1024 + 16  # View Channels and Manage Channels
@@ -100,7 +101,8 @@ def check_event(channel_id: str, check_all: bool) -> str:
         step("The time of the event can change")
 
     wrong = []
-    for number, (_, _, class_name, spec) in enumerate(SPECS):
+    for number, (_, spot, spec) in enumerate(SPECS):
+        class_name = spot.title()
         name = f"Prueba {number}"
         body = {"isFake": True, "name": name, "className": class_name, "specName": spec}
         try:

@@ -1,5 +1,4 @@
 import { useContext } from 'react'
-import { ANSWERS } from '../lib/answers'
 import type { AppData } from '../lib/context'
 import { formatDate, formatTime, isOver, toLocalInput } from '../lib/dates'
 import {
@@ -12,9 +11,9 @@ import {
 } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Raid } from '../lib/types'
-import { AnswerIcon } from './AnswerButtons'
 import PendingDot from './PendingDot'
 import PeopleCount from './PeopleCount'
+import SpotIcon, { StatusIcon } from './SpotIcon'
 import { Link } from './ui'
 
 /** The other parts and dates of a raid, with the same look as in the calendar. Once one of the dates
@@ -91,12 +90,13 @@ function DateLink({ raid, isCurrent, isBest, data }: DateLinkProps) {
           <PeopleCount count={getRoster(raid, players).count} size={instance.size} />
         )}
       </span>
-      {!wasDone(raid) && mine && (
-        <span className={isBest ? '' : ANSWERS[mine.status].text}>
-          <span className="sr-only">Tu respuesta: {ANSWERS[mine.status].label}</span>
-          <AnswerIcon status={mine.status} className="size-4" />
-        </span>
-      )}
+      {!wasDone(raid) &&
+        mine &&
+        (mine.status === 'yes' ? (
+          <SpotIcon spot={mine.spot ?? 'melee'} />
+        ) : (
+          <StatusIcon status={mine.status} />
+        ))}
       {needsAnswer(raid, me, sheets.byId) && (
         <PendingDot className="absolute -top-1 -right-1 ring-2 ring-ground" />
       )}

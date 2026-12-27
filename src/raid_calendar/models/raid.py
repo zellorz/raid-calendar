@@ -11,17 +11,22 @@ from sqlalchemy import (
     or_,
     select,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
 
 from raid_calendar.core.db import Base
 from raid_calendar.core.instances import Instance
 from raid_calendar.core.weeks import is_past_week, night_end
-from raid_calendar.models.enums import Role, SignupStatus, WowClass, enum_column
+from raid_calendar.models.enums import Role, SignupStatus, Spot, WowClass, enum_column
 from raid_calendar.models.player import Character, Player
 from raid_calendar.models.sheet import Picture
+from raid_calendar.models.specs import BY_SPEC, spec_of, spots_of
 
-# After this long, the channel of a raid is deleted, and a raid that nobody did stops showing
+# After this long, the channel of a raid is deleted
 GONE_AFTER = timedelta(days=2)
+FORGOTTEN_AFTER = timedelta(days=1)  # a proposal that nobody did stops showing
+
+MANY = 5  # people of the group in a raid that nobody proposed, to speak for all of them
 
 
 class Raid(Base):
@@ -36,6 +41,10 @@ class Raid(Base):
     log_url: Mapped[str | None] = mapped_column(String(300))
     # It stays even if the log is removed: once there was a log, the raid is history
     was_logged: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # It was not proposed: we found it in the logs, and it can be only some of us
+    was_found: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # What was proposed and who answered, as it was when the raid was done. What happened is above
+    proposal: Mapped[dict | None] = mapped_column(JSONB)
     # The log is still growing, so nothing is decided yet about the other dates
     is_live: Mapped[bool] = mapped_column(default=False, server_default=false())
     log_seconds: Mapped[int | None]  # from the first pull to the end of the last one
@@ -95,6 +104,13 @@ class Raid(Base):
         return bool(self.was_logged or self.kills or self.loot)
 
     @property
+    def is_of_group(self) -> bool:
+        """If the other dates of the week depend on it. Some of us can go with other people, and
+        that decides nothing for the rest."""
+        came = sum(signup.status == SignupStatus.YES for signup in self.signups)
+        return self.was_done and (not self.was_found or came >= MANY)
+
+    @property
     def was_skipped(self) -> bool:
         """An option that did not win: not needed, or its day has passed, with no trace of it.
 
@@ -103,7 +119,7 @@ class Raid(Base):
         if self.was_done:
             return False
         now = datetime.now(UTC)
-        if self.is_retired or self.starts_at < now - GONE_AFTER:
+        if self.is_retired or self.starts_at < now - FORGOTTEN_AFTER:
             return True
         end = night_end(self.starts_at)
         return end <= now and did_another(self, end)
@@ -120,13 +136,13 @@ class Raid(Base):
 def did_another(raid: Raid, end: datetime) -> bool:
     """If there is some other raid done in the night that ends then."""
     db = object_session(raid)
-    query = select(Raid.id).where(
+    query = select(Raid).where(
         Raid.id != raid.id,
         Raid.starts_at >= end - timedelta(days=1),
         Raid.starts_at < end,
         or_(Raid.was_logged, Raid.kills.any(), Raid.loot.any()),
     )
-    return db is not None and db.scalar(query.limit(1)) is not None
+    return db is not None and any(other.is_of_group for other in db.scalars(query))
 
 
 class Signup(Base):
@@ -143,12 +159,25 @@ class Signup(Base):
         ForeignKey("characters.id", ondelete="CASCADE"), index=True
     )
     role: Mapped[Role | None] = mapped_column(enum_column(Role))
+    spec: Mapped[str | None] = mapped_column(String(20))  # see specs.py
     status: Mapped[SignupStatus] = mapped_column(enum_column(SignupStatus))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # To know which answer is newer, this one or the one in Discord
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     player: Mapped[Player] = relationship()
     character: Mapped[Character | None] = relationship()
+
+    @property
+    def spot(self) -> Spot | None:
+        if self.character is None:
+            return None
+        return BY_SPEC[self.spec or spec_of(self.character.wow_class, self.role)][1]
+
+    @property
+    def is_odd(self) -> bool:
+        """In Discord anyone can choose a place that none of their characters can take."""
+        return self.character is not None and self.spot not in spots_of(self.character.wow_class)
 
 
 class DiscordSignup(Base):
@@ -165,6 +194,7 @@ class DiscordSignup(Base):
     class_name: Mapped[str] = mapped_column(String(40))  # Tank, Melee, Tentative...
     spec_name: Mapped[str | None] = mapped_column(String(40))
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Whose answer it is here, when it is also here
     player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"))
     guest_id: Mapped[int | None] = mapped_column(ForeignKey("guests.id", ondelete="SET NULL"))
@@ -180,6 +210,12 @@ class Guest(Base):
     name: Mapped[str] = mapped_column(String(40))
     role: Mapped[Role | None] = mapped_column(enum_column(Role))  # empty when not known
     wow_class: Mapped[WowClass | None] = mapped_column(enum_column(WowClass))
+    spec: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def spot(self) -> Spot:
+        return BY_SPEC[self.spec or spec_of(self.wow_class, self.role)][1]
 
 
 class BossKill(Base):
