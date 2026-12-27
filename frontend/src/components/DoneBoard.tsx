@@ -7,6 +7,7 @@ import BossBar from './BossBar'
 import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
 import DayGrid from './DayGrid'
+import LiveLabel from './LiveLabel'
 import OutingPopup from './OutingPopup'
 import RaidScene from './RaidScene'
 import SkullIcon from './SkullIcon'
@@ -85,7 +86,7 @@ function DoneCell({ raid, data, outing }: { raid: Raid; data: AppData; outing?: 
       <span className={`font-semibold max-md:text-xs ${INSTANCE_TEXT[raid.instance]}`}>
         {instance.short_name}
       </span>
-      {raid.is_live && <span className="text-sm text-accent max-md:sr-only">En curso</span>}
+      {raid.is_live && <LiveLabel isShort className="text-sm" />}
       {/* It doesn't fit in a phone, and the whole bar says it too */}
       {dead === total && <span className="text-sm max-md:hidden">Raid cleared!</span>}
       <span className="mt-auto">
@@ -132,7 +133,7 @@ function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
       data={data}
       label={`${instance.name}${outing.is_live ? ', en curso' : ''}, ${dead}/${total} bosses, con ${ours.map((character) => character.name).join(' y ')}`}
       className={`group relative isolate flex w-full items-center justify-between overflow-hidden rounded-sm p-1 leading-tight max-md:flex-col md:px-1.5 ${
-        outing.is_live ? 'outline-2 outline-accent md:h-13' : 'md:h-9'
+        outing.is_live ? 'outline-2 outline-accent md:h-14 md:pb-5.5' : 'md:h-9'
       }`}
     >
       <Backdrop instance={outing.instance} />
@@ -140,7 +141,12 @@ function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
         <span className={`block font-semibold max-md:text-xs ${INSTANCE_TEXT[outing.instance]}`}>
           {instance.short_name}
         </span>
-        {outing.is_live && <span className="text-sm text-accent max-md:sr-only">En curso</span>}
+        {outing.is_live && (
+          <LiveLabel
+            isShort
+            className="text-sm leading-none md:absolute md:bottom-1.5 md:left-1.5"
+          />
+        )}
       </span>
       <span className="flex items-center gap-2">
         <span className="flex items-center gap-1 font-display text-lg leading-none font-semibold">

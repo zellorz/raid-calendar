@@ -9,6 +9,7 @@ import type { Outing } from '../lib/types'
 import { useAction } from '../lib/useAction'
 import BossBar from './BossBar'
 import ClassName from './ClassName'
+import LiveLabel from './LiveLabel'
 import LogButtons from './LogButtons'
 import { Button, ErrorText } from './ui'
 
@@ -48,7 +49,7 @@ export default function OutingPopup({ outing, data, label, children, className =
             <p className="mt-1.5 text-soft first-letter:uppercase">
               {formatWhen(outing.starts_at, meta.timezone)}
             </p>
-            {outing.is_live && <p className="text-accent">En curso</p>}
+            {outing.is_live && <LiveLabel />}
           </div>
           <LogButtons urls={outing.reports.map(reportUrl)} owners={data.week.log_owners} />
         </div>

@@ -6,6 +6,7 @@ import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
 import FinishButton from '../components/FinishButton'
 import GroupPhoto from '../components/GroupPhoto'
+import LiveLabel from '../components/LiveLabel'
 import LiveRaid from '../components/LiveRaid'
 import LogDialog from '../components/LogDialog'
 import LogButtons from '../components/LogButtons'
@@ -77,7 +78,7 @@ export default function RaidView({ raid, data }: Props) {
               {raidTitle(raid, instance)}
             </h1>
             {raid.is_live ? (
-              <span className={`${tag} border-accent text-accent`}>En curso</span>
+              <LiveLabel className={`${tag} border-accent`} />
             ) : wasDone(raid) ? (
               <span className={`${tag} ${INSTANCE_BORDER[raid.instance]}`}>Hecha</span>
             ) : null}

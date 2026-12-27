@@ -98,8 +98,9 @@ export default function SavesView({ data }: { data: AppData }) {
                       {!canEdit && !save ? (
                         <span className="inline-flex h-10 items-center px-2 text-soft sm:px-3">Libre</span>
                       ) : !canEdit && save ? (
+                        // All as wide as the longest one, so the logs are in a line
                         <span
-                          className={`inline-flex h-10 items-center rounded-sm px-2 font-semibold sm:px-3 text-ground ${INSTANCE_BG[instance.slug]}`}
+                          className={`inline-flex h-10 min-w-15 items-center justify-center rounded-sm px-2 font-semibold text-ground sm:min-w-18 sm:px-3 ${INSTANCE_BG[instance.slug]}`}
                         >
                           {saveLabel(save.bosses, instance)}
                         </span>
