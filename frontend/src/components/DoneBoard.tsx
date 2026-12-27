@@ -1,8 +1,11 @@
+import { useState, type ReactNode } from 'react'
 import type { AppData } from '../lib/context'
-import { INSTANCE_BG, INSTANCE_TEXT, allCharacters, deadBosses, wasDone } from '../lib/roster'
+import { INSTANCE_TEXT, INSTANCE_TINT, allCharacters, deadBosses, wasDone } from '../lib/roster'
 import type { Outing, Raid } from '../lib/types'
+import { tooltipBox } from '../lib/useTooltip'
 import BossBar from './BossBar'
 import CharacterFace from './CharacterFace'
+import ClassName from './ClassName'
 import DayGrid from './DayGrid'
 import OutingPopup from './OutingPopup'
 import RaidScene from './RaidScene'
@@ -46,14 +49,18 @@ export function OutingBoard({ data }: { data: AppData }) {
           .sort((a, b) => Number(b.raid_id !== null) - Number(a.raid_id !== null))
           .map((outing) => {
             const raid = week.raids.find((raid) => raid.id === outing.raid_id)
-            return raid ? (
-              <DoneCell key={raid.id} raid={raid} data={data} outing={outing} />
-            ) : (
-              <OutingCell
-                key={`${outing.instance}${outing.reports[0]}${outing.starts_at}`}
+            return (
+              <WithNames
+                key={raid?.id ?? `${outing.instance}${outing.reports[0]}${outing.starts_at}`}
                 outing={outing}
                 data={data}
-              />
+              >
+                {raid ? (
+                  <DoneCell raid={raid} data={data} outing={outing} />
+                ) : (
+                  <OutingCell outing={outing} data={data} />
+                )}
+              </WithNames>
             )
           })
       }
@@ -115,27 +122,78 @@ function Faces({ ids, data, limit }: FacesProps) {
   )
 }
 
-/** A raid that some of us did with other people: one line, because there can be many. */
+/** A raid that some of us did with other people. Without the drawing, to not take it for one of the
+ * group, but as a block of its color. */
 function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
   const instance = data.instances.get(outing.instance)!
   const characters = allCharacters(data.players)
   const ours = outing.character_ids.flatMap((id) => characters.get(id) ?? [])
-  const score = `${outing.bosses.length}/${instance.bosses.length}`
+  const [dead, total] = [outing.bosses.length, instance.bosses.length]
   return (
     <OutingPopup
       outing={outing}
       data={data}
-      label={`${instance.name}, ${score} bosses, con ${ours.map((character) => character.name).join(' y ')}`}
-      className="relative z-2 flex min-h-8 w-full items-center gap-1 overflow-hidden rounded-sm bg-raised pr-1 pl-2 text-left leading-tight transition hover:brightness-130 max-md:justify-center"
+      label={`${instance.name}, ${dead}/${total} bosses, con ${ours.map((character) => character.name).join(' y ')}`}
+      className={`flex w-full flex-col gap-0.5 rounded-sm p-1 text-left leading-tight transition hover:brightness-130 max-md:text-center md:px-2.5 md:py-1.5 ${INSTANCE_TINT[outing.instance]}`}
     >
-      <span className={`absolute inset-y-0 left-0 w-1 ${INSTANCE_BG[outing.instance]}`} />
-      <span className={`grow truncate max-lg:hidden ${INSTANCE_TEXT[outing.instance]}`}>
-        {instance.short_name}
+      <span className="flex min-h-6 w-full items-center justify-between gap-1 max-md:justify-center">
+        <span className={`font-semibold max-md:text-xs ${INSTANCE_TEXT[outing.instance]}`}>
+          {instance.short_name}
+        </span>
+        <Faces ids={outing.character_ids} data={data} limit={3} />
       </span>
-      <span className="font-display text-lg leading-none font-semibold max-lg:grow max-md:grow-0">
-        {score}
+      <span className="w-full">
+        <BossBar instance={outing.instance} dead={dead} total={total} />
       </span>
-      <Faces ids={outing.character_ids} data={data} limit={3} />
     </OutingPopup>
+  )
+}
+
+const TIP_WIDTH = 240 // px, more or less
+
+/** With the mouse over a raid, the names of all of us who went: the faces are too small. A click does
+ * the same as ever. */
+function WithNames({ outing, data, children }: { outing: Outing; data: AppData; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const characters = allCharacters(data.players)
+  const ours = outing.character_ids
+    .flatMap((id) => characters.get(id) ?? [])
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const others = outing.people - ours.length
+  return (
+    <div
+      className={`relative flex flex-col ${isOpen ? 'z-20' : 'z-2'}`}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && setIsOpen(true)}
+      onPointerLeave={() => setIsOpen(false)}
+      onClick={() => setIsOpen(false)}
+      onFocus={(event) => event.target.matches(':focus-visible') && setIsOpen(true)}
+      onBlur={() => setIsOpen(false)}
+    >
+      {children}
+      {isOpen && ours.length > 0 && (
+        <div
+          role="tooltip"
+          // Where there is room for it
+          ref={(box) => {
+            const place = box?.parentElement?.getBoundingClientRect()
+            if (!box || !place) return
+            const isRight = place.left + TIP_WIDTH > document.documentElement.clientWidth
+            const isAbove = place.bottom + box.offsetHeight > window.innerHeight
+            box.style[isRight ? 'right' : 'left'] = '0'
+            box.style[isAbove ? 'bottom' : 'top'] = 'calc(100% + 4px)'
+          }}
+          className={`${tooltipBox} w-max border-edge`}
+        >
+          <ul className={ours.length > 8 ? 'grid grid-cols-2 gap-x-5' : ''}>
+            {ours.map((character) => (
+              <li key={character.id} className="py-0.5 whitespace-nowrap">
+                <ClassName name={character.name} wowClass={character.wow_class} hasLink={false} />
+              </li>
+            ))}
+          </ul>
+          {others > 0 && <p className="mt-1 text-sm text-muted">y {others} de fuera</p>}
+        </div>
+      )}
+    </div>
   )
 }

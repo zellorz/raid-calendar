@@ -212,7 +212,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Semana y Saves
 
 - **Semana** es del grupo: arriba las fechas propuestas y debajo las raids hechas.
-- **Saves** es de cada personaje: todo lo que ha hecho cada uno esa semana, con el grupo o por su cuenta, y debajo la tabla.
+- **Saves** es de cada personaje: todo lo que ha hecho cada uno esa semana, con el grupo o por su cuenta, y debajo la tabla. Las del grupo llevan dibujo y las demás son un bloque liso de su color. Al pasar el ratón salen los nombres.
 - Las tres filas de días salen de `DayGrid.tsx`.
 
 ## Propuestas
