@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { api } from '../lib/api'
-import { CLASSES, ROLE_LABEL, activeCharacters, mainOf } from '../lib/roster'
+import { CLASSES, ROLE_LABEL, activeCharacters, mainsOf } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Player } from '../lib/types'
 import { useAction } from '../lib/useAction'
@@ -51,18 +51,26 @@ export function NickForm({ player, refresh, onSaved }: Props & { onSaved?: () =>
 }
 
 /** Add, edit and remove the characters of a player. */
-export function CharacterList({ player, refresh }: Props) {
+export function CharacterList({
+  player,
+  refresh,
+  canHaveTwoMains = false,
+}: Props & { canHaveTwoMains?: boolean }) {
   const [open, setOpen] = useState<number | 'new' | null>(null)
   const { busy, error, run } = useAction()
   const characters = activeCharacters(player)
-  const main = mainOf(player, useContext(SheetsContext).byId)
+  const mains = mainsOf(player, useContext(SheetsContext).byId)
+
+  function change(action: () => Promise<unknown>) {
+    void run(async () => {
+      await action()
+      await refresh()
+    })
+  }
 
   function remove(character: Character) {
     if (!window.confirm(`¿Quitar a ${character.name}? Las raids que ya hizo se conservan.`)) return
-    void run(async () => {
-      await api.archiveCharacter(character.id)
-      await refresh()
-    })
+    change(() => api.archiveCharacter(character.id))
   }
 
   return (
@@ -93,23 +101,40 @@ export function CharacterList({ player, refresh }: Props) {
                 />
                 <p className="text-muted">
                   {CLASSES[character.wow_class].label}, {ROLE_LABEL[character.role]}
-                  {characters.length > 1 && character === main && (
+                  {characters.length > 1 && mains.includes(character) && (
                     <span className="text-accent">, main</span>
                   )}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {character !== main && (
+                {!mains.includes(character) && (
+                  <Button disabled={busy} onClick={() => change(() => api.chooseMain(character.id))}>
+                    Hacer main
+                  </Button>
+                )}
+                {canHaveTwoMains && !mains.includes(character) && mains.length === 1 && (
                   <Button
                     disabled={busy}
                     onClick={() =>
-                      void run(async () => {
-                        await api.chooseMain(character.id)
-                        await refresh()
-                      })
+                      change(() => api.setMains(player.id, [mains[0].id, character.id]))
                     }
                   >
-                    Hacer main
+                    Segundo main
+                  </Button>
+                )}
+                {canHaveTwoMains && mains.includes(character) && mains.length > 1 && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      change(() =>
+                        api.setMains(
+                          player.id,
+                          mains.filter((other) => other !== character).map((other) => other.id),
+                        ),
+                      )
+                    }
+                  >
+                    Pasar a alt
                   </Button>
                 )}
                 <Button onClick={() => setOpen(character.id)}>Editar</Button>

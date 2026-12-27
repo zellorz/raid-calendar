@@ -202,7 +202,7 @@ function Summary({ data, portrait, wowClass }: SummaryProps) {
           <Box key={label} label={label} value={value} color={CLASSES[wowClass].color} />
         ))}
       </dl>
-      <Figure data={data} portrait={portrait} wowClass={wowClass} />
+      <Figure data={data} portrait={portrait} />
       <dl className={boxes}>
         {data.item_level != null && (
           <Box label="Item level" value={formatItemLevel(data.item_level)} />
@@ -225,28 +225,31 @@ function Summary({ data, portrait, wowClass }: SummaryProps) {
 // How each race stands in the pictures of Blizzard: how much it turns, in degrees and all to the same
 // side, and how far to the left of the body the name goes to be between it and the head, in pixels
 const POSES: Record<string, { turn: number; toHead: number }> = {
-  Undead: { turn: 32, toHead: 18 },
-  Tauren: { turn: 26, toHead: 18 },
+  Undead: { turn: 26, toHead: 18 },
+  Tauren: { turn: 20, toHead: 18 },
 }
-const ANY_POSE = { turn: 26, toHead: 6 }
+const ANY_POSE = { turn: 20, toHead: 6 }
 // The turn makes one half of the name wider than the other
-const TURN_SHIFT = 8
+const TURN_SHIFT = 6
+
+// The names of the players ready for PvP, like nearly all of them
+const NAME_COLOR = '#2be52b'
 
 /** The character with its name over the head, as others see it in the game. */
-function Figure({ data, portrait, wowClass }: SummaryProps) {
+function Figure({ data, portrait }: Pick<SummaryProps, 'data' | 'portrait'>) {
   const { turn, toHead } = POSES[data.race] ?? ANY_POSE
   const name = (
     <div
       className="w-max max-w-80 shrink-0 text-center font-semibold [text-shadow:-1px_-1px_0_#000,1px_-1px_0_#000,-1px_1px_0_#000,1px_1px_0_#000,0_0_4px_#000]"
       style={{
-        color: CLASSES[wowClass].color,
+        color: NAME_COLOR,
         transform: portrait
           ? `translateX(-${TURN_SHIFT}px) perspective(520px) rotateY(-${turn}deg)`
           : undefined,
       }}
     >
       <h1 className="text-2xl leading-tight text-balance sm:text-3xl">{data.title ?? data.name}</h1>
-      {data.guild && <p className="text-lg leading-tight">&lt;{data.guild}&gt;</p>}
+      {data.guild && <p className="text-xl leading-tight sm:text-2xl">&lt;{data.guild}&gt;</p>}
     </div>
   )
   return (

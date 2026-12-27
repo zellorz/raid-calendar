@@ -3,6 +3,7 @@ import { OutingBoard } from '../components/DoneBoard'
 import CharacterFace from '../components/CharacterFace'
 import WeekHeader from '../components/WeekHeader'
 import ClassName from '../components/ClassName'
+import LogButtons from '../components/LogButtons'
 import { ErrorText } from '../components/ui'
 import { api } from '../lib/api'
 import { reportUrl } from '../lib/logs'
@@ -124,19 +125,13 @@ export default function SavesView({ data }: { data: AppData }) {
                           ))}
                         </select>
                       )}
-                        <span className="flex">
-                          {save?.reports.map((report, index) => (
-                            <LogButton
-                              key={report}
-                              report={report}
-                              label={
-                                save.reports.length > 1
-                                  ? `Abrir el log ${index + 1} de ${save.reports.length}`
-                                  : 'Abrir el log'
-                              }
-                            />
-                          ))}
-                        </span>
+                        {save && (
+                          <LogButtons
+                            urls={save.reports.map(reportUrl)}
+                            owners={week.log_owners}
+                            isCompact
+                          />
+                        )}
                       </div>
                     </td>
                   )
@@ -159,21 +154,5 @@ export default function SavesView({ data }: { data: AppData }) {
         personaje.
       </p>
     </>
-  )
-}
-
-/** The emblem of Warcraft Logs, which is the left end of its logo. */
-function LogButton({ report, label }: { report: string; label: string }) {
-  return (
-    <a
-      href={reportUrl(report)}
-      target="_blank"
-      rel="noreferrer"
-      title={label}
-      aria-label={label}
-      className="flex h-10 w-7 items-center justify-center sm:w-9 rounded-sm transition-colors hover:bg-raised"
-    >
-      <img src="/logos/warcraftlogs.png" alt="" className="size-6 shrink-0 object-cover object-left" />
-    </a>
   )
 }

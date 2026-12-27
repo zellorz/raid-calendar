@@ -227,7 +227,7 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Personajes
 
 - **Roster:** los mains de nivel 60, con el modelo entero. Los demás van debajo, solo con la cara y el nivel. Subir a 60 con tu main te da la carta grande.
-- **Main** (`characters.is_main`): solo se guarda si alguien lo elige. Si no, es su primer personaje de nivel 60 (`mainOf` en `lib/roster.ts`). También desempata al elegir personaje para una propuesta.
+- **Main** (`characters.is_main`): solo se guarda si alguien lo elige. Si no, es su primer personaje de nivel 60 (`mainsOf` en `lib/roster.ts`). También desempata al elegir personaje para una propuesta. Cada persona tiene uno; dos, como excepción y como mucho, solo los puede dar el admin desde su panel.
 - **Specs:** de cada build, el árbol con más puntos. Con dual spec salen dos y la que está en uso brilla, sin más importancia: mucha gente tiene una para farmear.
 
 ## Foto de grupo
@@ -241,6 +241,8 @@ abrir ficha ─► ¿copia de hace menos de 6 h? ─ sí ─► se enseña
 ## Progreso
 
 `services/progress.py` recorre todas las kills por fecha: la primera que aparece de cada boss es la primera kill. Usa un *outer join* con `boss_logs`, porque la mayoría de kills no tienen log y también cuentan.
+
+Onyxia, que es un solo boss, cuenta también si alguien la mató con otra gente (`by_ourselves`). En las demás solo cuentan las raids del grupo.
 
 ## Posibles fuentes de errores
 

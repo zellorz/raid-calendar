@@ -40,7 +40,7 @@ export type Character = Required<CharacterInput> & {
   id: number
   player_id: number
   is_archived: boolean
-  is_main: boolean // chosen by hand. See mainOf()
+  is_main: boolean // chosen by hand. See mainsOf()
 }
 
 export type Player = {
@@ -170,6 +170,7 @@ export type InstanceProgress = {
     first_raid_id: number | null
     first_killed_at: string | null
     best_seconds: number | null
+    by_ourselves: boolean // only with other people
   }[]
 }
 

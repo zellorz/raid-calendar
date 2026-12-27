@@ -79,7 +79,7 @@ export default function AdminView({ data, onLeave }: { data: AppData; onLeave: (
             className="flex flex-col gap-4 rounded bg-panel p-5 sm:p-6"
           >
             <NickForm key={player.name} player={player} refresh={refresh} />
-            <CharacterList player={player} refresh={refresh} />
+            <CharacterList player={player} refresh={refresh} canHaveTwoMains />
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <span className="text-muted">
                 Desde el {formatWhen(player.created_at, meta.timezone)}

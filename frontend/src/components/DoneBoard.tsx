@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { AppData } from '../lib/context'
-import { INSTANCE_TEXT, INSTANCE_TINT, allCharacters, deadBosses, wasDone } from '../lib/roster'
-import type { Outing, Raid } from '../lib/types'
+import { INSTANCE_TEXT, allCharacters, deadBosses, wasDone } from '../lib/roster'
+import type { InstanceSlug, Outing, Raid } from '../lib/types'
 import { tooltipBox } from '../lib/useTooltip'
 import BossBar from './BossBar'
 import CharacterFace from './CharacterFace'
@@ -9,6 +9,7 @@ import ClassName from './ClassName'
 import DayGrid from './DayGrid'
 import OutingPopup from './OutingPopup'
 import RaidScene from './RaidScene'
+import SkullIcon from './SkullIcon'
 import { Link } from './ui'
 
 const title = 'font-display text-3xl leading-none font-semibold'
@@ -80,10 +81,7 @@ function DoneCell({ raid, data, outing }: { raid: Raid; data: AppData; outing?: 
         raid.is_live ? 'outline-2 outline-accent' : ''
       }`}
     >
-      <span className="absolute inset-0 -z-1 transition group-hover:brightness-140">
-        <RaidScene instance={raid.instance} isBand />
-        <span className="absolute inset-0 bg-ground/65" />
-      </span>
+      <Backdrop instance={raid.instance} />
       <span className={`font-semibold max-md:text-xs ${INSTANCE_TEXT[raid.instance]}`}>
         {instance.short_name}
       </span>
@@ -91,39 +89,38 @@ function DoneCell({ raid, data, outing }: { raid: Raid; data: AppData; outing?: 
       {/* It doesn't fit in a phone, and the whole bar says it too */}
       {dead === total && <span className="text-sm max-md:hidden">Raid cleared!</span>}
       <span className="mt-auto">
-        {outing && <Faces ids={outing.character_ids} data={data} limit={5} />}
+        {outing && <Faces ids={outing.character_ids} data={data} limit={5} className="my-1" />}
         <BossBar instance={raid.instance} dead={dead} total={total} />
       </span>
     </Link>
   )
 }
 
-type FacesProps = { ids: number[]; data: AppData; limit: number }
+type FacesProps = { ids: number[]; data: AppData; limit: number; size?: string; className?: string }
 
 /** Who of us went. The rest of them, as a number. */
-function Faces({ ids, data, limit }: FacesProps) {
+function Faces({ ids, data, limit, size = 'size-6', className = '' }: FacesProps) {
   const characters = allCharacters(data.players)
   const ours = ids.flatMap((id) => characters.get(id) ?? [])
   const shown = ours.length > limit ? ours.slice(0, limit - 1) : ours
   return (
-    <span className="flex items-center max-md:hidden">
+    <span className={`flex items-center gap-[3px] max-lg:hidden ${className}`}>
       {shown.map((character) => (
         <CharacterFace
           key={character.id}
           characterId={character.id}
           wowClass={character.wow_class}
-          className="size-6 border not-first:-ml-1.5"
+          className={`${size} rounded-sm border`}
         />
       ))}
       {ours.length > shown.length && (
-        <span className="ml-1 text-sm">+{ours.length - shown.length}</span>
+        <span className="ml-0.5 text-sm">+{ours.length - shown.length}</span>
       )}
     </span>
   )
 }
 
-/** A raid that some of us did with other people. Without the drawing, to not take it for one of the
- * group, but as a block of its color. */
+/** A raid that some of us did with other people: only one line, to not take it for one of the group. */
 function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
   const instance = data.instances.get(outing.instance)!
   const characters = allCharacters(data.players)
@@ -134,18 +131,35 @@ function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
       outing={outing}
       data={data}
       label={`${instance.name}, ${dead}/${total} bosses, con ${ours.map((character) => character.name).join(' y ')}`}
-      className={`flex w-full flex-col gap-0.5 rounded-sm p-1 text-left leading-tight transition hover:brightness-130 max-md:text-center md:px-2.5 md:py-1.5 ${INSTANCE_TINT[outing.instance]}`}
+      className="group relative isolate flex w-full items-center justify-between overflow-hidden rounded-sm p-1 leading-tight max-md:flex-col md:h-9 md:px-1.5"
     >
-      <span className="flex min-h-6 w-full items-center justify-between gap-1 max-md:justify-center">
-        <span className={`font-semibold max-md:text-xs ${INSTANCE_TEXT[outing.instance]}`}>
-          {instance.short_name}
-        </span>
-        <Faces ids={outing.character_ids} data={data} limit={3} />
+      <Backdrop instance={outing.instance} />
+      <span className={`font-semibold max-md:text-xs ${INSTANCE_TEXT[outing.instance]}`}>
+        {instance.short_name}
       </span>
-      <span className="w-full">
-        <BossBar instance={outing.instance} dead={dead} total={total} />
+      <span className="flex items-center gap-2">
+        <span className="flex items-center gap-1 font-display text-lg leading-none font-semibold">
+          <SkullIcon className="size-3.5 max-md:hidden" />
+          {dead}/{total}
+        </span>
+        <Faces
+          ids={outing.character_ids}
+          data={data}
+          limit={2}
+          size={ours.length > 1 ? 'size-5' : 'size-6'}
+        />
       </span>
     </OutingPopup>
+  )
+}
+
+/** The place of the raid, dark enough to read over it. */
+function Backdrop({ instance }: { instance: InstanceSlug }) {
+  return (
+    <span className="absolute inset-0 -z-1 transition group-hover:brightness-140">
+      <RaidScene instance={instance} isBand />
+      <span className="absolute inset-0 bg-ground/65" />
+    </span>
   )
 }
 

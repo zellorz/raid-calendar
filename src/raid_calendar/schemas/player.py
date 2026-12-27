@@ -34,6 +34,10 @@ class PlayerCreate(PlayerWrite):
     device_id: str = Field(min_length=16, max_length=64)
 
 
+class MainsWrite(BaseModel):
+    character_ids: list[int] = Field(min_length=1, max_length=2)
+
+
 class DiscordWrite(BaseModel):
     discord_id: str | None = Field(pattern=r"^\d{15,22}$")  # null disconnects it
 

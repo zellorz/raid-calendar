@@ -4,8 +4,9 @@ import httpx
 import pytest
 from sqlalchemy import delete, select
 
+from raid_calendar.core.instances import Instance
 from raid_calendar.models import BossPull
-from raid_calendar.services import kills, warcraft_logs
+from raid_calendar.services import kills, saves, warcraft_logs
 from raid_calendar.services.warcraft_logs import LogError, fetch_fights
 
 URL = "https://forever.warcraftlogs.com/reports/aBcDeFgH12345678?fight=3"
@@ -442,3 +443,14 @@ def test_no_log_no_links(client, make_raid):
     assert raid["boss_links"] == {}
     raid = client.patch(url, json={"log_url": URL}).json()
     assert raid["boss_links"] == {"Chillhowl": URL.split("?")[0]}
+
+
+def test_a_single_boss_killed_on_our_own(client, db, make_player):
+    _, character = make_player("Pau")
+    for instance, boss in ((Instance.ONYXIAS_LAIR, "Onyxia"), (Instance.BARROW_DEEPS, "Chillhowl")):
+        saves.add_kill(db, character["id"], instance, boss, datetime.now(UTC))
+    progress = {entry["instance"]: entry["bosses"] for entry in client.get("/api/progress").json()}
+    assert progress["onyxias_lair"][0]["by_ourselves"]
+    assert progress["onyxias_lair"][0]["kills"] == 0
+    # The big ones are only for the group
+    assert not any(boss["by_ourselves"] for boss in progress["barrow_deeps"])

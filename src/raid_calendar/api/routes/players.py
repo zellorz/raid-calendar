@@ -10,6 +10,7 @@ from raid_calendar.schemas.player import (
     CharacterWrite,
     DiscordUser,
     DiscordWrite,
+    MainsWrite,
     PlayerCreate,
     PlayerRead,
     PlayerWrite,
@@ -170,6 +171,19 @@ def choose_main(character_id: int, db: DbSession) -> PlayerRead:
     player = get_character(db, character_id).player
     for character in player.characters:
         character.is_main = character.id == character_id
+    db.commit()
+    return PlayerRead.model_validate(player)
+
+
+@router.put("/players/{player_id}/mains", dependencies=[Depends(require_admin)])
+def set_mains(player_id: int, data: MainsWrite, db: DbSession) -> PlayerRead:
+    """Everybody has one main. Only the admin can give two to someone."""
+    player = get_player(db, player_id)
+    chosen = set(data.character_ids)
+    if not chosen <= {c.id for c in player.characters if not c.is_archived}:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Character not found")
+    for character in player.characters:
+        character.is_main = character.id in chosen
     db.commit()
     return PlayerRead.model_validate(player)
 

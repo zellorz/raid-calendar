@@ -62,3 +62,19 @@ def test_choosing_the_main(client, make_player):
     for chosen in (first, second):
         found = client.put(f"/api/characters/{chosen['id']}/main").json()["characters"]
         assert [c["id"] for c in found if c["is_main"]] == [chosen["id"]]
+
+
+def test_two_mains_only_from_the_admin(client, admin, make_player):
+    player, first = make_player("Pau")
+    _, stranger = make_player("Laia")
+    body = {"name": "Otro Mago", "wow_class": "mage", "role": "dps"}
+    second = client.post(f"/api/players/{player['id']}/characters", json=body).json()
+    url, both = f"/api/players/{player['id']}/mains", [first["id"], second["id"]]
+    assert client.put(url, json={"character_ids": both}).status_code == 403
+    found = client.put(url, json={"character_ids": both}, headers=admin).json()["characters"]
+    assert all(c["is_main"] for c in found)
+    for wrong, code in (([], 422), ([*both, stranger["id"]], 422), ([stranger["id"]], 404)):
+        assert client.put(url, json={"character_ids": wrong}, headers=admin).status_code == code
+    # Whoever chooses a main again goes back to having one
+    found = client.put(f"/api/characters/{second['id']}/main").json()["characters"]
+    assert [c["id"] for c in found if c["is_main"]] == [second["id"]]

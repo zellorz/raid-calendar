@@ -59,14 +59,14 @@ export const activeCharacters = (player: Player) => player.characters.filter((c)
 export const raidCharacters = (player: Player, sheets: Map<number, SheetSummary>) =>
   activeCharacters(player).filter((c) => (sheets.get(c.id)?.level ?? MAX_LEVEL) >= MAX_LEVEL)
 
-/** The one that this person has chosen or, until then, the first one of level 60. */
-export function mainOf(player: Player, sheets: Map<number, SheetSummary>): Character | undefined {
+/** The one that this person has chosen or, until then, the first one of level 60. The admin can give
+ * two to someone. */
+export function mainsOf(player: Player, sheets: Map<number, SheetSummary>): Character[] {
   const characters = activeCharacters(player)
-  return (
-    characters.find((c) => c.is_main) ??
-    characters.find((c) => (sheets.get(c.id)?.level ?? 0) >= MAX_LEVEL) ??
-    characters[0]
-  )
+  const chosen = characters.filter((c) => c.is_main)
+  if (chosen.length > 0) return chosen
+  const first = characters.find((c) => (sheets.get(c.id)?.level ?? 0) >= MAX_LEVEL)
+  return first ? [first] : characters.slice(0, 1)
 }
 
 export function allCharacters(players: Player[]): Map<number, Character> {

@@ -5,7 +5,7 @@ import { CharacterList } from '../components/PlayerEditor'
 import { Button, Dialog } from '../components/ui'
 import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { CLASSES, MAX_LEVEL, activeCharacters, mainOf } from '../lib/roster'
+import { CLASSES, MAX_LEVEL, activeCharacters, mainsOf } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 
 const CLASS_ORDER = Object.keys(CLASSES)
@@ -16,7 +16,7 @@ export default function CharactersView({ data }: { data: AppData }) {
   const sheets = useContext(SheetsContext)
   const [open, setOpen] = useState<'mine' | 'new' | null>(null)
   const everyone = players.flatMap((player) => {
-    const main = mainOf(player, sheets.byId)
+    const mains = mainsOf(player, sheets.byId)
     return activeCharacters(player).map((character) => {
       const sheet = sheets.byId.get(character.id)
       // Without a sheet we don't know the level, so we trust people
@@ -27,7 +27,7 @@ export default function CharactersView({ data }: { data: AppData }) {
         level,
         nick: player.name,
         isMine: player.id === me.id,
-        isRoster: character === main && level >= MAX_LEVEL,
+        isRoster: mains.includes(character) && level >= MAX_LEVEL,
       }
     })
   })
@@ -44,12 +44,9 @@ export default function CharactersView({ data }: { data: AppData }) {
     <>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Personajes</h1>
-        <div className="flex flex-wrap gap-2">
-          {!hasNone && <Button onClick={() => setOpen('mine')}>Los tuyos</Button>}
-          <Button variant="primary" onClick={() => setOpen('new')}>
-            Añadir personaje
-          </Button>
-        </div>
+        <Button variant="primary" onClick={() => setOpen(hasNone ? 'new' : 'mine')}>
+          {hasNone ? 'Añadir personaje' : 'Mis personajes'}
+        </Button>
       </header>
 
       {roster.length > 0 && (
@@ -83,7 +80,7 @@ export default function CharactersView({ data }: { data: AppData }) {
       </p>
 
       {open === 'mine' && (
-        <Dialog title="Los tuyos" onClose={() => setOpen(null)}>
+        <Dialog title="Mis personajes" onClose={() => setOpen(null)}>
           <CharacterList player={me} refresh={refresh} />
           <Button className="mt-4" onClick={() => setOpen(null)}>
             Listo

@@ -318,6 +318,7 @@ class BossProgress(BaseModel):
     first_raid_id: int | None
     first_killed_at: AwareDatetime | None
     best_seconds: int | None  # only known when a log was read
+    by_ourselves: bool  # not with the group, but some of us killed it with other people
 
 
 class InstanceProgress(BaseModel):

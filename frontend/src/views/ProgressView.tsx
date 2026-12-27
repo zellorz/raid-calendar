@@ -9,6 +9,8 @@ import { formatDate, formatFight, toLocalInput } from '../lib/dates'
 import { INSTANCE_TEXT } from '../lib/roster'
 import type { InstanceProgress } from '../lib/types'
 
+const isDead = (entry: InstanceProgress['bosses'][number]) => entry.kills > 0 || entry.by_ourselves
+
 /** First kill of every boss, how many times it has died and the best time. */
 export default function ProgressView({ data }: { data: AppData }) {
   const { meta, instances } = data
@@ -46,7 +48,7 @@ export default function ProgressView({ data }: { data: AppData }) {
             <div className="mt-3 mb-4">
               <BossBar
                 instance={instance}
-                dead={bosses.filter((entry) => entry.kills > 0).length}
+                dead={bosses.filter(isDead).length}
                 total={bosses.length}
                 isLarge
                 isTotal
@@ -60,11 +62,11 @@ export default function ProgressView({ data }: { data: AppData }) {
                 >
                   <Link
                     to={`/boss/${bossSlug(entry.boss)}`}
-                    className={`group flex items-center gap-3 hover:underline ${entry.kills > 0 ? 'font-semibold' : 'text-soft'}`}
+                    className={`group flex items-center gap-3 hover:underline ${isDead(entry) ? 'font-semibold' : 'text-soft'}`}
                   >
                     <BossPortrait
                       boss={entry.boss}
-                      className={`size-10 rounded border border-edge text-base! ${entry.kills > 0 ? '' : 'grayscale'}`}
+                      className={`size-10 rounded border border-edge text-base! ${isDead(entry) ? '' : 'grayscale'}`}
                     />
                     {entry.boss}
                   </Link>
@@ -79,6 +81,8 @@ export default function ProgressView({ data }: { data: AppData }) {
                       {entry.kills > 1 && `, ${entry.kills} veces`}
                       {entry.best_seconds !== null && `, récord ${formatFight(entry.best_seconds)}`}
                     </span>
+                  ) : entry.by_ourselves ? (
+                    <span className="text-soft">Por nuestra cuenta</span>
                   ) : (
                     <span className="text-muted">Pendiente</span>
                   )}

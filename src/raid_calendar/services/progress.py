@@ -10,6 +10,8 @@ from raid_calendar.models import BossKill, BossLog, CharacterKill, Raid, Signup,
 from raid_calendar.schemas.raid import BossProgress, CharacterRaids, InstanceProgress
 from raid_calendar.services.raid_photo import OVER_AFTER
 
+SINGLE_BOSS = [instance for instance, info in INSTANCES.items() if len(info.bosses) == 1]
+
 
 def get_progress(db: Session) -> list[InstanceProgress]:
     rows = db.execute(
@@ -21,7 +23,12 @@ def get_progress(db: Session) -> list[InstanceProgress]:
     )
     progress = {
         (instance, boss): BossProgress(
-            boss=boss, kills=0, first_raid_id=None, first_killed_at=None, best_seconds=None
+            boss=boss,
+            kills=0,
+            first_raid_id=None,
+            first_killed_at=None,
+            best_seconds=None,
+            by_ourselves=False,
         )
         for instance, info in INSTANCES.items()
         for boss in info.bosses
@@ -35,6 +42,15 @@ def get_progress(db: Session) -> list[InstanceProgress]:
         entry.kills += 1
         if seconds is not None:
             entry.best_seconds = min(seconds, entry.best_seconds or seconds)
+    # A single boss is not something to progress in: everyone does it on their own
+    elsewhere = db.execute(
+        select(CharacterKill.instance, CharacterKill.boss)
+        .where(CharacterKill.instance.in_(SINGLE_BOSS))
+        .distinct()
+    )
+    for instance, boss in elsewhere:
+        if entry := progress.get((instance, boss)):
+            entry.by_ourselves = entry.kills == 0
     return [
         InstanceProgress(
             instance=instance, bosses=[progress[instance, boss] for boss in info.bosses]

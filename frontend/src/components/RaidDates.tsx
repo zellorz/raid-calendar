@@ -98,7 +98,7 @@ function DateLink({ raid, isCurrent, isBest, data }: DateLinkProps) {
           <StatusIcon status={mine.status} />
         ))}
       {needsAnswer(raid, me, sheets.byId) && (
-        <PendingDot className="absolute -top-1 -right-1 ring-2 ring-ground" />
+        <PendingDot className="absolute -top-1 -right-1" />
       )}
     </Link>
   )
