@@ -1,5 +1,6 @@
 import { formatFight, isOver } from './dates'
-import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Spot, Status, WowClass } from './types'
+import type { People } from './context'
+import type { BossLog, Character, Instance, InstanceSlug, Player, Raid, Role, Save, SheetSummary, Signup, Spot, Status, WowClass } from './types'
 
 export const ROLES: Role[] = ['tank', 'healer', 'dps', 'flex']
 export const ROLE_LABEL: Record<Role, string> = {
@@ -55,9 +56,13 @@ export const MAX_LEVEL = 60
 
 export const activeCharacters = (player: Player) => player.characters.filter((c) => !c.is_archived)
 
-/** The ones to bring to a raid: level 60. Without a sheet we don't know the level, so they count. */
+/** Without any news from Blizzard we don't know it, so we trust people. */
+export const levelOf = (character: Character, sheets: Map<number, SheetSummary>) =>
+  sheets.get(character.id)?.level ?? character.level ?? MAX_LEVEL
+
+/** The ones to bring to a raid: level 60. */
 export const raidCharacters = (player: Player, sheets: Map<number, SheetSummary>) =>
-  activeCharacters(player).filter((c) => (sheets.get(c.id)?.level ?? MAX_LEVEL) >= MAX_LEVEL)
+  activeCharacters(player).filter((c) => levelOf(c, sheets) >= MAX_LEVEL)
 
 /** The one that this person has chosen or, until then, the first one of level 60. The admin can give
  * two to someone. */
@@ -65,12 +70,12 @@ export function mainsOf(player: Player, sheets: Map<number, SheetSummary>): Char
   const characters = activeCharacters(player)
   const chosen = characters.filter((c) => c.is_main)
   if (chosen.length > 0) return chosen
-  const first = characters.find((c) => (sheets.get(c.id)?.level ?? 0) >= MAX_LEVEL)
+  const first = characters.find((c) => (sheets.get(c.id)?.level ?? c.level ?? 0) >= MAX_LEVEL)
   return first ? [first] : characters.slice(0, 1)
 }
 
-export function allCharacters(players: Player[]): Map<number, Character> {
-  return new Map(players.flatMap((player) => player.characters.map((c) => [c.id, c])))
+export function allCharacters({ players, free }: People): Map<number, Character> {
+  return new Map([...players.flatMap((player) => player.characters), ...free].map((c) => [c.id, c]))
 }
 
 export type Member = {
@@ -87,12 +92,15 @@ export type RoleGroup = { role: Role | null; members: Member[] }
 
 export const groupLabel = (role: Role | null) => (role ? ROLE_PLURAL[role] : 'Sin rol')
 
+const keyOf = (signup: Signup) =>
+  signup.player_id ? `p${signup.player_id}` : `c${signup.character_id}`
+
 const GOING: Status[] = ['yes', 'late']
 const MAIN_ROLES: (Role | null)[] = ['tank', 'healer', 'dps'] // these show even with nobody
 
 /** Group the people who said yes, plus the guests, by role. */
-export function getRoster(raid: Raid, players: Player[]) {
-  const characters = allCharacters(players)
+export function getRoster(raid: Raid, people: People) {
+  const characters = allCharacters(people)
   const membersOf = (
     matches: (entry: { role: Role | null }) => boolean,
     statuses: Status[] = GOING,
@@ -102,11 +110,11 @@ export function getRoster(raid: Raid, players: Player[]) {
       .map((signup) => {
         const character = characters.get(signup.character_id ?? 0)
         return {
-          key: `p${signup.player_id}`,
+          key: keyOf(signup),
           // Whoever is not coming does it with no character
-          name: character?.name ?? players.find((p) => p.id === signup.player_id)?.name ?? '?',
+          name: character?.name ?? people.players.find((p) => p.id === signup.player_id)?.name ?? '?',
           wowClass: character?.wow_class,
-          playerId: signup.player_id,
+          playerId: signup.player_id ?? undefined,
           characterId: signup.character_id ?? undefined,
         }
       }),
@@ -149,19 +157,22 @@ export type PlaceEntry = {
 }
 
 /** A proposal like Raid-Helper shows it: who takes each place, and the ones with another answer. */
-export function getPlaces(raid: Raid, players: Player[]) {
-  const characters = allCharacters(players)
+export function getPlaces(raid: Raid, people: People) {
+  const characters = allCharacters(people)
   const everyone = [
     ...raid.signups.map((signup) => {
       const character = characters.get(signup.character_id ?? 0)
       return {
         ...signup,
-        key: `p${signup.player_id}`,
-        name: players.find((player) => player.id === signup.player_id)?.name ?? '?',
+        key: keyOf(signup),
+        name:
+          people.players.find((player) => player.id === signup.player_id)?.name ??
+          character?.name ??
+          '?',
         characterName: character?.name,
         wowClass: character?.wow_class,
         characterId: character?.id,
-        playerId: signup.player_id,
+        playerId: signup.player_id ?? undefined,
         isOdd: signup.is_odd,
       }
     }),
@@ -253,11 +264,11 @@ export const hasOtherSave = (raid: Raid, saves: Save[], character: Character) =>
 
 /** IDs of the dates with more people, among the ones still to come. A tie goes to the one with
  * more "maybe", and then to the one with fewer "no". */
-export function bestOptions(raids: Raid[], players: Player[]): Set<number> {
+export function bestOptions(raids: Raid[], people: People): Set<number> {
   const votes = raids
     .filter((raid) => !isOver(raid.starts_at) && !wasDone(raid) && !raid.was_skipped)
     .map((raid) => {
-      const { count, maybe, absent } = getRoster(raid, players)
+      const { count, maybe, absent } = getRoster(raid, people)
       return { id: raid.id, points: count * 10_000 + maybe.length * 100 - absent.length }
     })
   const most = Math.max(...votes.map((vote) => vote.points))

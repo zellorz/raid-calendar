@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 
 from raid_calendar.api.deps import require_invite
 from raid_calendar.api.routes import (
+    guilds,
     invite,
     pictures,
     players,
@@ -21,7 +22,7 @@ from raid_calendar.api.routes import (
     weeks,
 )
 from raid_calendar.core.config import settings
-from raid_calendar.services import kills, raid_helper
+from raid_calendar.services import guild, kills, raid_helper
 
 mimetypes.add_type("font/woff2", ".woff2")
 
@@ -32,6 +33,7 @@ async def keep_up() -> None:
     """Look for new logs and keep Discord up to date, even if nobody visits the website."""
     while True:
         await asyncio.sleep(CHECK_EVERY)
+        await run_in_threadpool(guild.refresh)
         await run_in_threadpool(kills.refresh_kills)
         await run_in_threadpool(raid_helper.refresh)
 
@@ -78,6 +80,7 @@ def health() -> dict[str, str]:
 
 
 api = APIRouter(prefix="/api", dependencies=[Depends(require_invite)])
+api.include_router(guilds.router)
 api.include_router(players.router)
 api.include_router(raids.router)
 api.include_router(schedules.router)

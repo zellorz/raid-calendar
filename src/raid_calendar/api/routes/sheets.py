@@ -6,7 +6,7 @@ from raid_calendar.api.deps import DbSession
 from raid_calendar.api.routes.players import get_character
 from raid_calendar.models import CharacterSheet
 from raid_calendar.schemas.sheet import SheetRead, SheetSummary
-from raid_calendar.services import sheets
+from raid_calendar.services import guild, sheets
 from raid_calendar.services.blizzard import is_configured
 
 router = APIRouter(tags=["sheets"])
@@ -42,6 +42,7 @@ def list_sheets(db: DbSession, background: BackgroundTasks) -> list[SheetSummary
     """A short version of every sheet we have. The old ones are updated afterwards."""
     if not is_configured():
         return []
+    background.add_task(guild.refresh)  # first, to have the sheets of whoever is new
     background.add_task(sheets.refresh_old_sheets)
     return [
         SheetSummary(

@@ -20,13 +20,13 @@ import SpotIcon from './SpotIcon'
 /** The dates to vote for, day by day. Among the ones of the same raid, the one with more people is
  * the only solid one. */
 export default function OptionBoard({ data, onOpen }: { data: AppData; onOpen: (raid: Raid) => void }) {
-  const { meta, week, players } = data
+  const { meta, week } = data
   const proposed = week.raids.filter((raid) => !raid.was_skipped && !wasDone(raid))
   const best = new Set(
     meta.instances.flatMap(({ slug }) => [
       ...bestOptions(
         proposed.filter((raid) => raid.instance === slug),
-        players,
+        data,
       ),
     ]),
   )
@@ -59,10 +59,10 @@ export default function OptionBoard({ data, onOpen }: { data: AppData; onOpen: (
 type CellProps = { raid: Raid; day: string; isBest: boolean; data: AppData; onOpen: () => void }
 
 function OptionCell({ raid, day, isBest, data, onOpen }: CellProps) {
-  const { meta, me, players } = data
+  const { meta, me } = data
   const instance = data.instances.get(raid.instance)!
   const sheets = useContext(SheetsContext)
-  const { spots, count } = getPlaces(raid, players)
+  const { spots, count } = getPlaces(raid, data)
   const over = isOver(raid.starts_at)
   const isNew = needsAnswer(raid, me, sheets.byId)
   const isLate = toLocalInput(raid.starts_at, meta.timezone).slice(0, 10) !== day

@@ -1,7 +1,8 @@
 from raid_calendar.models.enums import GOING, Role, SignupStatus, Spot, WowClass
+from raid_calendar.models.guild import Guild
 from raid_calendar.models.log_owner import LogOwner
 from raid_calendar.models.logged_kill import LoggedKill
-from raid_calendar.models.player import Character, Player
+from raid_calendar.models.player import RAID_LEVEL, Character, Player
 from raid_calendar.models.raid import (
     BossKill,
     BossLog,
@@ -32,6 +33,7 @@ __all__ = [
     "GOING",
     "GameItem",
     "Guest",
+    "Guild",
     "LootAward",
     "ManualSave",
     "LogOwner",
@@ -39,6 +41,7 @@ __all__ = [
     "Performance",
     "Picture",
     "Player",
+    "RAID_LEVEL",
     "Raid",
     "RaidLook",
     "Role",

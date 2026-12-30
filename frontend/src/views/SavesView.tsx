@@ -8,8 +8,8 @@ import { ErrorText } from '../components/ui'
 import { api } from '../lib/api'
 import { reportUrl } from '../lib/logs'
 import type { AppData } from '../lib/context'
-import { INSTANCE_BG, ROLE_LABEL, findSave, raidCharacters, saveLabel } from '../lib/roster'
-import type { Character, Instance } from '../lib/types'
+import { INSTANCE_BG, MAX_LEVEL, ROLE_LABEL, findSave, levelOf, raidCharacters, saveLabel } from '../lib/roster'
+import type { Character, Instance, Player } from '../lib/types'
 import { SheetsContext } from '../lib/sheetsContext'
 import { useAction } from '../lib/useAction'
 
@@ -17,12 +17,17 @@ const cell = 'border-b border-line px-1.5 py-2.5 text-left group-last:border-b-0
 const wide = 'hidden sm:table-cell' // on a phone, only the character and its saves
 
 export default function SavesView({ data }: { data: AppData }) {
-  const { meta, players, me, week, refresh } = data
+  const { meta, players, free, me, week, refresh } = data
   const { busy, error, run } = useAction()
   const sheets = useContext(SheetsContext)
-  const rows = players.flatMap((player) =>
-    raidCharacters(player, sheets.byId).map((character) => ({ player, character })),
-  )
+  const rows: { player?: Player; character: Character }[] = [
+    ...players.flatMap((player) =>
+      raidCharacters(player, sheets.byId).map((character) => ({ player, character })),
+    ),
+    ...free
+      .filter((c) => !c.is_archived && levelOf(c, sheets.byId) >= MAX_LEVEL)
+      .map((character) => ({ character })),
+  ]
 
   function changeSave(character: Character, instance: Instance, bosses: number) {
     void run(async () => {
@@ -85,13 +90,15 @@ export default function SavesView({ data }: { data: AppData }) {
                     />
                   </span>
                 </th>
-                <td className={`${cell} ${wide}`}>{player.name}</td>
+                <td className={`${cell} ${wide}`}>
+                  {player?.name ?? <span className="text-muted">Sin usuario</span>}
+                </td>
                 <td className={`${cell} ${wide}`}>{ROLE_LABEL[character.role]}</td>
                 {meta.instances.map((instance) => {
                   const save = findSave(week.saves, character.id, instance.slug)
                   // What a log or a raid says is a fact. The rest, each one marks their own
                   const canEdit =
-                    (!save || save.source === 'manual') && (player.id === me.id || meta.is_admin)
+                    (!save || save.source === 'manual') && (player?.id === me.id || meta.is_admin)
                   return (
                     <td key={instance.slug} className={cell}>
                       <div className="flex items-center gap-1 max-sm:flex-col max-sm:items-start">

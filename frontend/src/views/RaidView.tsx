@@ -126,7 +126,7 @@ export default function RaidView({ raid, data }: Props) {
       {raid.is_live && <LiveRaid raid={raid} refresh={refresh} className="max-w-xl" />}
       <RaidDates raid={raid} data={data} />
 
-      <GroupPhoto raid={raid} players={players} />
+      <GroupPhoto raid={raid} group={data} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         {/* On a narrow screen both columns become one, with its own order: before the raid, who
@@ -290,7 +290,7 @@ function Bosses({ raid, data, instance }: Props & { instance: Instance }) {
 function Roster({ raid, data, instance }: Props & { instance: Instance }) {
   const { players, me, refresh } = data
   const sheets = useContext(SheetsContext)
-  const roster = getRoster(raid, players)
+  const roster = getRoster(raid, data)
   const over = isOver(raid.starts_at) || wasDone(raid)
   const [guestName, setGuestName] = useState('')
   const [guestRole, setGuestRole] = useState<Role>('dps')
@@ -309,7 +309,7 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
       (over || player.id !== me.id) &&
       raidCharacters(player, sheets.byId).length > 0,
   )
-  const camePreviously = [...allCharacters(players).values()].filter((character) =>
+  const camePreviously = [...allCharacters(data).values()].filter((character) =>
     raid.earlier_character_ids.includes(character.id),
   )
 
@@ -327,11 +327,13 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
             role,
             wow_class: member.wowClass ?? null,
           })
-        : api.setSignup(raid.id, member.playerId!, {
-            status: 'yes',
-            character_id: member.characterId,
-            role,
-          }),
+        : member.playerId
+          ? api.setSignup(raid.id, member.playerId, {
+              status: 'yes',
+              character_id: member.characterId,
+              role,
+            })
+          : api.setFreeRole(raid.id, member.characterId!, role),
     )
   }
 
@@ -367,11 +369,11 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                       isGuest={member.guestId !== undefined}
                     />
                     {member.guestId && <span className="text-muted">(invitado)</span>}
-                    {!member.guestId && !member.playerId && (
+                    {!member.guestId && !member.playerId && !member.characterId && (
                       <span className="text-muted">(en Discord)</span>
                     )}
                   </span>
-                  {canEdit && (member.guestId || member.playerId) && (
+                  {canEdit && (member.guestId || member.playerId || member.characterId) && (
                     <>
                       <select
                         aria-label={`Rol de ${member.name}`}
@@ -396,7 +398,9 @@ function Roster({ raid, data, instance }: Props & { instance: Instance }) {
                           void change(() =>
                             member.guestId
                               ? api.deleteGuest(raid.id, member.guestId)
-                              : api.deleteSignup(raid.id, member.playerId!),
+                              : member.playerId
+                                ? api.deleteSignup(raid.id, member.playerId)
+                                : api.removeFree(raid.id, member.characterId!),
                           )
                         }
                       >

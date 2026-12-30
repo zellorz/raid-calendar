@@ -41,6 +41,19 @@ NOT_COUNTED = {"SHIRT", "TABARD", "AMMO"}  # they don't count for the item level
 # Written like in the addresses of Warcraft Logs
 RULESETS = {1: "pvp", 2: "normal", 3: "roleplay", 15: "roleplay-pvp"}
 
+# In the guild, classes come only as a number
+CLASSES = {
+    1: WowClass.WARRIOR,
+    2: WowClass.PALADIN,
+    3: WowClass.HUNTER,
+    4: WowClass.ROGUE,
+    5: WowClass.PRIEST,
+    7: WowClass.SHAMAN,
+    8: WowClass.MAGE,
+    9: WowClass.WARLOCK,
+    11: WowClass.DRUID,
+}
+
 # Our name for each stat, and where it is in the answer
 STATS = {
     "health": ("health",),
@@ -232,6 +245,74 @@ def fetch_portrait(name: str) -> str | None:
             return find_asset(_get(client, path, PROFILE) or {}, *PORTRAITS)
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise BlizzardError("Blizzard is not answering") from error
+
+
+@dataclass(frozen=True)
+class GuildMember:
+    id: int
+    name: str
+    wow_class: WowClass | None  # None: one that we don't know
+    level: int
+
+
+@dataclass(frozen=True)
+class GuildAnswer:
+    name: str
+    founded_at: datetime | None
+    colors: dict[str, str]
+    emblem_url: str | None
+    members: list[GuildMember]
+
+
+def fetch_guild(name: str) -> GuildAnswer:
+    """The guild with everyone in it. Its activity and achievements exist, but empty."""
+    path = f"/data/wow/guild/{quote(slug(name), safe='')}"
+    try:
+        with httpx.Client(timeout=20) as client:
+            guild = _get(client, path, PROFILE)
+            roster = _get(client, f"{path}/roster", PROFILE) if guild else None
+            if guild is None or roster is None:
+                raise BlizzardError("Blizzard does not have this guild")
+            emblem = dig(guild, "crest", "emblem", "id")
+            media = emblem is not None and _get(
+                client, f"/data/wow/media/guild-crest/emblem/{emblem}", STATIC
+            )
+            return parse_guild(guild, roster, media or {})
+    except httpx.HTTPError as error:
+        logger.warning("Blizzard failed for the guild: %r", error)
+        raise BlizzardError("Blizzard is not answering") from error
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        logger.exception("Could not understand the guild")
+        raise BlizzardError("Blizzard sent something unexpected") from error
+
+
+def parse_guild(guild: dict, roster: dict, media: dict) -> GuildAnswer:
+    members = [parse_member(member["character"]) for member in dig_list(roster, "members")]
+    # Who is missing leaves the website, so half an answer is worse than none
+    if len(members) * 2 <= (dig(guild, "member_count") or 0) or not members:
+        raise BlizzardError("Blizzard sent an incomplete guild")
+    moment = dig(guild, "created_timestamp")
+    colors = {
+        part: "#{r:02x}{g:02x}{b:02x}".format(**color)
+        for part in ("background", "border", "emblem")
+        if (color := dig(guild, "crest", part, "color", "rgba"))
+    }
+    return GuildAnswer(
+        name=guild["name"],
+        founded_at=datetime.fromtimestamp(moment / 1000, UTC) if moment else None,
+        colors=colors,
+        emblem_url=find_asset(media, "image"),
+        members=members,
+    )
+
+
+def parse_member(character: dict) -> GuildMember:
+    return GuildMember(
+        id=character["id"],
+        name=" ".join(filter(None, [character["name"], character.get("surname")])),
+        wow_class=CLASSES.get(dig(character, "playable_class", "id")),
+        level=character["level"],
+    )
 
 
 def fetch_items(item_ids: list[int]) -> dict[int, tuple[str | None, int | None]]:

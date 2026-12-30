@@ -1,22 +1,23 @@
 import { useContext } from 'react'
 import { pictureUrl } from '../lib/api'
+import type { People } from '../lib/context'
 import { isOver } from '../lib/dates'
 import { SILHOUETTE, getPeople, placePeople, type Placed } from '../lib/groupPhoto'
 import { guestLogsUrl } from '../lib/logs'
 import { CLASSES } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
-import type { Player, Raid } from '../lib/types'
+import type { Raid } from '../lib/types'
 import RaidScene from './RaidScene'
 import { Link } from './ui'
 
-type Props = { raid: Raid; players: Player[]; isCard?: boolean }
+type Props = { raid: Raid; group: People; isCard?: boolean }
 
 /** The group in front of the raid: who is coming, or who came. In a card it is always there, and
  * it is only a picture: names and links are inside the raid. */
-export default function GroupPhoto({ raid, players, isCard = false }: Props) {
+export default function GroupPhoto({ raid, group, isCard = false }: Props) {
   const sheets = useContext(SheetsContext)
   const over = isOver(raid.starts_at)
-  const people = getPeople(raid, players, sheets.byId, over)
+  const people = getPeople(raid, group, sheets.byId, over)
   if (!isCard && (!sheets.isEnabled || (over && people.length === 0))) return null
 
   return (

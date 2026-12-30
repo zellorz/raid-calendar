@@ -54,7 +54,8 @@ Create a client at [warcraftlogs.com/api/clients](https://www.warcraftlogs.com/a
 
 Character sheets need a client from the
 [Battle.net developer portal](https://community.developer.battle.net) in `BLIZZARD_CLIENT_ID` and
-`BLIZZARD_CLIENT_SECRET`. Without them, the sheets are hidden.
+`BLIZZARD_CLIENT_SECRET`. Without them, the sheets are hidden. With the name of
+your guild in `GUILD_NAME`, all its characters are added too, and anyone can say which ones are theirs.
 
 ## Design decisions
 

@@ -19,12 +19,12 @@ import { Link } from './ui'
 /** The other parts and dates of a raid, with the same look as in the calendar. Once one of the dates
  * to go on is done, the others are not of this raid any more. */
 export default function RaidDates({ raid, data }: { raid: Raid; data: AppData }) {
-  const { week, players } = data
+  const { week } = data
   const group = week.raids
     .filter((other) => other.instance === raid.instance && !other.was_skipped)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   const isOpen = (other: Raid) => !wasDone(other) && !isOver(other.starts_at)
-  const best = bestOptions(group, players)
+  const best = bestOptions(group, data)
 
   const previous = group.filter((other) => other.id === raid.continues_id)
   const following = group.filter((other) => other.continues_id === raid.id)
@@ -64,7 +64,7 @@ export default function RaidDates({ raid, data }: { raid: Raid; data: AppData })
 type DateLinkProps = { raid: Raid; isCurrent: boolean; isBest: boolean; data: AppData }
 
 function DateLink({ raid, isCurrent, isBest, data }: DateLinkProps) {
-  const { meta, me, players, instances } = data
+  const { meta, me, instances } = data
   const sheets = useContext(SheetsContext)
   const instance = instances.get(raid.instance)!
   const day = toLocalInput(raid.starts_at, meta.timezone).slice(0, 10)
@@ -87,7 +87,7 @@ function DateLink({ raid, isCurrent, isBest, data }: DateLinkProps) {
         {wasDone(raid) ? (
           `${deadBosses(raid).size}/${instance.bosses.length} bosses`
         ) : (
-          <PeopleCount count={getRoster(raid, players).count} size={instance.size} />
+          <PeopleCount count={getRoster(raid, data).count} size={instance.size} />
         )}
       </span>
       {!wasDone(raid) &&

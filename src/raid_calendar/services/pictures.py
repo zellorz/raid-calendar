@@ -23,6 +23,7 @@ HOST = "https://render.worldofwarcraft.com/"  # the server never downloads from 
 MAX_BYTES = 8_000_000
 MAX_PIXELS = 4_000_000
 SPECIAL_DAY_SIZE = (600, 1250)  # the column of a day in the calendar, twice as big
+EMBLEM_SIZE = (256, 256)
 VISIBLE = 24  # out of 255. Fainter pixels are only the soft edge
 
 # Middle and side of the square with the head, in Blizzard's pictures of 1600 pixels. Everyone of
@@ -110,6 +111,32 @@ def cut_head(content: bytes, race: str, gender: str) -> dict:
     left, top = round((x - side / 2) * scale), round((y - side / 2) * scale)
     size = round(side * scale)
     return to_picture(image.crop((left, top, left + size, top + size)), center=0.5)
+
+
+def cut_emblem(content: bytes, color: str) -> dict:
+    """The drawing of a guild, painted with its color. It comes in gray, and what is not drawing can
+    be either transparent or black."""
+    image = read_image(content)
+    light, mask = image.convert("L"), image.getchannel("A")
+    if mask.getextrema()[0] == 255:
+        mask = light
+    box = mask.point(lambda alpha: 255 if alpha > VISIBLE else 0).getbbox()
+    if box is None:
+        raise ValueError("The picture is empty")
+    brightest = Image.composite(light, Image.new("L", image.size), mask).getextrema()[1]
+    if brightest > 60:  # keep its shadows. A drawing that is all black has none
+        light = light.point(lambda value: min(255, round(value * 255 / brightest)))
+    else:
+        light = Image.new("L", image.size, 255)
+    painted = ImageOps.colorize(light, "black", color).convert("RGBA")
+    painted.putalpha(mask)
+    painted = painted.crop(box)
+    painted.thumbnail(EMBLEM_SIZE)
+    return to_picture(painted, center=0.5)
+
+
+def save_emblem(db: Session, url: str | None, color: str) -> str | None:
+    return save_pictures(db, url, lambda content: cut_emblem(content, color))[0]
 
 
 def read_image(content: bytes) -> Image.Image:

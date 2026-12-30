@@ -5,6 +5,8 @@ import type {
   CharacterPerformance,
   CharacterRaids,
   Character,
+  GuildPage,
+  Role,
   CharacterInput,
   DiscordUser,
   GuestInput,
@@ -39,6 +41,10 @@ const MESSAGES: Record<string, string> = {
   'Nobody of yours can go there': 'No hay ningún personaje de nivel 60 para eso.',
   'That name is already taken': 'Ese nombre ya existe',
   'Choose a character': 'Elige un personaje',
+  'That character belongs to someone else': 'Ese personaje ya es de otra persona.',
+  'Blizzard does not have this guild':
+    'Blizzard no encuentra la guild. Revisa el nombre en GUILD_NAME, dentro del .env.',
+  'Blizzard sent an incomplete guild': 'Blizzard ha mandado la guild a medias. No se ha cambiado nada.',
   'The text is not valid JSON':
     'Eso no es la exportación JSON de Gargul. Elige el formato "Detailed (JSON)" y copia todo el texto.',
   'Expected a list of awards': 'Eso no parece una exportación de loot de Gargul',
@@ -154,6 +160,9 @@ export const iconUrl = (name: string) =>
 export const api = {
   getMeta: () => request<Meta>('GET', '/meta'),
   getPlayers: () => request<Player[]>('GET', '/players'),
+  getGuild: () => request<GuildPage>('GET', '/guild'),
+  /** Asks Blizzard now. */
+  refreshGuild: () => request<GuildPage>('POST', '/guild/refresh'),
   getSchedules: (week: string) => request<Schedule[]>('GET', `/weeks/${week}/schedules`),
   /** Without a week, the usual one. */
   setSchedule: (playerId: number, week: string | null, hours: number[]) =>
@@ -186,6 +195,9 @@ export const api = {
   updateCharacter: (id: number, data: CharacterInput) =>
     request<Character>('PUT', `/characters/${id}`, data),
   chooseMain: (id: number) => request<Player>('PUT', `/characters/${id}/main`),
+  /** Say whose a character is. */
+  setOwner: (id: number, playerId: number | null) =>
+    request<Character>('PUT', `/characters/${id}/player`, { player_id: playerId }),
   setMains: (playerId: number, characterIds: number[]) =>
     request<Player>('PUT', `/players/${playerId}/mains`, { character_ids: characterIds }),
   archiveCharacter: (id: number) => request<void>('DELETE', `/characters/${id}`),
@@ -233,6 +245,11 @@ export const api = {
     playerId: number,
     data: SignupInput,
   ) => request<Raid>('PUT', `/raids/${raidId}/signups/${playerId}`, data),
+  /** For someone who came and has no player. */
+  setFreeRole: (raidId: number, characterId: number, role: Role) =>
+    request<Raid>('PUT', `/raids/${raidId}/characters/${characterId}`, { role }),
+  removeFree: (raidId: number, characterId: number) =>
+    request<Raid>('DELETE', `/raids/${raidId}/characters/${characterId}`),
   deleteSignup: (raidId: number, playerId: number) =>
     request<Raid>('DELETE', `/raids/${raidId}/signups/${playerId}`),
   addGuest: (raidId: number, data: GuestInput) =>

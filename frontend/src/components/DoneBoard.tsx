@@ -101,7 +101,7 @@ type FacesProps = { ids: number[]; data: AppData; limit: number; size?: string; 
 
 /** Who of us went. The rest of them, as a number. */
 function Faces({ ids, data, limit, size = 'size-6', className = '' }: FacesProps) {
-  const characters = allCharacters(data.players)
+  const characters = allCharacters(data)
   const ours = ids.flatMap((id) => characters.get(id) ?? [])
   const shown = ours.length > limit ? ours.slice(0, limit - 1) : ours
   return (
@@ -124,7 +124,7 @@ function Faces({ ids, data, limit, size = 'size-6', className = '' }: FacesProps
 /** A raid that some of us did with other people: only one line, to not take it for one of the group. */
 function OutingCell({ outing, data }: { outing: Outing; data: AppData }) {
   const instance = data.instances.get(outing.instance)!
-  const characters = allCharacters(data.players)
+  const characters = allCharacters(data)
   const ours = outing.character_ids.flatMap((id) => characters.get(id) ?? [])
   const [dead, total] = [outing.bosses.length, instance.bosses.length]
   return (
@@ -180,7 +180,7 @@ const TIP_WIDTH = 240 // px, more or less
  * the same as ever. */
 function WithNames({ outing, data, children }: { outing: Outing; data: AppData; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false)
-  const characters = allCharacters(data.players)
+  const characters = allCharacters(data)
   const ours = outing.character_ids
     .flatMap((id) => characters.get(id) ?? [])
     .sort((a, b) => a.name.localeCompare(b.name))

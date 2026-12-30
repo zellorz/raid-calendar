@@ -23,19 +23,19 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
   const [removeAbsent, setRemoveAbsent] = useState(!preview.is_addition) // the other log can have them
   const [addOutsiders, setAddOutsiders] = useState(preview.members.some((m) => m.is_guest))
   const { busy, error, run } = useAction()
-  const characters = allCharacters(data.players)
+  const characters = allCharacters(data)
 
   // Each person stays in the block where they started, so a wrong choice can be undone
   const outside = new Set(
-    preview.members.filter((m) => m.player_id === null).map((member) => member.name),
+    preview.members.filter((m) => personOf(m) === null).map((member) => member.name),
   )
   const suggested = members.filter((member) => member.is_suggestion)
   const outsiders = members.filter((member) => outside.has(member.name))
   const known = members.filter((m) => !m.is_suggestion && !outside.has(m.name))
-  const taken = new Set(members.map((member) => member.player_id))
+  const taken = new Set(members.map(personOf))
   const absent = preview.absent_character_ids.flatMap((id) => {
     const character = characters.get(id)
-    return character && !taken.has(character.player_id) ? [character] : []
+    return character && !taken.has(character.player_id ?? -id) ? [character] : []
   })
   const dead = preview.bosses.filter((log) => log.kill_seconds !== null).length
 
@@ -63,7 +63,7 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
             await api.applyLog(raid.id, {
               url,
               pulls: preview.pulls,
-              members: members.filter((member) => member.player_id !== null || addOutsiders),
+              members: members.filter((member) => personOf(member) !== null || addOutsiders),
               remove_character_ids: removeAbsent ? absent.map((character) => character.id) : [],
             })
             await data.refresh()
@@ -85,7 +85,7 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
           </ul>
         </Block>
         {known.length > 0 && (
-          <Block title={`Del grupo: ${known.length}`}>
+          <Block title={`De la guild: ${known.length}`}>
             <People people={known} />
           </Block>
         )}
@@ -130,6 +130,10 @@ export default function LogDialog({ raid, data, url, preview, onClose }: Props) 
 
 type PreviewMember = LogPreview['members'][number]
 type Owner = Pick<PreviewMember, 'player_id' | 'character_id'>
+
+/** To count people. A character of the guild without a player is someone else. */
+const personOf = ({ player_id, character_id }: Owner) =>
+  player_id ?? (character_id && -character_id)
 
 /** Say who someone in the log is: an outsider, a known character or a new one of a player. */
 function OwnerSelect({

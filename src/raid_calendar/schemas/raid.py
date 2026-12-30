@@ -67,10 +67,14 @@ class SignupWrite(BaseModel):
     role: Role | None = None  # to correct a raid that was done
 
 
+class RoleWrite(BaseModel):
+    role: Role
+
+
 class SignupRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    player_id: int
+    player_id: int | None  # empty: a character of the guild that nobody has claimed
     character_id: int | None
     role: Role | None
     spot: Spot | None
@@ -165,7 +169,8 @@ class LogRead(BaseModel):
 
 
 class LogMember(BaseModel):
-    """Someone in a log. Without a player, they are a guest."""
+    """Someone in a log. With only a character, it is one of the guild that nobody has claimed.
+    Without any of the two, they are a guest."""
 
     name: Name
     wow_class: WowClass | None = None

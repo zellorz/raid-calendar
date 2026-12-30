@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import DiscordLinks from '../components/DiscordLinks'
+import FreeCharacters from '../components/FreeCharacters'
 import { CharacterList, NickForm } from '../components/PlayerEditor'
 import { Button, ErrorText, Field, fieldClass } from '../components/ui'
 import { api } from '../lib/api'
@@ -14,7 +15,7 @@ export default function AdminView({ data, onLeave }: { data: AppData; onLeave: (
   const { busy, error, run } = useAction()
 
   function remove(player: Player) {
-    const warning = `¿Borrar a ${player.name}, con sus personajes y todo lo que hizo en las raids? No se puede deshacer.`
+    const warning = `¿Borrar a ${player.name}, con sus personajes y todo lo que hizo en las raids? No se puede deshacer. Los personajes de la guild se quedan, sin usuario.`
     if (!window.confirm(warning)) return
     void run(async () => {
       await api.deletePlayer(player.id)
@@ -70,6 +71,7 @@ export default function AdminView({ data, onLeave }: { data: AppData; onLeave: (
           Añadir
         </Button>
       </form>
+      {data.hasGuild && <FreeCharacters data={data} />}
       {meta.has_discord && <DiscordLinks players={players} refresh={refresh} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {players.map((player) => (
@@ -79,7 +81,7 @@ export default function AdminView({ data, onLeave }: { data: AppData; onLeave: (
             className="flex flex-col gap-4 rounded bg-panel p-5 sm:p-6"
           >
             <NickForm key={player.name} player={player} refresh={refresh} />
-            <CharacterList player={player} refresh={refresh} canHaveTwoMains />
+            <CharacterList player={player} data={data} canHaveTwoMains />
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <span className="text-muted">
                 Desde el {formatWhen(player.created_at, meta.timezone)}

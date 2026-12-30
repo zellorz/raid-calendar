@@ -21,9 +21,15 @@ class CharacterRead(BaseModel):
     name: str
     wow_class: WowClass
     role: Role
-    player_id: int
+    player_id: int | None  # empty: of the guild, and nobody has claimed it
+    level: int | None
+    in_guild: bool
     is_archived: bool
     is_main: bool
+
+
+class OwnerWrite(BaseModel):
+    player_id: int | None  # null: of nobody. Only the admin can do it
 
 
 class PlayerWrite(BaseModel):

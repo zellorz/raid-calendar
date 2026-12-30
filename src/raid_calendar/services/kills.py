@@ -115,7 +115,9 @@ def refresh_old(db: Session) -> None:
     started is found as soon as it is the turn of anyone in it."""
     now = datetime.now(UTC)
     last_check = Character.logs_checked_at
-    active = db.scalars(select(Character).where(~Character.is_archived).order_by(last_check)).all()
+    active = db.scalars(
+        select(Character).where(~Character.is_archived, Character.may_raid()).order_by(last_check)
+    ).all()
     old = [c for c in active if c.logs_checked_at and c.logs_checked_at < now - CHECK_EVERY]
     turn = ceil(len(active) * LOOK_EVERY / CHECK_EVERY)
     for character in [c for c in active if c.logs_checked_at is None] + old[:turn]:

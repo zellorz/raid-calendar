@@ -27,6 +27,7 @@ from raid_calendar.models import (
     WowClass,
 )
 from raid_calendar.services import options
+from raid_calendar.services.guild import get_guild
 from raid_calendar.services.log_import import (
     LOG_AFTER,
     LOG_BEFORE,
@@ -262,8 +263,8 @@ def find_outings(db: Session, start: datetime, end: datetime) -> list[Outing]:
         seen: set[int] = set()  # each person comes with one character
         for name, log_player in outing.people.items():
             character = find_character(log_player, everyone, list(characters))
-            if character is not None and character.player_id not in seen:
-                seen.add(character.player_id)
+            if character is not None and character.person not in seen:
+                seen.add(character.person)
                 outing.ours[name] = character
     found = [o for o in joined if o.ours and start <= o.starts_at < end]
     return sorted(found, key=lambda outing: outing.starts_at)
@@ -336,7 +337,7 @@ def find_date(db: Session, outing: Outing) -> Raid | None:
 def save_people(db: Session, raid: Raid, outing: Outing, is_start: bool) -> None:
     """Who came, from the log. While the raid goes on, whoever is not in it did not come. After
     that nobody is removed: someone may have corrected it by hand."""
-    signups = {signup.player_id: signup for signup in raid.signups}
+    signups = {signup.person: signup for signup in raid.signups}
     guests = {normalize_name(guest.name): guest for guest in raid.guests}
     going = {s.character_id for s in raid.signups if s.status == SignupStatus.YES}
     is_known = all(
@@ -345,11 +346,11 @@ def save_people(db: Session, raid: Raid, outing: Outing, is_start: bool) -> None
     )
     roles = {} if is_known else read_roles(outing)
     classes = {item.value for item in WowClass}
-    came = {character.player_id for character in outing.ours.values()}
+    came = {character.person for character in outing.ours.values()}
 
     for name, log_player in outing.people.items():
         if character := outing.ours.get(name):
-            signup = signups.get(character.player_id)
+            signup = signups.get(character.person)
             if signup is None:
                 signup = Signup(player_id=character.player_id)
                 raid.signups.append(signup)
@@ -370,7 +371,7 @@ def save_people(db: Session, raid: Raid, outing: Outing, is_start: bool) -> None
             guest.wow_class = WowClass(log_player.wow_class)
     if is_start:
         for signup in list(raid.signups):
-            if signup.player_id not in came and signup.status != SignupStatus.NO:
+            if signup.person not in came and signup.status != SignupStatus.NO:
                 raid.signups.remove(signup)
         for name, guest in guests.items():
             if name not in outing.people and guest in raid.guests:
@@ -436,12 +437,22 @@ def is_news(outing: Outing) -> bool:
     return any(log.applied != len(log.data["fights"]) for log in outing.logs)
 
 
+def is_before_guild(db: Session, outing: Outing) -> bool:
+    """When the whole guild was added, some old outings got enough people to be raids. They stay in
+    the timeline, but what we had done until then does not change."""
+    guild = get_guild(db)
+    if guild is None or outing.starts_at >= guild.first_read_at:
+        return False
+    with_player = [character for character in outing.ours.values() if character.player_id]
+    return len(with_player) < MIN_PEOPLE and not any(log.is_ours for log in outing.logs)
+
+
 def take(db: Session, outing: Outing) -> tuple[Raid | None, bool]:
     """The raid of an outing, created if needed, and if it has changed. No raid if it is not of the
     group."""
     raid = find_done(db, outing)
     if raid is None:
-        if not outing.is_ours:
+        if not outing.is_ours or is_before_guild(db, outing):
             return None, False
         raid = find_date(db, outing)
     if raid is None:

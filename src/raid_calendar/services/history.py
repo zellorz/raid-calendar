@@ -162,6 +162,7 @@ def fill_histories(db: Session) -> None:
         select(Character)
         .where(
             ~Character.is_archived,
+            Character.may_raid(),
             or_(
                 Character.history_at.is_(None),
                 Character.history_at < datetime.now(UTC) - CHECK_EVERY,

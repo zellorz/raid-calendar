@@ -13,10 +13,11 @@ from sqlalchemy.orm import Session
 
 from raid_calendar.core.db import SessionLocal
 from raid_calendar.core.instances import Instance
-from raid_calendar.models import Character, CharacterSheet, GameItem
+from raid_calendar.models import RAID_LEVEL, Character, CharacterSheet, GameItem
 from raid_calendar.schemas.sheet import SheetData, SpecRead
 from raid_calendar.services import blizzard
 from raid_calendar.services.blizzard import NOT_COUNTED, BlizzardError
+from raid_calendar.services.history import role_of
 from raid_calendar.services.pictures import save_character
 from raid_calendar.services.raid_photo import freeze_photos
 from raid_calendar.services.saves import add_kill
@@ -39,9 +40,6 @@ ITEM_LEVELS: dict[int, int] = {
 _refreshing = Lock()
 
 
-MAX_LEVEL = 60
-
-
 def read_data(sheet: CharacterSheet | None) -> SheetData | None:
     """The stored copy, or nothing if it was saved by a version of the app with other fields."""
     if sheet is None or sheet.data is None:
@@ -55,7 +53,7 @@ def read_data(sheet: CharacterSheet | None) -> SheetData | None:
 def can_raid(db: Session, character: Character) -> bool:
     """Raids are for level 60. Without a sheet we don't know the level, so we trust people."""
     data = read_data(db.get(CharacterSheet, character.id))
-    return data is None or data.level >= MAX_LEVEL
+    return data is None or data.level >= RAID_LEVEL
 
 
 def is_old(sheet: CharacterSheet | None, character: Character, now: datetime) -> bool:
@@ -83,6 +81,9 @@ def update_sheet(db: Session, character: Character, sheet: CharacterSheet | None
         answer = blizzard.fetch_character(character.name)
         add_item_details(db, answer.data)
         values |= {"data": answer.data.model_dump(), "updated_at": datetime.now(UTC)}
+        character.level = answer.data.level
+        if character.player_id is None and (spec := main_spec(answer.data)):
+            character.role = role_of(character, spec)  # nobody has said it
         if answer.onyxia_killed_at:
             add_kill(db, character.id, Instance.ONYXIAS_LAIR, "Onyxia", answer.onyxia_killed_at)
         body, head = save_character(db, answer.portrait_url, answer.data.race, answer.data.gender)

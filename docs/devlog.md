@@ -259,3 +259,15 @@ Onyxia, que es un solo boss, cuenta también si alguien la mató con otra gente 
 - Bot de Telegram.
 - Specs: hablarlo antes con el grupo.
 - **Varias raids ganan a la misma hora**, porque la gente vota lo mismo en todas. Dos ideas del grupo, sin decidir: dar prioridad (10, 20, 40: si empatan, la de 20 pasa a su segunda opción) o votar solo días, sin decir qué raid, y elegirla después.
+
+## La guild entera
+
+La web ya no es solo de quien se apunta: con `GUILD_NAME` en el `.env`, cada 6 horas se lee la guild (`services/guild.py`) y se crean los personajes que falten.
+
+- **Personajes sin usuario:** `characters.player_id` puede estar vacío, y también el de `signups`, para quien fue a una raid y no tiene usuario. Para contar personas y no personajes está `person`: el usuario o, si no hay, el propio personaje.
+- **Quedárselo:** cualquiera puede decir que uno libre es suyo. Cambiar el de otra persona o dejarlo sin usuario, solo el admin (`give`). Sus raids van con él.
+- **Quién es quién:** Blizzard da a cada personaje un número que no cambia aunque cambie de nombre (`blizzard_id`). Los añadidos a mano se reconocen por el nombre la primera vez.
+- **Irse de la guild:** quien no tiene usuario se archiva, no se borra, porque sus raids lo necesitan. Si Blizzard manda menos de la mitad de los miembros, no se toca nada.
+- **Lo anterior no cambia:** las raids de antes de la primera lectura solo salen en Saves (`is_before_guild`), y los invitados de raids cerradas siguen siéndolo. Así el progreso no cambia de golpe.
+- **Límite de Warcraft Logs:** no se buscan logs de personajes por debajo de nivel 60 (`may_raid`).
+- **Lo que no hay:** la actividad y los logros de la guild existen en la API, pero vacíos, y los rangos vienen sin nombre.

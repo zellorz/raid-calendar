@@ -11,11 +11,12 @@ from raid_calendar.schemas.player import (
     DiscordUser,
     DiscordWrite,
     MainsWrite,
+    OwnerWrite,
     PlayerCreate,
     PlayerRead,
     PlayerWrite,
 )
-from raid_calendar.services import blizzard, raid_helper
+from raid_calendar.services import blizzard, guild, raid_helper
 from raid_calendar.services.blizzard import BlizzardError
 
 router = APIRouter(tags=["players"])
@@ -124,14 +125,23 @@ def connect_discord(
     dependencies=[Depends(require_admin)],
 )
 def delete_player(player_id: int, db: DbSession) -> None:
-    """Delete a player with their characters and signups."""
-    db.delete(get_player(db, player_id))
+    """Delete a player with their characters and signups. The characters of the guild stay."""
+    player = get_player(db, player_id)
+    guild.release_all(db, player)
+    db.delete(player)
     db.commit()
 
 
 @router.post("/players/{player_id}/characters", status_code=status.HTTP_201_CREATED)
 def create_character(player_id: int, data: CharacterWrite, db: DbSession) -> CharacterRead:
     player = get_player(db, player_id)
+    # The ones of the guild are here already, waiting for someone to say that they are theirs
+    free = guild.find_free(db, data.name)
+    if free is not None:
+        guild.give(db, free, player)
+        free.role = data.role
+        db.commit()
+        return CharacterRead.model_validate(free)
     data = with_class(data)
     # Adding back an archived character recovers it, with its history
     character = db.scalar(
@@ -165,10 +175,26 @@ def update_character(character_id: int, data: CharacterWrite, db: DbSession) -> 
     return CharacterRead.model_validate(character)
 
 
+@router.put("/characters/{character_id}/player")
+def set_owner(character_id: int, data: OwnerWrite, db: DbSession, admin: IsAdmin) -> CharacterRead:
+    """Say whose it is. Anyone can claim one that is of nobody. The rest, only the admin."""
+    character = get_character(db, character_id)
+    if not admin and data.player_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the admin can do that")
+    if not admin and character.player_id not in (None, data.player_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "That character belongs to someone else")
+    player = get_player(db, data.player_id) if data.player_id is not None else None
+    guild.give(db, character, player)
+    db.commit()
+    return CharacterRead.model_validate(character)
+
+
 @router.put("/characters/{character_id}/main")
 def choose_main(character_id: int, db: DbSession) -> PlayerRead:
     """The rest of the characters of that person are alts."""
     player = get_character(db, character_id).player
+    if player is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "That character has no player")
     for character in player.characters:
         character.is_main = character.id == character_id
     db.commit()
@@ -190,5 +216,9 @@ def set_mains(player_id: int, data: MainsWrite, db: DbSession) -> PlayerRead:
 
 @router.delete("/characters/{character_id}", status_code=status.HTTP_204_NO_CONTENT)
 def archive_character(character_id: int, db: DbSession) -> None:
-    get_character(db, character_id).is_archived = True
+    character = get_character(db, character_id)
+    if character.in_guild:  # it stays in the website, but it is of nobody
+        guild.give(db, character, None)
+    else:
+        character.is_archived = True
     db.commit()

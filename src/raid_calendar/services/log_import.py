@@ -58,7 +58,10 @@ class LogMatch:
     absent: list[Character]  # signed up, but not in the log
 
 
-def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogMatch:
+def match_log(
+    raid: Raid, fights: list[LogFight], players: list[Player], free: list[Character] | None = None
+) -> LogMatch:
+    """Compare a log with the raid. `free` are the characters of the guild without a player."""
     encounters = INSTANCES[raid.instance].encounters
     fights = [fight for fight in fights if fight.encounter_id in encounters]
     if not fights:
@@ -75,13 +78,14 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
 
     everyone = [log_player for log_player, _ in seen.most_common()]
     characters = [c for player in players for c in player.characters if not c.is_archived]
+    characters += free or []
 
     members: dict[LogPlayer, LogMember] = {}
     found: set[int] = set()  # each person comes with one character
     for log_player in everyone:
         character = find_character(log_player, everyone, characters)
-        if character is not None and character.player_id not in found:
-            found.add(character.player_id)
+        if character is not None and character.person not in found:
+            found.add(character.person)
             members[log_player] = LogMember(log_player, character.player_id, character)
     for log_player in everyone:
         if log_player not in members:
@@ -109,7 +113,7 @@ def match_log(raid: Raid, fights: list[LogFight], players: list[Player]) -> LogM
             for signup in raid.signups
             if signup.status in GOING
             and signup.character is not None
-            and signup.player_id not in found
+            and signup.person not in found
         ],
     )
 

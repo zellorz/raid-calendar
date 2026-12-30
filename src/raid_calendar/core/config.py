@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Blizzard API client. Empty: no character sheets
     blizzard_client_id: str | None = None
     blizzard_client_secret: str | None = None
+    # Every character of this guild is added to the website. Empty: only the ones added by hand
+    guild_name: str | None = None
     # Discord. Any of these empty, except the last one: no synchronization
     raid_helper_key: str | None = None
     discord_server_id: str | None = None
@@ -57,6 +59,7 @@ class Settings(BaseSettings):
         "wcl_client_secret",
         "blizzard_client_id",
         "blizzard_client_secret",
+        "guild_name",
         "raid_helper_key",
         "discord_server_id",
         "discord_bot_token",

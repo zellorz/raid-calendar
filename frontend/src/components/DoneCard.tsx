@@ -18,13 +18,13 @@ const MAX_GUESTS = 10
 /** A raid that has been done, finished or not: who came and how the night went for the group. What
  * each one did is inside. */
 export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) {
-  const { meta, players, instances, refresh } = data
+  const { meta, instances, refresh } = data
   const instance = instances.get(raid.instance)!
   const wipes = raid.boss_logs.reduce((total, log) => total + log.wipes, 0)
   const best = fastestKill(raid)
   // In a raid full of strangers only our people matter. The rest are inside
   const isCrowded = raid.guests.length > MAX_GUESTS
-  const groups = getRoster(raid, players)
+  const groups = getRoster(raid, data)
     .groups.map((group) => ({
       ...group,
       members: isCrowded ? group.members.filter((member) => !member.guestId) : group.members,
@@ -33,7 +33,7 @@ export default function DoneCard({ raid, data }: { raid: Raid; data: AppData }) 
 
   return (
     <article className="group/card relative flex flex-col overflow-hidden rounded bg-panel transition-colors hover:bg-raised">
-      <GroupPhoto raid={raid} players={players} isCard />
+      <GroupPhoto raid={raid} group={data} isCard />
       <div className="flex grow flex-col gap-4 p-5 sm:p-6">
         <header className="flex items-start justify-between gap-4">
           <div>

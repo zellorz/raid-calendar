@@ -61,7 +61,7 @@ def bring_back(db: Session, raid: Raid) -> None:
     db.flush()
     for answer in saved["signups"]:
         # Someone can have gone since then
-        if db.get(Player, answer["player_id"]) is None:
+        if not answer["player_id"] or db.get(Player, answer["player_id"]) is None:
             continue
         if answer["character_id"] and db.get(Character, answer["character_id"]) is None:
             continue

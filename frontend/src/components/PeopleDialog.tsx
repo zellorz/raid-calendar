@@ -18,7 +18,7 @@ export default function PeopleDialog({ raid, data, onClose }: Props) {
   const [playerId, setPlayerId] = useState('')
   const [name, setName] = useState('')
   const [wowClass, setWowClass] = useState<WowClass | ''>('')
-  const places = getPlaces(raid, players)
+  const places = getPlaces(raid, data)
   const everyone = [
     ...SPOTS.flatMap((spot) => places.spots[spot]),
     ...OTHERS.flatMap((status) => places.others[status]),

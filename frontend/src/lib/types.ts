@@ -38,7 +38,9 @@ export type CharacterInput = { name: string; wow_class?: WowClass; role: Role }
 
 export type Character = Required<CharacterInput> & {
   id: number
-  player_id: number
+  player_id: number | null // null: of the guild, and nobody has claimed it
+  level: number | null
+  in_guild: boolean
   is_archived: boolean
   is_main: boolean // chosen by hand. See mainsOf()
 }
@@ -49,6 +51,21 @@ export type Player = {
   created_at: string
   discord_id: string | null
   characters: Character[]
+}
+
+/** The guild of the website, as Blizzard has it. */
+export type Guild = {
+  name: string
+  founded_at: string | null
+  colors: Partial<Record<'background' | 'border' | 'emblem', string>>
+  emblem_id: string | null
+  read_at: string
+}
+
+export type GuildPage = {
+  is_configured: boolean
+  guild: Guild | null
+  characters: Character[] // the ones that nobody has claimed, also those who left
 }
 
 /** When someone could raid, in hours since the Wednesday of the week (see lib/schedule.ts). */
@@ -71,7 +88,7 @@ export type DiscordAnswer = {
 }
 
 export type Signup = {
-  player_id: number
+  player_id: number | null // null: a character that nobody has claimed
   character_id: number | null
   role: Role | null
   spot: Spot | null
@@ -209,7 +226,7 @@ export type LogMember = {
   wow_class: WowClass | null
   role: Role | null
   player_id: number | null
-  character_id: number | null // null with a player: the character is not in the web yet
+  character_id: number | null // null with a player: the character is not in the web yet. Alone, it is of nobody
 }
 
 /** What a log says about a raid, before saving anything. */

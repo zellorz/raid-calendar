@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -45,6 +45,7 @@ from raid_calendar.schemas.raid import (
     RaidCreate,
     RaidRead,
     RaidUpdate,
+    RoleWrite,
     SignupWrite,
 )
 from raid_calendar.services import answers, options, outings, raid_helper
@@ -115,7 +116,7 @@ def discord_answers(raid: Raid) -> list[DiscordAnswer]:
     """The answers given in Discord by people who are not in the raid here."""
     if not raid.discord_signups:
         return []
-    here = {signup.player.discord_id for signup in raid.signups}
+    here = {signup.player.discord_id for signup in raid.signups if signup.player}
     found = [
         (row.name, raid_helper.to_answer(row.class_name, row.spec_name), row.entered_at)
         for row in raid.discord_signups
@@ -445,6 +446,26 @@ def guest_values(data: GuestWrite) -> dict:
     return {"name": data.name, "role": role, "spec": spec, "wow_class": data.wow_class}
 
 
+@router.put("/{raid_id}/characters/{character_id}", dependencies=[KeepHistory])
+def set_free_role(raid_id: int, character_id: int, data: RoleWrite, db: DbSession) -> RaidRead:
+    """The role of someone of the guild who came and has no player."""
+    raid = get_raid(db, raid_id)
+    if (signup := find_free_signup(db, raid_id, character_id)) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That character is not in the raid")
+    signup.role, signup.spec = data.role, None
+    db.commit()
+    return read_raid(db, raid)
+
+
+@router.delete("/{raid_id}/characters/{character_id}", dependencies=[KeepHistory])
+def remove_free(raid_id: int, character_id: int, db: DbSession) -> RaidRead:
+    raid = get_raid(db, raid_id)
+    if signup := find_free_signup(db, raid_id, character_id):
+        db.delete(signup)
+        db.commit()
+    return read_raid(db, raid)
+
+
 @router.post(
     "/{raid_id}/guests",
     status_code=status.HTTP_201_CREATED,
@@ -503,8 +524,11 @@ def preview_log(raid_id: int, data: LogRead, db: DbSession) -> LogPreview:
     if not is_configured():
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Reading logs is not configured")
     players = db.scalars(select(Player).options(selectinload(Player.characters))).all()
+    free = db.scalars(
+        select(Character).where(Character.player_id.is_(None), ~Character.is_archived)
+    ).all()
     try:
-        match = match_log(raid, fetch_fights(str(data.url)), list(players))
+        match = match_log(raid, fetch_fights(str(data.url)), list(players), list(free))
         code = report_code(str(data.url))
     except LogError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
@@ -595,14 +619,17 @@ def apply_members(db: Session, raid: Raid, data: LogApply) -> None:
         delete(Signup).where(
             Signup.raid_id == raid.id,
             Signup.character_id.in_(data.remove_character_ids),
-            Signup.player_id.not_in(player_ids),
+            or_(Signup.player_id.is_(None), Signup.player_id.not_in(player_ids)),
         )
     )
+    for member in data.members:
+        if is_free(member):
+            add_free(db, raid, member)
 
     guests = {normalize_name(guest.name): guest for guest in raid.guests}
     for member in data.members:
         guest = guests.get(normalize_name(member.name))
-        if member.player_id is not None:
+        if member.player_id is not None or is_free(member):
             if guest is not None:  # imported as a guest before we knew who it was
                 raid.guests.remove(guest)
             continue
@@ -611,6 +638,35 @@ def apply_members(db: Session, raid: Raid, data: LogApply) -> None:
             raid.guests.append(guest)
         guest.role = member.role or guest.role
         guest.wow_class = member.wow_class or guest.wow_class
+
+
+def is_free(member: LogMember) -> bool:
+    return member.player_id is None and member.character_id is not None
+
+
+def add_free(db: Session, raid: Raid, member: LogMember) -> None:
+    """Someone of the guild that nobody has claimed yet."""
+    character = get_character(db, member.character_id)
+    if character.player_id is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "That character belongs to someone"
+        )
+    signup = find_free_signup(db, raid.id, character.id)
+    if signup is None:
+        signup = Signup(raid_id=raid.id, character_id=character.id)
+        db.add(signup)
+    signup.status, signup.role = SignupStatus.YES, member.role or signup.role or character.role
+    db.flush()
+
+
+def find_free_signup(db: Session, raid_id: int, character_id: int) -> Signup | None:
+    return db.scalar(
+        select(Signup).where(
+            Signup.raid_id == raid_id,
+            Signup.character_id == character_id,
+            Signup.player_id.is_(None),
+        )
+    )
 
 
 def character_from_log(db: Session, member: LogMember) -> Character:

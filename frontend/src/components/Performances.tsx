@@ -14,8 +14,8 @@ const columns = 'grid grid-cols-[minmax(0,1fr)_3.5rem_4.5rem] items-center gap-x
 /** What one of the characters did in each boss. It starts with yours. There is no list with
  * everyone, because this is not a competition. */
 export default function Performances({ raid, data }: { raid: Raid; data: AppData }) {
-  const { me, players, instances } = data
-  const characters = allCharacters(players)
+  const { me, instances } = data
+  const characters = allCharacters(data)
   const roles = new Map(raid.performances.map((entry) => [entry.character_id, entry.role]))
   const options = [...roles]
     .flatMap(([id, role]): CharacterOption[] => {

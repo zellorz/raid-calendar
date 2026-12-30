@@ -424,7 +424,7 @@ def sync_without_discord(db: Session, raid: Raid, now: datetime, present: set[st
     wanted: dict[tuple[str, int], tuple[str, str, str | None]] = {}
     signups = db.scalars(select(Signup).where(Signup.raid_id == raid.id))
     for signup in signups:
-        if signup.player.discord_id is None:
+        if signup.player and signup.player.discord_id is None:
             wanted["player", signup.player_id] = place(db, signup, signup.player.name)
     for guest in raid.guests:
         wanted["guest", guest.id] = (

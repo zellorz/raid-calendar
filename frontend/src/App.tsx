@@ -16,7 +16,7 @@ import {
   storeInviteKey,
   storePlayerId,
 } from './lib/storage'
-import type { Meta, Player, Raid, SheetSummary, Week } from './lib/types'
+import type { GuildPage, Meta, Player, Raid, SheetSummary, Week } from './lib/types'
 import AdminView from './views/AdminView'
 import BossView from './views/BossView'
 import CharacterView from './views/CharacterView'
@@ -33,7 +33,14 @@ const REFRESH_EVERY = 30_000
 let latestRequest = 0 // answers can arrive out of order: only the latest one counts
 
 // `address` says which screen the data was loaded for, so an old week is never shown as the new one
-type Loaded = { address: string; meta: Meta; players: Player[]; week: Week; sheets: SheetSummary[] }
+type Loaded = {
+  address: string
+  meta: Meta
+  players: Player[]
+  guildPage: GuildPage
+  week: Week
+  sheets: SheetSummary[]
+}
 
 const addressOf = (route: Route) =>
   route.view === 'raid' ? `raid-${route.id}` : 'week' in route ? route.week : 'current'
@@ -42,13 +49,14 @@ async function load(route: Route): Promise<Loaded> {
   // A raid can be from any week, so ask for the raid first
   const week =
     route.view === 'raid' ? (await api.getRaid(route.id)).week : addressOf(route)
-  const [meta, players, weekData, sheets] = await Promise.all([
+  const [meta, players, guildPage, weekData, sheets] = await Promise.all([
     api.getMeta(),
     api.getPlayers(),
+    api.getGuild(),
     api.getWeek(week),
     api.getSheets().catch(() => []), // only an extra: the rest works without them
   ])
-  return { address: addressOf(route), meta, players, week: weekData, sheets }
+  return { address: addressOf(route), meta, players, guildPage, week: weekData, sheets }
 }
 
 /** A proposal has no page of its own: it opens over its week. The links in Discord come here. */
@@ -142,6 +150,9 @@ export default function App() {
   const isAdmin = loaded.meta.is_admin && isAdminMode
   const appData: AppData | null = data && {
     ...data,
+    hasGuild: data.guildPage.is_configured,
+    guild: data.guildPage.guild,
+    free: data.guildPage.characters,
     // Without the admin mode, the admin sees the same as everyone else
     meta: { ...data.meta, is_admin: isAdmin },
     week: isAdmin

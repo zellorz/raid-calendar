@@ -1,5 +1,6 @@
 import { allCharacters } from './roster'
-import type { Picture, Player, Raid, Role, SheetSummary, WowClass } from './types'
+import type { People } from './context'
+import type { Picture, Raid, Role, SheetSummary, WowClass } from './types'
 
 export type Person = {
   key: string
@@ -25,11 +26,11 @@ function depthOf(role: Role | null, wowClass?: WowClass | null): number {
 /** Everyone in the picture. Once the raid is over, dressed as they were that day. */
 export function getPeople(
   raid: Raid,
-  players: Player[],
+  group: People,
   sheets: Map<number, SheetSummary>,
   over: boolean,
 ): Person[] {
-  const characters = allCharacters(players)
+  const characters = allCharacters(group)
   const frozen = new Map(raid.looks.map((look) => [look.character_id ?? `g${look.guest_id}`, look.picture]))
   const people: Person[] = []
   for (const signup of raid.signups) {

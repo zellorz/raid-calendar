@@ -35,7 +35,7 @@ const square =
 /** A date to vote for, with the order and the buttons of an event of Raid-Helper, which is what
  * everyone knows. The only difference is that here you can only take the places of your characters. */
 export default function ProposalDialog({ raid, data, onClose }: Props) {
-  const { meta, players, me, week, refresh } = data
+  const { meta, me, week, refresh } = data
   const instance = data.instances.get(raid.instance)!
   const sheets = useContext(SheetsContext)
   const ref = useRef<HTMLDialogElement>(null)
@@ -43,7 +43,7 @@ export default function ProposalDialog({ raid, data, onClose }: Props) {
   const { busy, error, run } = useAction()
   const [open, setOpen] = useState<'edit' | 'people' | null>(null)
   const over = isOver(raid.starts_at)
-  const places = getPlaces(raid, players)
+  const places = getPlaces(raid, data)
   const mine = raid.signups.find((signup) => signup.player_id === me.id)
   const character = activeCharacters(me).find((c) => c.id === mine?.character_id)
   const hasCharacters = raidCharacters(me, sheets.byId).length > 0

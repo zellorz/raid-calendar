@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -10,6 +11,7 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship
@@ -146,14 +148,26 @@ def did_another(raid: Raid, end: datetime) -> bool:
 
 
 class Signup(Base):
-    """The answer of one player to one raid, with the character they would bring."""
+    """The answer of one player to one raid, with the character they would bring. Once it is done,
+    also the characters of the guild that came and have no player."""
 
     __tablename__ = "signups"
-    __table_args__ = (UniqueConstraint("raid_id", "player_id"),)
+    __table_args__ = (
+        UniqueConstraint("raid_id", "player_id"),
+        Index(
+            "uq_signups_without_player",
+            "raid_id",
+            "character_id",
+            unique=True,
+            postgresql_where=text("player_id IS NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     raid_id: Mapped[int] = mapped_column(ForeignKey("raids.id", ondelete="CASCADE"))
-    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), index=True)
+    player_id: Mapped[int | None] = mapped_column(
+        ForeignKey("players.id", ondelete="CASCADE"), index=True
+    )
     # Empty only when the answer is "no"
     character_id: Mapped[int | None] = mapped_column(
         ForeignKey("characters.id", ondelete="CASCADE"), index=True
@@ -165,8 +179,13 @@ class Signup(Base):
     # To know which answer is newer, this one or the one in Discord
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    player: Mapped[Player] = relationship()
+    player: Mapped[Player | None] = relationship()
     character: Mapped[Character | None] = relationship()
+
+    @property
+    def person(self) -> int:
+        """The same as in Character."""
+        return self.player_id or -(self.character_id or 0)
 
     @property
     def spot(self) -> Spot | None:

@@ -18,12 +18,12 @@ type Props = { outing: Outing; data: AppData; label: string; children: ReactNode
 /** A raid that some of us did with other people. It has no page here, so what we know of it opens
  * over the calendar. */
 export default function OutingPopup({ outing, data, label, children, className = '' }: Props) {
-  const { meta, players, instances, refresh } = data
+  const { meta, instances, refresh } = data
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const { busy, error, run } = useAction()
   const instance = instances.get(outing.instance)!
-  const characters = allCharacters(players)
+  const characters = allCharacters(data)
   const ours = outing.character_ids.flatMap((characterId) => characters.get(characterId) ?? [])
   const others = outing.people - ours.length
   const alive = instance.bosses.filter((boss) => !outing.bosses.includes(boss))

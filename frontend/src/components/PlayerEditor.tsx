@@ -1,9 +1,11 @@
 import { useContext, useState } from 'react'
 import { api } from '../lib/api'
+import type { AppData } from '../lib/context'
 import { CLASSES, ROLE_LABEL, activeCharacters, mainsOf } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
 import type { Character, Player } from '../lib/types'
 import { useAction } from '../lib/useAction'
+import AddCharacter from './AddCharacter'
 import CharacterFace from './CharacterFace'
 import CharacterForm from './CharacterForm'
 import ClassName from './ClassName'
@@ -53,9 +55,14 @@ export function NickForm({ player, refresh, onSaved }: Props & { onSaved?: () =>
 /** Add, edit and remove the characters of a player. */
 export function CharacterList({
   player,
-  refresh,
+  data,
   canHaveTwoMains = false,
-}: Props & { canHaveTwoMains?: boolean }) {
+}: {
+  player: Player
+  data: AppData
+  canHaveTwoMains?: boolean
+}) {
+  const { refresh } = data
   const [open, setOpen] = useState<number | 'new' | null>(null)
   const { busy, error, run } = useAction()
   const characters = activeCharacters(player)
@@ -69,7 +76,10 @@ export function CharacterList({
   }
 
   function remove(character: Character) {
-    if (!window.confirm(`¿Quitar a ${character.name}? Las raids que ya hizo se conservan.`)) return
+    const effect = character.in_guild
+      ? 'Seguirá en la guild, pero sin usuario.'
+      : 'Las raids que ya hizo se conservan.'
+    if (!window.confirm(`¿Quitar a ${character.name}? ${effect}`)) return
     change(() => api.archiveCharacter(character.id))
   }
 
@@ -148,15 +158,7 @@ export function CharacterList({
       ))}
       <div className="pt-4">
         {open === 'new' ? (
-          <CharacterForm
-            submitLabel="Añadir"
-            onCancel={() => setOpen(null)}
-            onSubmit={async (values) => {
-              await api.createCharacter(player.id, values)
-              await refresh()
-              setOpen(null)
-            }}
-          />
+          <AddCharacter player={player} data={data} onClose={() => setOpen(null)} />
         ) : (
           <Button
             variant={characters.length === 0 ? 'primary' : 'secondary'}

@@ -19,6 +19,7 @@ os.environ["DISCORD_BOT_TOKEN"] = ""
 os.environ["RAID_HELPER_KEY"] = ""  # nor create events in a real Discord
 os.environ["BLIZZARD_CLIENT_ID"] = "test-client"
 os.environ["BLIZZARD_CLIENT_SECRET"] = "test-secret"
+os.environ["GUILD_NAME"] = "Test Guild"
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -54,8 +55,9 @@ def db():
 @pytest.fixture(autouse=True)
 def no_background(monkeypatch):
     """What runs after answering uses its own database session, out of reach of the tests."""
-    from raid_calendar.services import kills, raid_helper
+    from raid_calendar.services import guild, kills, raid_helper
 
+    monkeypatch.setattr(guild, "refresh", lambda: None)
     monkeypatch.setattr(kills, "refresh_kills", lambda: None)
     monkeypatch.setattr(raid_helper, "refresh", lambda raid_id=None: None)
 

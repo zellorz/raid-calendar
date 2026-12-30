@@ -37,7 +37,7 @@ const heading = 'font-display text-3xl leading-none font-semibold'
 /** Gear, talents and stats of a character, as Blizzard has them. */
 export default function CharacterView({ characterId, data }: { characterId: number; data: AppData }) {
   const { players, meta } = data
-  const character = allCharacters(players).get(characterId)
+  const character = allCharacters(data).get(characterId)
   const owner = players.find((player) => player.id === character?.player_id)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -98,6 +98,7 @@ export default function CharacterView({ characterId, data }: { characterId: numb
                 />
               </h1>
             )}
+            {!owner && !character.is_archived && <p className="mt-2 text-muted">Sin usuario</p>}
             {owner && <p className="mt-2 text-soft">Personaje de {owner.name}</p>}
           </div>
           {info && (

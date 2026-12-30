@@ -10,7 +10,7 @@ import { Link } from './ui'
 type Props = {
   character: Character
   sheet: SheetSummary | undefined
-  nick: string
+  nick?: string // without it, nobody has claimed it
   isMine: boolean
 }
 
@@ -84,7 +84,7 @@ export default function CharacterCard({ character, sheet, nick, isMine }: Props)
         <span className="mt-0.5 flex items-end justify-between gap-2">
           <span className="min-w-0">
             <span className="block">{kindOf(character, sheet)}</span>
-            <span className="block truncate text-sm text-muted">{nick}</span>
+            <span className="block truncate text-sm text-muted">{nick ?? '\u00a0'}</span>
           </span>
           {sheet && <SpecIcons specs={sheet.specs} wowClass={character.wow_class} />}
         </span>
@@ -95,6 +95,7 @@ export default function CharacterCard({ character, sheet, nick, isMine }: Props)
 
 /** Everyone else: only the face, with the level like the one of an item. */
 export function SmallCharacterCard({ character, sheet, nick, isMine }: Props) {
+  const level = sheet?.level ?? character.level
   return (
     <Link
       to={`/personajes/${character.id}`}
@@ -104,13 +105,13 @@ export function SmallCharacterCard({ character, sheet, nick, isMine }: Props) {
     >
       <span className="relative shrink-0">
         <CharacterFace characterId={character.id} wowClass={character.wow_class} />
-        {sheet && (
+        {level !== null && (
           <span
             title="Nivel"
             className="absolute -right-1.5 -bottom-1 rounded bg-ground px-1 text-xs font-semibold tabular-nums"
           >
             <span className="sr-only">Nivel </span>
-            {sheet.level}
+            {level}
           </span>
         )}
       </span>
@@ -122,7 +123,7 @@ export function SmallCharacterCard({ character, sheet, nick, isMine }: Props) {
           {character.name}
         </strong>
         <span className="block text-sm">{kindOf(character, sheet)}</span>
-        <span className="block truncate text-sm text-muted">{nick}</span>
+        <span className="block truncate text-sm text-muted">{nick ?? '\u00a0'}</span>
       </span>
     </Link>
   )

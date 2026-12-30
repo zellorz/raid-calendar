@@ -1,36 +1,37 @@
 import { useContext, useState } from 'react'
+import AddCharacter from '../components/AddCharacter'
 import CharacterCard, { SmallCharacterCard } from '../components/CharacterCard'
-import CharacterForm from '../components/CharacterForm'
+import GuildEmblem from '../components/GuildEmblem'
 import { CharacterList } from '../components/PlayerEditor'
 import { Button, Dialog } from '../components/ui'
-import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
-import { CLASSES, MAX_LEVEL, activeCharacters, mainsOf } from '../lib/roster'
+import { formatDate } from '../lib/dates'
+import { CLASSES, MAX_LEVEL, activeCharacters, levelOf, mainsOf } from '../lib/roster'
 import { SheetsContext } from '../lib/sheetsContext'
+import type { Character, Guild, Player } from '../lib/types'
 
 const CLASS_ORDER = Object.keys(CLASSES)
 
 /** The picture of the whole group. Whoever gets to level 60 with their main earns a big card. */
 export default function CharactersView({ data }: { data: AppData }) {
-  const { me, players, refresh } = data
+  const { me, players, free, guild } = data
   const sheets = useContext(SheetsContext)
   const [open, setOpen] = useState<'mine' | 'new' | null>(null)
-  const everyone = players.flatMap((player) => {
-    const mains = mainsOf(player, sheets.byId)
-    return activeCharacters(player).map((character) => {
-      const sheet = sheets.byId.get(character.id)
-      // Without a sheet we don't know the level, so we trust people
-      const level = sheet?.level ?? MAX_LEVEL
-      return {
-        character,
-        sheet,
-        level,
-        nick: player.name,
-        isMine: player.id === me.id,
-        isRoster: mains.includes(character) && level >= MAX_LEVEL,
-      }
-    })
+  const entryOf = (character: Character, player?: Player) => ({
+    character,
+    sheet: sheets.byId.get(character.id),
+    level: levelOf(character, sheets.byId),
+    nick: player?.name,
+    isMine: player?.id === me.id,
+    // Nobody has said which one is the main of the ones without a player, so all of them are
+    isRoster:
+      (!player || mainsOf(player, sheets.byId).includes(character)) &&
+      levelOf(character, sheets.byId) >= MAX_LEVEL,
   })
+  const everyone = [
+    ...players.flatMap((player) => activeCharacters(player).map((c) => entryOf(c, player))),
+    ...free.filter((c) => !c.is_archived).map((c) => entryOf(c)),
+  ]
   const byClass = (a: (typeof everyone)[number], b: (typeof everyone)[number]) =>
     CLASS_ORDER.indexOf(a.character.wow_class) - CLASS_ORDER.indexOf(b.character.wow_class) ||
     a.character.name.localeCompare(b.character.name)
@@ -43,7 +44,11 @@ export default function CharactersView({ data }: { data: AppData }) {
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Personajes</h1>
+        {guild ? (
+          <GuildTitle guild={guild} everyone={everyone.filter((e) => e.character.in_guild)} />
+        ) : (
+          <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">Personajes</h1>
+        )}
         <Button variant="primary" onClick={() => setOpen(hasNone ? 'new' : 'mine')}>
           {hasNone ? 'Añadir personaje' : 'Mis personajes'}
         </Button>
@@ -81,7 +86,7 @@ export default function CharactersView({ data }: { data: AppData }) {
 
       {open === 'mine' && (
         <Dialog title="Mis personajes" onClose={() => setOpen(null)}>
-          <CharacterList player={me} refresh={refresh} />
+          <CharacterList player={me} data={data} />
           <Button className="mt-4" onClick={() => setOpen(null)}>
             Listo
           </Button>
@@ -89,17 +94,30 @@ export default function CharactersView({ data }: { data: AppData }) {
       )}
       {open === 'new' && (
         <Dialog title="Añadir personaje" onClose={() => setOpen(null)}>
-          <CharacterForm
-            submitLabel="Añadir"
-            onCancel={() => setOpen(null)}
-            onSubmit={async (values) => {
-              await api.createCharacter(me.id, values)
-              await refresh()
-              setOpen(null)
-            }}
-          />
+          <AddCharacter player={me} data={data} onClose={() => setOpen(null)} />
         </Dialog>
       )}
     </>
   )
 }
+
+type TitleProps = { guild: Guild; everyone: { level: number }[] }
+
+function GuildTitle({ guild, everyone }: TitleProps) {
+  const top = everyone.filter((entry) => entry.level >= MAX_LEVEL).length
+  return (
+    <div className="flex items-center gap-4 sm:gap-5">
+      <GuildEmblem guild={guild} />
+      <div>
+        <h1 className="font-display text-4xl leading-none font-bold sm:text-5xl">{guild.name}</h1>
+        <p className="mt-2 text-soft">
+          {everyone.length} personajes, {top} a nivel {MAX_LEVEL}.
+          {guild.founded_at && ` Desde el ${formatDay(guild.founded_at)}.`}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+const formatDay = (moment: string) =>
+  formatDate(moment.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })
