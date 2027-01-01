@@ -48,3 +48,5 @@ class GameItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     icon: Mapped[str | None] = mapped_column(String(300))
     level: Mapped[int | None]
+    # Name, color and stats, only for the loot that our lists of each boss don't have
+    details: Mapped[dict | None] = mapped_column(JSONB)

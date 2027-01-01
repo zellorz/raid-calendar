@@ -4,20 +4,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from raid_calendar.api.deps import DbSession, IsAdmin, require_admin
-from raid_calendar.models import Character, CharacterKill, DiscordSignup, Player
+from raid_calendar.models import RAID_LEVEL, Character, CharacterKill, DiscordSignup, Player
 from raid_calendar.schemas.player import (
     CharacterRead,
     CharacterWrite,
     DiscordUser,
     DiscordWrite,
     MainsWrite,
+    NewLogs,
     OwnerWrite,
     PlayerCreate,
     PlayerRead,
     PlayerWrite,
 )
-from raid_calendar.services import blizzard, guild, raid_helper
+from raid_calendar.services import blizzard, guild, kills, raid_helper
 from raid_calendar.services.blizzard import BlizzardError
+from raid_calendar.services.warcraft_logs import LogError, is_configured
 
 router = APIRouter(tags=["players"])
 
@@ -199,6 +201,28 @@ def choose_main(character_id: int, db: DbSession) -> PlayerRead:
         character.is_main = character.id == character_id
     db.commit()
     return PlayerRead.model_validate(player)
+
+
+@router.post("/players/{player_id}/logs/refresh")
+def find_logs(player_id: int, db: DbSession, background: BackgroundTasks) -> NewLogs:
+    """Look for their logs now, without waiting for their turn."""
+    if not is_configured():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Logs are not configured")
+    player = get_player(db, player_id)
+    characters = [
+        c
+        for c in player.characters
+        if not c.is_archived and (c.level is None or c.level >= RAID_LEVEL)
+    ]
+    try:
+        found = kills.check_now(db, characters)
+    except kills.TooSoonError as error:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too soon") from error
+    except LogError as error:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
+    background.add_task(raid_helper.refresh)
+    background.add_task(kills.refresh_kills)  # the parses of what is new
+    return NewLogs(found=found)
 
 
 @router.put("/players/{player_id}/mains", dependencies=[Depends(require_admin)])

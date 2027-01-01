@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import BossPortrait from '../components/BossPortrait'
-import ItemTooltip from '../components/ItemTooltip'
+import LootItem from '../components/LootItem'
 import SiteLink from '../components/SiteLink'
 import { Button, ErrorText, Link } from '../components/ui'
 import { raidSlug } from '../data/raids'
@@ -9,13 +9,11 @@ import { api } from '../lib/api'
 import type { AppData } from '../lib/context'
 import { formatDate, formatFight, toLocalInput } from '../lib/dates'
 import { INSTANCE_TEXT, bossLogText } from '../lib/roster'
-import { QUALITY_COLOR, itemUrl } from '../lib/sheet'
 import type { Boss } from '../lib/types'
 import { useTooltip } from '../lib/useTooltip'
 
 const panel = 'rounded bg-panel p-5 sm:p-6'
 const heading = 'font-display text-3xl leading-none font-semibold'
-const QUALITIES = ['POOR', 'COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY']
 
 /** How to beat a boss, how it has gone so far and what it drops. */
 export default function BossView({ slug, data }: { slug: string; data: AppData }) {
@@ -198,7 +196,7 @@ function LootTable({ boss }: { boss: Boss }) {
               </h3>
               <ul className="mt-1.5">
                 {items.map((item) => (
-                  <LootItem key={item.id} item={item} tooltip={tooltip} />
+                  <Drop key={item.id} item={item} tooltip={tooltip} />
                 ))}
               </ul>
             </div>
@@ -212,54 +210,31 @@ function LootTable({ boss }: { boss: Boss }) {
   )
 }
 
-type LootItemProps = {
+type DropProps = {
   item: Boss['loot'][number]
   tooltip: ReturnType<typeof useTooltip<number>>
 }
 
-function LootItem({ item, tooltip }: LootItemProps) {
-  const isOpen = tooltip.open === item.id
-  const color = QUALITY_COLOR[QUALITIES[item.quality]]
+function Drop({ item, tooltip }: DropProps) {
   const winners = item.awards.map((award) => award.awarded_to).filter(Boolean)
-  // Inside its group, "Cloth" says nothing new, but "Sword" does
-  const details = [
-    item.slot,
-    item.group === 'Weapons' && item.kind !== item.slot && item.kind,
-    item.level,
-  ]
   return (
     <li className="relative">
-      <a
-        href={itemUrl(item.id)}
-        target="_blank"
-        rel="noreferrer"
-        {...tooltip.link(item.id)}
-        className={`-mx-2 flex min-h-14 items-center gap-3 rounded px-2 py-1.5 transition-colors ${isOpen ? 'bg-raised' : ''}`}
+      <LootItem
+        id={item.id}
+        item={item}
+        tooltip={tooltip}
+        // Inside its group, "Cloth" says nothing new, but "Sword" does
+        details={[
+          item.slot,
+          item.group === 'Weapons' && item.kind !== item.slot && item.kind,
+          item.level,
+        ]}
+        tooltipClass="-inset-x-2"
       >
-        <span
-          className="size-10 shrink-0 overflow-hidden rounded border-2 bg-ground"
-          style={{ borderColor: color }}
-        >
-          {item.icon && <img src={item.icon} alt="" loading="lazy" className="size-full" />}
-        </span>
-        <span className="min-w-0 leading-tight">
-          <span className="block font-semibold" style={{ color }}>
-            {item.name}
-          </span>
-          <span className="block text-sm text-soft">{details.filter(Boolean).join(', ')}</span>
-          {winners.length > 0 && (
-            <span className="block text-sm text-[#3ddc3d]">{winners.join(', ')}</span>
-          )}
-        </span>
-      </a>
-      {isOpen && (
-        <ItemTooltip
-          item={item}
-          color={color}
-          onTap={tooltip.close}
-          className="-inset-x-2 data-[side=bottom]:top-full data-[side=top]:bottom-full"
-        />
-      )}
+        {winners.length > 0 && (
+          <span className="block text-sm text-[#3ddc3d]">{winners.join(', ')}</span>
+        )}
+      </LootItem>
     </li>
   )
 }

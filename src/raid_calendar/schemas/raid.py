@@ -354,18 +354,23 @@ class BossAward(BaseModel):
     starts_at: AwareDatetime
 
 
-class BossItem(BaseModel):
+class ItemRead(BaseModel):
+    """An item, as the website shows it."""
+
     id: int
     name: str
     quality: int
     level: int | None
     slot: str
     kind: str  # Cloth, Sword...
-    group: str
     icon: str | None
     stats: list[str]
     bonuses: list[str]  # in green
     effects: list[str]
+
+
+class BossItem(ItemRead):
+    group: str
     awards: list[BossAward]  # who got it in our raids
 
 
@@ -389,5 +394,6 @@ class MetaRead(BaseModel):
     invite_word: str | None
     can_read_logs: bool
     has_sheets: bool
+    has_logs: bool
     has_discord: bool
     instances: list[InstanceRead]

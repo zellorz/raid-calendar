@@ -6,6 +6,7 @@ import ClassName from '../components/ClassName'
 import ContinueDialog from '../components/ContinueDialog'
 import FinishButton from '../components/FinishButton'
 import GroupPhoto from '../components/GroupPhoto'
+import LootList from '../components/LootList'
 import LiveLabel from '../components/LiveLabel'
 import LiveRaid from '../components/LiveRaid'
 import LogDialog from '../components/LogDialog'
@@ -19,7 +20,6 @@ import { Button, Dialog, ErrorText, Field, Link, fieldClass } from '../component
 import { raidSlug } from '../data/raids'
 import { api } from '../lib/api'
 import { raidLogs } from '../lib/logs'
-import { itemUrl } from '../lib/sheet'
 import type { AppData } from '../lib/context'
 import { formatWhen, hasStarted, isOver, toLocalInput } from '../lib/dates'
 import {
@@ -145,7 +145,12 @@ export default function RaidView({ raid, data }: Props) {
             </section>
           )}
           <div className="max-lg:order-5">
-            <Loot raid={raid} refresh={refresh} canClear={!isClosed || meta.is_admin} />
+            <Loot
+              raid={raid}
+              data={data}
+              refresh={refresh}
+              canClear={!isClosed || meta.is_admin}
+            />
           </div>
         </div>
         <div className="flex flex-col gap-6 max-lg:contents">
@@ -611,7 +616,9 @@ function LogLink({ raid, data }: Props) {
   )
 }
 
-function Loot({ raid, refresh, canClear }: SectionProps & { canClear: boolean }) {
+type LootProps = SectionProps & { data: AppData; canClear: boolean }
+
+function Loot({ raid, data, refresh, canClear }: LootProps) {
   const [isImporting, setIsImporting] = useState(false)
   const [result, setResult] = useState<LootImportResult | null>(null)
   const { busy, error, run } = useAction()
@@ -651,29 +658,7 @@ function Loot({ raid, refresh, canClear }: SectionProps & { canClear: boolean })
       {raid.loot.length === 0 ? (
         <p className="text-soft">Todavía no hay loot de esta raid.</p>
       ) : (
-        <ul>
-          {raid.loot.map((item) => (
-            <li
-              key={item.id}
-              className="flex justify-between gap-4 border-b border-line py-2.5 last:border-b-0"
-            >
-              <span className="wrap-anywhere">
-                <a
-                  href={itemUrl(item.item_id)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline decoration-edge underline-offset-3 hover:decoration-ink"
-                >
-                  {item.item_name}
-                </a>
-                {item.is_offspec && <span className="text-muted"> (offspec)</span>}
-              </span>
-              <span className="text-right wrap-anywhere text-soft">
-                {item.awarded_to ?? 'Desencantado'}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <LootList raid={raid} data={data} />
       )}
       {isImporting && (
         <ImportDialog

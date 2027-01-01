@@ -271,3 +271,11 @@ La web ya no es solo de quien se apunta: con `GUILD_NAME` en el `.env`, cada 6 h
 - **Lo anterior no cambia:** las raids de antes de la primera lectura solo salen en Saves (`is_before_guild`), y los invitados de raids cerradas siguen siéndolo. Así el progreso no cambia de golpe.
 - **Límite de Warcraft Logs:** no se buscan logs de personajes por debajo de nivel 60 (`may_raid`).
 - **Lo que no hay:** la actividad y los logros de la guild existen en la API, pero vacíos, y los rangos vienen sin nombre.
+
+## Loot de las raids
+
+Cada objeto sale como en la Guía (`LootItem`), con la ficha al pasar el ratón. Los datos salen de nuestras listas de cada boss y, si no están ahí, de Blizzard, una sola vez por objeto (`services/items.py`, `game_items.details`). Se piden aparte de la semana para que nadie espere por ellos.
+
+## Buscar mis logs ahora
+
+El botón de Saves mira los personajes de quien lo pulsa sin esperar su turno (`kills.check_now`). Cada personaje, como mucho una vez cada 3 minutos, lo pida quien lo pida.

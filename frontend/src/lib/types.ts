@@ -29,6 +29,7 @@ export type Meta = {
   invite_word: string | null
   can_read_logs: boolean
   has_sheets: boolean
+  has_logs: boolean
   has_discord: boolean
   instances: Instance[]
 }
@@ -194,6 +195,19 @@ export type InstanceProgress = {
 export type CharacterRaids = { raids: number; bosses: number }
 
 /** Everything we know of a boss, except how to beat it: that is in data/bosses.ts. */
+export type Item = {
+  id: number
+  name: string
+  quality: number // 0 is gray, 4 is epic
+  level: number | null
+  slot: string // empty if it is not worn
+  kind: string
+  icon: string | null
+  stats: string[]
+  bonuses: string[]
+  effects: string[]
+}
+
 export type Boss = {
   raids: {
     raid_id: number
@@ -203,20 +217,10 @@ export type Boss = {
     kill_seconds: number | null
     best_percent: number | null
   }[]
-  loot: {
-    id: number
-    name: string
-    quality: number
-    level: number | null
-    slot: string
-    kind: string
+  loot: (Item & {
     group: string
-    icon: string | null
-    stats: string[]
-    bonuses: string[]
-    effects: string[]
     awards: { awarded_to: string | null; raid_id: number; starts_at: string }[]
-  }[]
+  })[]
   tier: string[]
 }
 

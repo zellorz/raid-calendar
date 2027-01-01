@@ -333,6 +333,49 @@ def fetch_items(item_ids: list[int]) -> dict[int, tuple[str | None, int | None]]
         return {item_id: info for item_id, info in found if info is not None}
 
 
+QUALITIES = ["POOR", "COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "ARTIFACT", "HEIRLOOM"]
+
+
+def fetch_item_details(item_ids: list[int]) -> dict[int, dict]:
+    """All that we show of each item. The ones that fail are left out."""
+
+    def fetch(item_id: int) -> dict | None:
+        try:
+            item = _get(client, f"/data/wow/item/{item_id}", STATIC)
+            if item is None:
+                return None
+            media = _get(client, f"/data/wow/media/item/{item_id}", STATIC) or {}
+            return parse_details(item) | {"icon": find_asset(media, "icon")}
+        except (BlizzardError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            logger.warning("No details of the item %s", item_id, exc_info=True)
+            return None
+
+    if not item_ids:
+        return {}
+    with httpx.Client(timeout=20) as client, ThreadPoolExecutor(max_workers=8) as pool:
+        found = zip(item_ids, pool.map(fetch, item_ids), strict=True)
+        return {item_id: details for item_id, details in found if details is not None}
+
+
+def parse_details(item: dict) -> dict:
+    """The stats come in a preview, which is like the items that a character wears."""
+    whole = item | (item.get("preview_item") or {})
+    whole |= {"item": {"id": item["id"]}, "slot": {"type": ""}}
+    parsed = parse_item(whole, {})
+    place = dig(whole, "inventory_type", "name") or ""
+    return {
+        "name": parsed.name,
+        "quality": QUALITIES.index(parsed.quality) if parsed.quality in QUALITIES else 1,
+        "level": item.get("level"),
+        # A recipe or a token is not worn anywhere
+        "slot": "" if place == "Non-equippable" else place,
+        "kind": parsed.kind,
+        "stats": parsed.stats,
+        "bonuses": parsed.bonuses,
+        "effects": parsed.effects,
+    }
+
+
 def dig(data: object, *keys: str) -> Any:
     """data["a"]["b"], but None if anything is missing on the way."""
     for key in keys:

@@ -36,6 +36,7 @@ logger = logging.getLogger("uvicorn.error")
 
 CHECK_EVERY = timedelta(minutes=30)  # each character
 LOOK_EVERY = timedelta(minutes=5)
+WAIT = timedelta(minutes=3)  # between two times that someone asks for the same character
 
 _refreshing = Lock()
 _next_look = datetime.min.replace(tzinfo=UTC)
@@ -108,6 +109,33 @@ def fill_owners(db: Session) -> None:
     if codes:
         db.add_all(LogOwner(report=code, name=name) for code, name in fetch_owners(codes).items())
         db.commit()
+
+
+class TooSoonError(Exception):
+    """All of them have just been looked at."""
+
+
+def check_now(db: Session, characters: list[Character]) -> int:
+    """Look for the logs of someone who is waiting. Returns how many are new."""
+    now = datetime.now(UTC)
+    old = [c for c in characters if not c.logs_checked_at or c.logs_checked_at < now - WAIT]
+    if not old:
+        raise TooSoonError
+    # If it is already looking for everyone, those are first: both would save the same logs
+    if not _refreshing.acquire(timeout=20):
+        raise TooSoonError
+    try:
+        before = set(db.scalars(select(SeenLog.report)))
+        for character in old:
+            character.logs_checked_at = now
+            db.commit()  # before asking, so an error cannot be repeated at once either
+            check_character(db, character)
+            db.commit()
+        update_raids(db)
+        fill_owners(db)
+        return len(set(db.scalars(select(SeenLog.report))) - before)
+    finally:
+        _refreshing.release()
 
 
 def refresh_old(db: Session) -> None:

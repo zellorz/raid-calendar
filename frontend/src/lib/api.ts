@@ -6,6 +6,7 @@ import type {
   CharacterRaids,
   Character,
   GuildPage,
+  Item,
   Role,
   CharacterInput,
   DiscordUser,
@@ -78,6 +79,7 @@ const MESSAGES: Record<string, string> = {
   'That Discord user is already connected': 'Ese usuario de Discord ya está conectado con otra persona',
   'Character sheets are disabled': 'Las fichas no están activadas',
   'That invite does not exist': 'Esa invitación no existe',
+  'Too soon': 'Se acaban de mirar. Espera unos 3 minutos.',
   'Too many attempts': 'Demasiados intentos. Espera un minuto.',
   'Character not found': 'Ese personaje ya no existe',
   'Two characters for the same person': 'Hay dos personajes asignados a la misma persona',
@@ -180,6 +182,11 @@ export const api = {
   getCharacterRaids: (id: number) =>
     request<CharacterRaids>('GET', `/characters/${id}/raids`),
   getProgress: () => request<InstanceProgress[]>('GET', '/progress'),
+  /** How the loot of a raid is. */
+  getRaidItems: (raidId: number) => request<Item[]>('GET', `/raids/${raidId}/items`),
+  /** Looks for the logs of someone now. */
+  findLogs: (playerId: number) =>
+    request<{ found: number }>('POST', `/players/${playerId}/logs/refresh`),
   getBoss: (instance: string, boss: string) =>
     request<Boss>('GET', `/bosses/${instance}/${encodeURIComponent(boss)}`),
   getRaid: (id: number) => request<Raid>('GET', `/raids/${id}`),

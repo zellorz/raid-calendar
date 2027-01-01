@@ -31,6 +31,7 @@ from raid_calendar.schemas.raid import (
     BossLogItem,
     DiscordAnswer,
     GuestWrite,
+    ItemRead,
     KillsWrite,
     LogApply,
     LogMember,
@@ -50,6 +51,7 @@ from raid_calendar.schemas.raid import (
 )
 from raid_calendar.services import answers, options, outings, raid_helper
 from raid_calendar.services.gargul import InvalidExportError, parse_export
+from raid_calendar.services.items import read_items
 from raid_calendar.services.log_import import (
     add_pulls,
     link_bosses,
@@ -693,6 +695,12 @@ def character_from_log(db: Session, member: LogMember) -> Character:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "That name is already taken") from error
     return character
+
+
+@router.get("/{raid_id}/items")
+def read_loot_items(raid_id: int, db: DbSession) -> list[ItemRead]:
+    """How the items of its loot are. Apart, because the new ones have to be asked to Blizzard."""
+    return read_items(db, {award.item_id for award in get_raid(db, raid_id).loot})
 
 
 @router.post("/{raid_id}/loot/gargul")

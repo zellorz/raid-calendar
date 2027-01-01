@@ -28,6 +28,10 @@ class CharacterRead(BaseModel):
     is_main: bool
 
 
+class NewLogs(BaseModel):
+    found: int
+
+
 class OwnerWrite(BaseModel):
     player_id: int | None  # null: of nobody. Only the admin can do it
 

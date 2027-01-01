@@ -58,6 +58,7 @@ def read_meta(admin: IsAdmin) -> MetaRead:
         invite_word=settings.invite_word,
         can_read_logs=is_configured(),
         has_sheets=blizzard.is_configured(),
+        has_logs=is_configured(),
         has_discord=raid_helper.is_configured(),
         instances=[
             InstanceRead(

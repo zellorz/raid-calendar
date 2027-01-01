@@ -7,6 +7,7 @@ import BossBar from './BossBar'
 import CharacterFace from './CharacterFace'
 import ClassName from './ClassName'
 import DayGrid from './DayGrid'
+import FindLogs from './FindLogs'
 import LiveLabel from './LiveLabel'
 import OutingPopup from './OutingPopup'
 import RaidScene from './RaidScene'
@@ -41,6 +42,7 @@ export function OutingBoard({ data }: { data: AppData }) {
         <>
           <h2 className={title}>Raids de todos</h2>
           <p className="text-muted">Con el grupo o por su cuenta</p>
+          {week.is_current && <FindLogs data={data} />}
         </>
       }
     >

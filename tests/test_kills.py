@@ -3,9 +3,11 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from raid_calendar.core.instances import Instance
+from raid_calendar.core.instances import ENCOUNTERS, Instance
 from raid_calendar.core.weeks import WEEK, week_bounds, week_start_of
+from raid_calendar.models import Character
 from raid_calendar.services import kills, warcraft_logs
+from raid_calendar.services.warcraft_logs import LogFight, LogPlayer
 
 THIS_WEEK = week_start_of(datetime.now(UTC))
 START, _ = week_bounds(THIS_WEEK)
@@ -166,3 +168,27 @@ def test_raids_of_a_character(client, db, make_raid, character, admin):
     kills.add_kill(db, character["id"], Instance.BARROW_DEEPS, "Chillhowl", START)
     kills.add_kill(db, character["id"], Instance.ONYXIAS_LAIR, "Onyxia", START)
     assert client.get(url).json() == {"raids": 1, "bosses": 3}
+
+
+def test_looking_for_my_logs_now(client, db, character, monkeypatch):
+    now = datetime.now(UTC)
+    asked = []
+
+    def fetch(name, ruleset):
+        asked.append(name)
+        people = (LogPlayer(1, character["name"], "mage"),)
+        number = next(iter(ENCOUNTERS))
+        fight = LogFight(1, number, now - timedelta(minutes=5), now, True, 0, people)
+        return {"newlog1": [fight]}, 0
+
+    monkeypatch.setattr(kills, "fetch_logs", fetch)
+    monkeypatch.setattr(kills, "fetch_owners", lambda codes: {})
+    url = f"/api/players/{character['player_id']}/logs/refresh"
+    assert client.post(url).json() == {"found": 1}
+    # Nobody can ask again at once, whoever it is
+    assert client.post(url).status_code == 429
+    assert sorted(asked) == sorted(set(asked))
+    row = db.get(Character, character["id"])
+    row.logs_checked_at = now - timedelta(minutes=10)
+    db.flush()
+    assert client.post(url).json() == {"found": 0}
